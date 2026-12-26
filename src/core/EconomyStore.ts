@@ -1,0 +1,1007 @@
+import type { BoosterType } from './types';
+import type { ThemeId } from './ThemeConfig';
+import type { BlockSkinId, ClearEffectId, ProfileFrameId } from './CosmeticRegistry';
+
+export const ECONOMY_STORAGE_KEY = 'pack_in_economy_v1';
+
+export const MAX_LIVES = 5;
+export const LIFE_REGEN_MS = 20 * 60 * 1000; // 20 minutes
+export const STAR_CHEST_TARGET = 12;
+export const STAR_CHEST_COINS = 120;
+export const STAR_CHEST_GEMS = 3;
+export const CONTINUE_COST_COINS = 150;
+export const LIVES_REFILL_COST_COINS = 200;
+export const SPIN_MAX_AD_PER_DAY = 3;
+export const SPIN_GEM_COST = 25;
+
+export interface BoosterInventory {
+  undo: number;
+  hold: number;
+  override: number;
+  hint: number;
+}
+
+export interface DailyLoginState {
+  streakDay: number; // 0..7 (claimed count in current cycle)
+  lastClaimDate: string | null; // YYYY-MM-DD
+}
+
+export interface SpinWheelState {
+  dateKey: string;
+  freeUsed: boolean;
+  adSpinsUsed: number;
+}
+
+export interface ShopAdTrackState {
+  dateKey: string;
+  claimedStep: number; // 0..5
+}
+
+export interface AchievementStats {
+  levelsCompleted: number;
+  endlessBest: number;
+  totalLinesCleared: number;
+  maxCombo: number;
+  themesBought: number;
+}
+
+export interface AchievementsState {
+  stats: AchievementStats;
+  claimedIds: string[];
+}
+
+export interface EconomyState {
+  coins: number;
+  gems: number;
+  lives: number;
+  lastLifeRegenTimestamp: number;
+  streak: number;
+  boosters: BoosterInventory;
+  starChestProgress: number;
+  activeThemeId: ThemeId;
+  ownedThemes: ThemeId[];
+  activeSkinId: BlockSkinId;
+  ownedSkins: BlockSkinId[];
+  activeEffectId: ClearEffectId;
+  ownedEffects: ClearEffectId[];
+  activeFrameId: ProfileFrameId;
+  ownedFrames: ProfileFrameId[];
+  endlessHighScore: number;
+  dailyLogin: DailyLoginState;
+  spinWheel: SpinWheelState;
+  shopAdTrack: ShopAdTrackState;
+  achievements: AchievementsState;
+}
+
+export interface StreakBonus {
+  extraMoves: number;
+  label: string | null;
+}
+
+export interface StarChestReward {
+  coins: number;
+  gems: number;
+  boosters: Array<{ type: BoosterType; count: number }>;
+}
+
+export interface DailyLoginRewardSpec {
+  day: number;
+  coins?: number;
+  gems?: number;
+  boosters?: Partial<Record<BoosterType, number>>;
+  label: string;
+  isGrand?: boolean;
+}
+
+export const DAILY_LOGIN_REWARDS: ReadonlyArray<DailyLoginRewardSpec> = [
+  { day: 1, coins: 100, label: '+100 Altın' },
+  { day: 2, boosters: { undo: 2 }, label: '+2 Geri Al' },
+  { day: 3, gems: 10, label: '+10 Elmas' },
+  { day: 4, boosters: { hold: 1, override: 1 }, label: '+1 Askıya Al & +1 Bozucu' },
+  { day: 5, coins: 250, label: '+250 Altın' },
+  { day: 6, boosters: { hint: 2, undo: 2 }, label: '+2 İpucu & +2 Geri Al' },
+  {
+    day: 7,
+    gems: 25,
+    coins: 300,
+    boosters: { undo: 1, hold: 1, override: 1, hint: 1 },
+    label: '+25 Elmas · +300 Altın · Her Booster ×1',
+    isGrand: true,
+  },
+];
+
+export interface SpinSliceSpec {
+  id: string;
+  label: string;
+  shortLabel: string;
+  weight: number;
+  color: string;
+  textColor: string;
+  coins?: number;
+  gems?: number;
+  boosters?: Partial<Record<BoosterType, number>>;
+  isJackpot?: boolean;
+}
+
+export const SPIN_WHEEL_SLICES: ReadonlyArray<SpinSliceSpec> = [
+  { id: 'c75', label: '+75 Altın', shortLabel: '75 ●', weight: 22, color: '#F5A623', textColor: '#23262B', coins: 75 },
+  { id: 'c150', label: '+150 Altın', shortLabel: '150 ●', weight: 16, color: '#FBBF24', textColor: '#23262B', coins: 150 },
+  { id: 'g5', label: '+5 Elmas', shortLabel: '5 💎', weight: 16, color: '#0EA5B7', textColor: '#FFFFFF', gems: 5 },
+  { id: 'u1', label: '+1 Geri Al', shortLabel: '1 ↩', weight: 15, color: '#2D7FF9', textColor: '#FFFFFF', boosters: { undo: 1 } },
+  { id: 'h1', label: '+1 Askıya Al', shortLabel: '1 🧲', weight: 11, color: '#8B5CF6', textColor: '#FFFFFF', boosters: { hold: 1 } },
+  { id: 'o1', label: '+1 Bozucu', shortLabel: '1 ⚡', weight: 10, color: '#F05348', textColor: '#FFFFFF', boosters: { override: 1 } },
+  { id: 'g15', label: '+15 Elmas', shortLabel: '15 💎', weight: 7, color: '#16A366', textColor: '#FFFFFF', gems: 15 },
+  {
+    id: 'jackpot',
+    label: 'BÜYÜK İKRAMİYE: +40 Elmas + 250 Altın',
+    shortLabel: '40💎+250●',
+    weight: 3,
+    color: '#E11D48',
+    textColor: '#FFFBEB',
+    gems: 40,
+    coins: 250,
+    isJackpot: true,
+  },
+];
+
+export interface ShopAdTrackStep {
+  step: number;
+  label: string;
+  shortLabel: string;
+  coins?: number;
+  gems?: number;
+  boosters?: Partial<Record<BoosterType, number>>;
+}
+
+export const SHOP_AD_TRACK_STEPS: ReadonlyArray<ShopAdTrackStep> = [
+  { step: 1, label: '+75 Altın', shortLabel: '+75●', coins: 75 },
+  { step: 2, label: '+1 Geri Al', shortLabel: '+1↩', boosters: { undo: 1 } },
+  { step: 3, label: '+150 Altın', shortLabel: '+150●', coins: 150 },
+  { step: 4, label: '+1 Askıya Al', shortLabel: '+1🧲', boosters: { hold: 1 } },
+  { step: 5, label: '+15 Elmas', shortLabel: '+15💎', gems: 15 },
+];
+
+export interface AchievementDef {
+  id: string;
+  title: string;
+  description: string;
+  stat: keyof AchievementStats;
+  target: number;
+  gems: number;
+  icon: string;
+}
+
+export const ACHIEVEMENT_CATALOG: ReadonlyArray<AchievementDef> = [
+  { id: 'lvl_5', title: 'Kasa Çırağı', description: '5 kampanya bölümü tamamla', stat: 'levelsCompleted', target: 5, gems: 5, icon: '▦' },
+  { id: 'lvl_25', title: 'Mekanik Usta', description: '25 kampanya bölümü tamamla', stat: 'levelsCompleted', target: 25, gems: 15, icon: '★' },
+  { id: 'endless_1000', title: 'Sonsuz Koşucu', description: 'Sonsuz Modda 1000 puana ulaş', stat: 'endlessBest', target: 1000, gems: 10, icon: '♾' },
+  { id: 'endless_3000', title: 'Patlatma Efsanesi', description: 'Sonsuz Modda 3000 puana ulaş', stat: 'endlessBest', target: 3000, gems: 20, icon: '👑' },
+  { id: 'lines_10', title: 'Hat Temizleyici', description: 'Toplam 10 satır/sütun patlat', stat: 'totalLinesCleared', target: 10, gems: 5, icon: '⚡' },
+  { id: 'lines_50', title: 'Şok Dalgası', description: 'Toplam 50 satır/sütun patlat', stat: 'totalLinesCleared', target: 50, gems: 15, icon: '💥' },
+  { id: 'combo_3', title: 'Ritim Ustası', description: 'Sonsuz Modda 3× Kombo yap', stat: 'maxCombo', target: 3, gems: 10, icon: '🔥' },
+  { id: 'theme_1', title: 'Koleksiyoncu', description: 'İlk kasa temanı satın al', stat: 'themesBought', target: 1, gems: 10, icon: '🎨' },
+];
+
+export type CoinShopItemId =
+  | 'undo_3'
+  | 'hold_2'
+  | 'override_2'
+  | 'hint_2'
+  | 'lives_full';
+
+export interface CoinShopItem {
+  id: CoinShopItemId;
+  title: string;
+  subtitle: string;
+  priceCoins: number;
+  boosterType?: BoosterType;
+  amount?: number;
+  isLivesRefill?: boolean;
+}
+
+export const COIN_SHOP_ITEMS: ReadonlyArray<CoinShopItem> = [
+  {
+    id: 'undo_3',
+    title: 'Geri Al ×3',
+    subtitle: 'Son hamleyi hatasız geri sar',
+    priceCoins: 100,
+    boosterType: 'undo',
+    amount: 3,
+  },
+  {
+    id: 'hold_2',
+    title: 'Askıya Al ×2',
+    subtitle: 'Manyetik yedek yuva',
+    priceCoins: 160,
+    boosterType: 'hold',
+    amount: 2,
+  },
+  {
+    id: 'override_2',
+    title: 'Kilit Bozucu ×2',
+    subtitle: 'Kilit, ray veya buzu kır',
+    priceCoins: 180,
+    boosterType: 'override',
+    amount: 2,
+  },
+  {
+    id: 'hint_2',
+    title: 'İpucu ×2',
+    subtitle: 'Çözümün sonraki hamlesi',
+    priceCoins: 100,
+    boosterType: 'hint',
+    amount: 2,
+  },
+  {
+    id: 'lives_full',
+    title: 'Canları Doldur',
+    subtitle: '5/5 Can anında yenilenir',
+    priceCoins: LIVES_REFILL_COST_COINS,
+    isLivesRefill: true,
+  },
+];
+
+export const DEFAULT_ECONOMY_STATE: EconomyState = {
+  coins: 250,
+  gems: 20,
+  lives: MAX_LIVES,
+  lastLifeRegenTimestamp: Date.now(),
+  streak: 0,
+  boosters: {
+    undo: 5,
+    hold: 2,
+    override: 2,
+    hint: 3,
+  },
+  starChestProgress: 0,
+  activeThemeId: 'tactile-acrylic',
+  ownedThemes: ['tactile-acrylic'],
+  activeSkinId: 'classic-acrylic',
+  ownedSkins: ['classic-acrylic'],
+  activeEffectId: 'standard-wave',
+  ownedEffects: ['standard-wave'],
+  activeFrameId: 'default-frame',
+  ownedFrames: ['default-frame'],
+  endlessHighScore: 0,
+  dailyLogin: {
+    streakDay: 0,
+    lastClaimDate: null,
+  },
+  spinWheel: {
+    dateKey: '',
+    freeUsed: false,
+    adSpinsUsed: 0,
+  },
+  shopAdTrack: {
+    dateKey: '',
+    claimedStep: 0,
+  },
+  achievements: {
+    stats: {
+      levelsCompleted: 0,
+      endlessBest: 0,
+      totalLinesCleared: 0,
+      maxCombo: 0,
+      themesBought: 0,
+    },
+    claimedIds: [],
+  },
+};
+
+function cloneEconomy(s: EconomyState): EconomyState {
+  return {
+    ...s,
+    boosters: { ...s.boosters },
+    ownedThemes: [...s.ownedThemes],
+    ownedSkins: [...s.ownedSkins],
+    ownedEffects: [...s.ownedEffects],
+    ownedFrames: [...s.ownedFrames],
+    dailyLogin: { ...s.dailyLogin },
+    spinWheel: { ...s.spinWheel },
+    shopAdTrack: { ...s.shopAdTrack },
+    achievements: {
+      stats: { ...s.achievements.stats },
+      claimedIds: [...s.achievements.claimedIds],
+    },
+  };
+}
+
+export function getStreakBonus(streak: number): StreakBonus {
+  if (streak >= 5) {
+    return { extraMoves: 4, label: `Seri ${streak} Bonus: +4 Hamle` };
+  }
+  if (streak === 4) {
+    return { extraMoves: 3, label: 'Seri 4 Bonus: +3 Hamle' };
+  }
+  if (streak === 3) {
+    return { extraMoves: 2, label: 'Seri 3 Bonus: +2 Hamle' };
+  }
+  if (streak === 2) {
+    return { extraMoves: 1, label: 'Seri 2 Bonus: +1 Hamle' };
+  }
+  return { extraMoves: 0, label: null };
+}
+
+function loadEconomyState(): EconomyState {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return cloneEconomy(DEFAULT_ECONOMY_STATE);
+    }
+    const raw = window.localStorage.getItem(ECONOMY_STORAGE_KEY);
+    if (!raw) return cloneEconomy(DEFAULT_ECONOMY_STATE);
+    const parsed = JSON.parse(raw) as Partial<EconomyState>;
+    const ownedThemes =
+      Array.isArray(parsed.ownedThemes) && parsed.ownedThemes.length > 0
+        ? Array.from(new Set(['tactile-acrylic' as ThemeId, ...(parsed.ownedThemes as ThemeId[])]))
+        : ['tactile-acrylic' as ThemeId];
+    const ownedSkins =
+      Array.isArray(parsed.ownedSkins) && parsed.ownedSkins.length > 0
+        ? Array.from(new Set(['classic-acrylic' as BlockSkinId, ...(parsed.ownedSkins as BlockSkinId[])]))
+        : ['classic-acrylic' as BlockSkinId];
+    const ownedEffects =
+      Array.isArray(parsed.ownedEffects) && parsed.ownedEffects.length > 0
+        ? Array.from(new Set(['standard-wave' as ClearEffectId, ...(parsed.ownedEffects as ClearEffectId[])]))
+        : ['standard-wave' as ClearEffectId];
+    const ownedFrames =
+      Array.isArray(parsed.ownedFrames) && parsed.ownedFrames.length > 0
+        ? Array.from(new Set(['default-frame' as ProfileFrameId, ...(parsed.ownedFrames as ProfileFrameId[])]))
+        : ['default-frame' as ProfileFrameId];
+    const extraThemesOwned = Math.max(0, ownedThemes.length - 1);
+
+    return {
+      coins: typeof parsed.coins === 'number' ? Math.max(0, Math.floor(parsed.coins)) : DEFAULT_ECONOMY_STATE.coins,
+      // Safe migration: existing saves without `gems` receive 20 starting Gems
+      gems: typeof parsed.gems === 'number' ? Math.max(0, Math.floor(parsed.gems)) : DEFAULT_ECONOMY_STATE.gems,
+      lives:
+        typeof parsed.lives === 'number'
+          ? Math.max(0, Math.min(MAX_LIVES, Math.floor(parsed.lives)))
+          : MAX_LIVES,
+      lastLifeRegenTimestamp:
+        typeof parsed.lastLifeRegenTimestamp === 'number'
+          ? parsed.lastLifeRegenTimestamp
+          : Date.now(),
+      streak: typeof parsed.streak === 'number' ? Math.max(0, Math.floor(parsed.streak)) : 0,
+      boosters: {
+        undo:
+          typeof parsed.boosters?.undo === 'number'
+            ? Math.max(0, Math.floor(parsed.boosters.undo))
+            : DEFAULT_ECONOMY_STATE.boosters.undo,
+        hold:
+          typeof parsed.boosters?.hold === 'number'
+            ? Math.max(0, Math.floor(parsed.boosters.hold))
+            : DEFAULT_ECONOMY_STATE.boosters.hold,
+        override:
+          typeof parsed.boosters?.override === 'number'
+            ? Math.max(0, Math.floor(parsed.boosters.override))
+            : DEFAULT_ECONOMY_STATE.boosters.override,
+        hint:
+          typeof parsed.boosters?.hint === 'number'
+            ? Math.max(0, Math.floor(parsed.boosters.hint))
+            : DEFAULT_ECONOMY_STATE.boosters.hint,
+      },
+      starChestProgress:
+        typeof parsed.starChestProgress === 'number'
+          ? Math.max(0, Math.floor(parsed.starChestProgress))
+          : 0,
+      activeThemeId:
+        typeof parsed.activeThemeId === 'string'
+          ? (parsed.activeThemeId as ThemeId)
+          : 'tactile-acrylic',
+      ownedThemes,
+      activeSkinId:
+        typeof parsed.activeSkinId === 'string' && ownedSkins.includes(parsed.activeSkinId as BlockSkinId)
+          ? (parsed.activeSkinId as BlockSkinId)
+          : 'classic-acrylic',
+      ownedSkins,
+      activeEffectId:
+        typeof parsed.activeEffectId === 'string' && ownedEffects.includes(parsed.activeEffectId as ClearEffectId)
+          ? (parsed.activeEffectId as ClearEffectId)
+          : 'standard-wave',
+      ownedEffects,
+      activeFrameId:
+        typeof parsed.activeFrameId === 'string' && ownedFrames.includes(parsed.activeFrameId as ProfileFrameId)
+          ? (parsed.activeFrameId as ProfileFrameId)
+          : 'default-frame',
+      ownedFrames,
+      endlessHighScore:
+        typeof parsed.endlessHighScore === 'number'
+          ? Math.max(0, Math.floor(parsed.endlessHighScore))
+          : 0,
+      dailyLogin: {
+        streakDay:
+          typeof parsed.dailyLogin?.streakDay === 'number'
+            ? Math.max(0, Math.min(7, Math.floor(parsed.dailyLogin.streakDay)))
+            : 0,
+        lastClaimDate:
+          typeof parsed.dailyLogin?.lastClaimDate === 'string'
+            ? parsed.dailyLogin.lastClaimDate
+            : null,
+      },
+      spinWheel: {
+        dateKey: typeof parsed.spinWheel?.dateKey === 'string' ? parsed.spinWheel.dateKey : '',
+        freeUsed: Boolean(parsed.spinWheel?.freeUsed),
+        adSpinsUsed:
+          typeof parsed.spinWheel?.adSpinsUsed === 'number'
+            ? Math.max(0, Math.min(SPIN_MAX_AD_PER_DAY, Math.floor(parsed.spinWheel.adSpinsUsed)))
+            : 0,
+      },
+      shopAdTrack: {
+        dateKey: typeof parsed.shopAdTrack?.dateKey === 'string' ? parsed.shopAdTrack.dateKey : '',
+        claimedStep:
+          typeof parsed.shopAdTrack?.claimedStep === 'number'
+            ? Math.max(0, Math.min(5, Math.floor(parsed.shopAdTrack.claimedStep)))
+            : 0,
+      },
+      achievements: {
+        stats: {
+          levelsCompleted: Math.max(0, Math.floor(parsed.achievements?.stats?.levelsCompleted ?? 0)),
+          endlessBest: Math.max(
+            Math.floor(parsed.achievements?.stats?.endlessBest ?? 0),
+            Math.floor(parsed.endlessHighScore ?? 0)
+          ),
+          totalLinesCleared: Math.max(0, Math.floor(parsed.achievements?.stats?.totalLinesCleared ?? 0)),
+          maxCombo: Math.max(0, Math.floor(parsed.achievements?.stats?.maxCombo ?? 0)),
+          themesBought: Math.max(
+            Math.floor(parsed.achievements?.stats?.themesBought ?? 0),
+            extraThemesOwned
+          ),
+        },
+        claimedIds: Array.isArray(parsed.achievements?.claimedIds)
+          ? parsed.achievements.claimedIds.filter((x): x is string => typeof x === 'string')
+          : [],
+      },
+    };
+  } catch {
+    return cloneEconomy(DEFAULT_ECONOMY_STATE);
+  }
+}
+
+function saveEconomyState(state: EconomyState): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(ECONOMY_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export type EconomyListener = (state: EconomyState) => void;
+
+export class EconomyStore {
+  private state: EconomyState;
+  private listeners = new Set<EconomyListener>();
+
+  constructor() {
+    this.state = loadEconomyState();
+    this.syncLifeRegen();
+  }
+
+  getState(): EconomyState {
+    return this.state;
+  }
+
+  subscribe(listener: EconomyListener): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private commit(next: EconomyState): void {
+    this.state = next;
+    saveEconomyState(next);
+    for (const listener of this.listeners) {
+      listener(this.state);
+    }
+  }
+
+  syncLifeRegen(now = Date.now()): boolean {
+    if (this.state.lives >= MAX_LIVES) {
+      return false;
+    }
+    const elapsed = Math.max(0, now - this.state.lastLifeRegenTimestamp);
+    const gained = Math.floor(elapsed / LIFE_REGEN_MS);
+    if (gained <= 0) return false;
+
+    const nextLives = Math.min(MAX_LIVES, this.state.lives + gained);
+    const nextTimestamp =
+      nextLives >= MAX_LIVES
+        ? now
+        : this.state.lastLifeRegenTimestamp + gained * LIFE_REGEN_MS;
+
+    this.commit({
+      ...this.state,
+      lives: nextLives,
+      lastLifeRegenTimestamp: nextTimestamp,
+    });
+    return true;
+  }
+
+  getNextLifeCountdownSec(now = Date.now()): number {
+    if (this.state.lives >= MAX_LIVES) return 0;
+    const elapsed = Math.max(0, now - this.state.lastLifeRegenTimestamp);
+    const remMs = LIFE_REGEN_MS - (elapsed % LIFE_REGEN_MS);
+    return Math.max(0, Math.ceil(remMs / 1000));
+  }
+
+  addCoins(amount: number): void {
+    if (amount <= 0) return;
+    this.commit({
+      ...this.state,
+      coins: this.state.coins + Math.floor(amount),
+    });
+  }
+
+  spendCoins(amount: number): boolean {
+    if (amount <= 0) return true;
+    if (this.state.coins < amount) return false;
+    this.commit({
+      ...this.state,
+      coins: this.state.coins - amount,
+    });
+    return true;
+  }
+
+  addGems(amount: number): void {
+    if (amount <= 0) return;
+    this.commit({
+      ...this.state,
+      gems: this.state.gems + Math.floor(amount),
+    });
+  }
+
+  spendGems(amount: number): boolean {
+    if (amount <= 0) return true;
+    if (this.state.gems < amount) return false;
+    this.commit({
+      ...this.state,
+      gems: this.state.gems - Math.floor(amount),
+    });
+    return true;
+  }
+
+  consumeLife(): boolean {
+    this.syncLifeRegen();
+    if (this.state.lives <= 0) return false;
+    const wasFull = this.state.lives >= MAX_LIVES;
+    this.commit({
+      ...this.state,
+      lives: this.state.lives - 1,
+      lastLifeRegenTimestamp: wasFull ? Date.now() : this.state.lastLifeRegenTimestamp,
+    });
+    return true;
+  }
+
+  addLife(amount = 1): void {
+    const nextLives = Math.min(MAX_LIVES, this.state.lives + Math.max(1, amount));
+    this.commit({
+      ...this.state,
+      lives: nextLives,
+      lastLifeRegenTimestamp:
+        nextLives >= MAX_LIVES ? Date.now() : this.state.lastLifeRegenTimestamp,
+    });
+  }
+
+  refillLives(): void {
+    this.commit({
+      ...this.state,
+      lives: MAX_LIVES,
+      lastLifeRegenTimestamp: Date.now(),
+    });
+  }
+
+  incrementStreak(): number {
+    const next = this.state.streak + 1;
+    this.commit({ ...this.state, streak: next });
+    return next;
+  }
+
+  resetStreak(): void {
+    if (this.state.streak === 0) return;
+    this.commit({ ...this.state, streak: 0 });
+  }
+
+  consumeBooster(type: BoosterType): boolean {
+    if (this.state.boosters[type] <= 0) return false;
+    this.commit({
+      ...this.state,
+      boosters: {
+        ...this.state.boosters,
+        [type]: this.state.boosters[type] - 1,
+      },
+    });
+    return true;
+  }
+
+  addBooster(type: BoosterType, count: number): void {
+    if (count <= 0) return;
+    this.commit({
+      ...this.state,
+      boosters: {
+        ...this.state.boosters,
+        [type]: this.state.boosters[type] + Math.floor(count),
+      },
+    });
+  }
+
+  addStarChestProgress(newStars: number): void {
+    if (newStars <= 0) return;
+    this.commit({
+      ...this.state,
+      starChestProgress: this.state.starChestProgress + Math.floor(newStars),
+    });
+  }
+
+  canClaimStarChest(): boolean {
+    return this.state.starChestProgress >= STAR_CHEST_TARGET;
+  }
+
+  claimStarChest(): StarChestReward | null {
+    if (this.state.starChestProgress < STAR_CHEST_TARGET) return null;
+    const pool: BoosterType[] = ['undo', 'hold', 'override', 'hint'];
+    const pick1 = pool[Math.floor(Math.random() * pool.length)];
+    const pick2 = pool[(pool.indexOf(pick1) + 1 + Math.floor(Math.random() * 3)) % pool.length];
+
+    const nextBoosters = { ...this.state.boosters };
+    nextBoosters[pick1] += 1;
+    nextBoosters[pick2] += 1;
+
+    this.commit({
+      ...this.state,
+      coins: this.state.coins + STAR_CHEST_COINS,
+      gems: this.state.gems + STAR_CHEST_GEMS,
+      boosters: nextBoosters,
+      starChestProgress: this.state.starChestProgress - STAR_CHEST_TARGET,
+    });
+
+    return {
+      coins: STAR_CHEST_COINS,
+      gems: STAR_CHEST_GEMS,
+      boosters: [
+        { type: pick1, count: 1 },
+        { type: pick2, count: 1 },
+      ],
+    };
+  }
+
+  buyShopItem(itemId: CoinShopItemId): boolean {
+    const item = COIN_SHOP_ITEMS.find((i) => i.id === itemId);
+    if (!item) return false;
+    if (item.isLivesRefill && this.state.lives >= MAX_LIVES) return false;
+    if (this.state.coins < item.priceCoins) return false;
+
+    const next: EconomyState = {
+      ...this.state,
+      coins: this.state.coins - item.priceCoins,
+      boosters: { ...this.state.boosters },
+    };
+
+    if (item.isLivesRefill) {
+      next.lives = MAX_LIVES;
+      next.lastLifeRegenTimestamp = Date.now();
+    } else if (item.boosterType && item.amount) {
+      next.boosters[item.boosterType] += item.amount;
+    }
+
+    this.commit(next);
+    return true;
+  }
+
+  buyTheme(themeId: ThemeId, price: number, currency: 'coins' | 'gems' = 'coins'): boolean {
+    if (this.state.ownedThemes.includes(themeId)) {
+      this.selectTheme(themeId);
+      return true;
+    }
+    if (currency === 'gems') {
+      if (this.state.gems < price) return false;
+    } else if (this.state.coins < price) {
+      return false;
+    }
+    const nextOwned = [...this.state.ownedThemes, themeId];
+    this.commit({
+      ...this.state,
+      coins: currency === 'coins' ? this.state.coins - price : this.state.coins,
+      gems: currency === 'gems' ? this.state.gems - price : this.state.gems,
+      ownedThemes: nextOwned,
+      activeThemeId: themeId,
+      achievements: {
+        ...this.state.achievements,
+        stats: {
+          ...this.state.achievements.stats,
+          themesBought: Math.max(this.state.achievements.stats.themesBought + 1, nextOwned.length - 1),
+        },
+      },
+    });
+    return true;
+  }
+
+  buyOrSelectSkin(skinId: BlockSkinId, price: number, currency: 'coins' | 'gems'): boolean {
+    if (this.state.ownedSkins.includes(skinId)) {
+      this.commit({ ...this.state, activeSkinId: skinId });
+      return true;
+    }
+    if (currency === 'gems' ? this.state.gems < price : this.state.coins < price) return false;
+    this.commit({
+      ...this.state,
+      coins: currency === 'coins' ? this.state.coins - price : this.state.coins,
+      gems: currency === 'gems' ? this.state.gems - price : this.state.gems,
+      ownedSkins: [...this.state.ownedSkins, skinId],
+      activeSkinId: skinId,
+    });
+    return true;
+  }
+
+  buyOrSelectEffect(effectId: ClearEffectId, price: number, currency: 'coins' | 'gems'): boolean {
+    if (this.state.ownedEffects.includes(effectId)) {
+      this.commit({ ...this.state, activeEffectId: effectId });
+      return true;
+    }
+    if (currency === 'gems' ? this.state.gems < price : this.state.coins < price) return false;
+    this.commit({
+      ...this.state,
+      coins: currency === 'coins' ? this.state.coins - price : this.state.coins,
+      gems: currency === 'gems' ? this.state.gems - price : this.state.gems,
+      ownedEffects: [...this.state.ownedEffects, effectId],
+      activeEffectId: effectId,
+    });
+    return true;
+  }
+
+  buyOrSelectFrame(frameId: ProfileFrameId, price: number, currency: 'coins' | 'gems'): boolean {
+    if (this.state.ownedFrames.includes(frameId)) {
+      this.commit({ ...this.state, activeFrameId: frameId });
+      return true;
+    }
+    if (currency === 'gems' ? this.state.gems < price : this.state.coins < price) return false;
+    this.commit({
+      ...this.state,
+      coins: currency === 'coins' ? this.state.coins - price : this.state.coins,
+      gems: currency === 'gems' ? this.state.gems - price : this.state.gems,
+      ownedFrames: [...this.state.ownedFrames, frameId],
+      activeFrameId: frameId,
+    });
+    return true;
+  }
+
+  selectFrame(frameId: ProfileFrameId): boolean {
+    if (!this.state.ownedFrames.includes(frameId)) return false;
+    this.commit({ ...this.state, activeFrameId: frameId });
+    return true;
+  }
+
+  selectTheme(themeId: ThemeId): boolean {
+    if (!this.state.ownedThemes.includes(themeId)) return false;
+    if (this.state.activeThemeId === themeId) return true;
+    this.commit({
+      ...this.state,
+      activeThemeId: themeId,
+    });
+    return true;
+  }
+
+  recordEndlessScore(score: number): boolean {
+    const clean = Math.max(0, Math.floor(score));
+    const isNew = clean > this.state.endlessHighScore;
+    if (!isNew && clean <= this.state.achievements.stats.endlessBest) return false;
+    this.commit({
+      ...this.state,
+      endlessHighScore: Math.max(this.state.endlessHighScore, clean),
+      achievements: {
+        ...this.state.achievements,
+        stats: {
+          ...this.state.achievements.stats,
+          endlessBest: Math.max(this.state.achievements.stats.endlessBest, clean),
+        },
+      },
+    });
+    return isNew;
+  }
+
+  recordEndlessProgress(score: number, linesJustCleared: number, combo: number): void {
+    const cleanScore = Math.max(0, Math.floor(score));
+    const cleanLines = Math.max(0, Math.floor(linesJustCleared));
+    const cleanCombo = Math.max(0, Math.floor(combo));
+    const st = this.state.achievements.stats;
+    const nextBest = Math.max(st.endlessBest, cleanScore);
+    const nextHigh = Math.max(this.state.endlessHighScore, cleanScore);
+    const nextLines = st.totalLinesCleared + cleanLines;
+    const nextCombo = Math.max(st.maxCombo, cleanCombo);
+    if (
+      nextBest === st.endlessBest &&
+      nextHigh === this.state.endlessHighScore &&
+      nextLines === st.totalLinesCleared &&
+      nextCombo === st.maxCombo
+    ) {
+      return;
+    }
+    this.commit({
+      ...this.state,
+      endlessHighScore: nextHigh,
+      achievements: {
+        ...this.state.achievements,
+        stats: {
+          ...st,
+          endlessBest: nextBest,
+          totalLinesCleared: nextLines,
+          maxCombo: nextCombo,
+        },
+      },
+    });
+  }
+
+  syncLevelsCompleted(completedCount: number): void {
+    const clean = Math.max(0, Math.floor(completedCount));
+    if (clean <= this.state.achievements.stats.levelsCompleted) return;
+    this.commit({
+      ...this.state,
+      achievements: {
+        ...this.state.achievements,
+        stats: {
+          ...this.state.achievements.stats,
+          levelsCompleted: clean,
+        },
+      },
+    });
+  }
+
+  // --- Daily Login (7-day cycle) ---
+  canClaimDailyLogin(todayKey: string): boolean {
+    return this.state.dailyLogin.lastClaimDate !== todayKey;
+  }
+
+  getNextDailyLoginDay(todayKey: string): number {
+    if (!this.canClaimDailyLogin(todayKey)) {
+      return Math.max(1, this.state.dailyLogin.streakDay);
+    }
+    return (this.state.dailyLogin.streakDay % 7) + 1;
+  }
+
+  claimDailyLogin(todayKey: string): DailyLoginRewardSpec | null {
+    if (!this.canClaimDailyLogin(todayKey)) return null;
+    const nextDay = (this.state.dailyLogin.streakDay % 7) + 1;
+    const reward = DAILY_LOGIN_REWARDS.find((r) => r.day === nextDay)!;
+    const nextBoosters = { ...this.state.boosters };
+    if (reward.boosters) {
+      for (const [k, v] of Object.entries(reward.boosters)) {
+        if (v) nextBoosters[k as BoosterType] += v;
+      }
+    }
+    this.commit({
+      ...this.state,
+      coins: this.state.coins + (reward.coins ?? 0),
+      gems: this.state.gems + (reward.gems ?? 0),
+      boosters: nextBoosters,
+      dailyLogin: {
+        streakDay: nextDay,
+        lastClaimDate: todayKey,
+      },
+    });
+    return reward;
+  }
+
+  // --- Spin Wheel (daily 1 free + max 3 ad + unlimited 25 gems) ---
+  getSpinStatus(todayKey: string): {
+    freeAvailable: boolean;
+    adSpinsLeft: number;
+    gemCost: number;
+  } {
+    const sameDay = this.state.spinWheel.dateKey === todayKey;
+    return {
+      freeAvailable: !sameDay || !this.state.spinWheel.freeUsed,
+      adSpinsLeft: sameDay
+        ? Math.max(0, SPIN_MAX_AD_PER_DAY - this.state.spinWheel.adSpinsUsed)
+        : SPIN_MAX_AD_PER_DAY,
+      gemCost: SPIN_GEM_COST,
+    };
+  }
+
+  consumeSpinCost(mode: 'free' | 'ad' | 'gems', todayKey: string): boolean {
+    const sameDay = this.state.spinWheel.dateKey === todayKey;
+    const curFreeUsed = sameDay ? this.state.spinWheel.freeUsed : false;
+    const curAdUsed = sameDay ? this.state.spinWheel.adSpinsUsed : 0;
+
+    if (mode === 'free') {
+      if (curFreeUsed) return false;
+      this.commit({
+        ...this.state,
+        spinWheel: { dateKey: todayKey, freeUsed: true, adSpinsUsed: curAdUsed },
+      });
+      return true;
+    }
+    if (mode === 'ad') {
+      if (curAdUsed >= SPIN_MAX_AD_PER_DAY) return false;
+      this.commit({
+        ...this.state,
+        spinWheel: { dateKey: todayKey, freeUsed: curFreeUsed, adSpinsUsed: curAdUsed + 1 },
+      });
+      return true;
+    }
+    if (this.state.gems < SPIN_GEM_COST) return false;
+    this.commit({
+      ...this.state,
+      gems: this.state.gems - SPIN_GEM_COST,
+    });
+    return true;
+  }
+
+  grantSpinSliceReward(sliceIndex: number): SpinSliceSpec {
+    const safeIdx = ((sliceIndex % SPIN_WHEEL_SLICES.length) + SPIN_WHEEL_SLICES.length) % SPIN_WHEEL_SLICES.length;
+    const slice = SPIN_WHEEL_SLICES[safeIdx];
+    const nextBoosters = { ...this.state.boosters };
+    if (slice.boosters) {
+      for (const [k, v] of Object.entries(slice.boosters)) {
+        if (v) nextBoosters[k as BoosterType] += v;
+      }
+    }
+    this.commit({
+      ...this.state,
+      coins: this.state.coins + (slice.coins ?? 0),
+      gems: this.state.gems + (slice.gems ?? 0),
+      boosters: nextBoosters,
+    });
+    return slice;
+  }
+
+  // --- Shop 5-Step Daily Ad Track ---
+  getShopAdTrackStep(todayKey: string): number {
+    return this.state.shopAdTrack.dateKey === todayKey
+      ? this.state.shopAdTrack.claimedStep
+      : 0;
+  }
+
+  claimNextShopAdStep(todayKey: string): ShopAdTrackStep | null {
+    const current = this.getShopAdTrackStep(todayKey);
+    if (current >= SHOP_AD_TRACK_STEPS.length) return null;
+    const stepSpec = SHOP_AD_TRACK_STEPS[current];
+    const nextBoosters = { ...this.state.boosters };
+    if (stepSpec.boosters) {
+      for (const [k, v] of Object.entries(stepSpec.boosters)) {
+        if (v) nextBoosters[k as BoosterType] += v;
+      }
+    }
+    this.commit({
+      ...this.state,
+      coins: this.state.coins + (stepSpec.coins ?? 0),
+      gems: this.state.gems + (stepSpec.gems ?? 0),
+      boosters: nextBoosters,
+      shopAdTrack: {
+        dateKey: todayKey,
+        claimedStep: current + 1,
+      },
+    });
+    return stepSpec;
+  }
+
+  // --- Permanent Achievements ---
+  hasClaimableAchievement(): boolean {
+    const { stats, claimedIds } = this.state.achievements;
+    return ACHIEVEMENT_CATALOG.some(
+      (a) => !claimedIds.includes(a.id) && stats[a.stat] >= a.target
+    );
+  }
+
+  claimAchievement(id: string): AchievementDef | null {
+    const def = ACHIEVEMENT_CATALOG.find((a) => a.id === id);
+    if (!def) return null;
+    const { stats, claimedIds } = this.state.achievements;
+    if (claimedIds.includes(id) || stats[def.stat] < def.target) return null;
+    this.commit({
+      ...this.state,
+      gems: this.state.gems + def.gems,
+      achievements: {
+        ...this.state.achievements,
+        claimedIds: [...claimedIds, id],
+      },
+    });
+    return def;
+  }
+
+  resetEconomy(): void {
+    this.commit(cloneEconomy({
+      ...DEFAULT_ECONOMY_STATE,
+      lastLifeRegenTimestamp: Date.now(),
+    }));
+  }
+}
+
+export const economyStore = new EconomyStore();

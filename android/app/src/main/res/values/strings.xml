@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Block In Jam</string>
+    <string name="title_activity_main">Block In Jam</string>
+    <string name="package_name">com.feanorgames.blockinjam</string>
+    <string name="custom_url_scheme">com.feanorgames.blockinjam</string>
+</resources>

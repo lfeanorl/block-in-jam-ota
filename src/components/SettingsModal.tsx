@@ -1,0 +1,422 @@
+import { useState } from 'react';
+import type { GameSettings } from '../core/SettingsStore';
+import type { ThemeDefinition } from '../core/ThemeConfig';
+import { SUPPORTED_LANGS, useI18n } from '../i18n';
+
+interface SettingsModalProps {
+  settings: GameSettings;
+  theme: ThemeDefinition;
+  onUpdate: (partial: Partial<GameSettings>) => void;
+  onResetProgress: () => void;
+  onClose: () => void;
+}
+
+interface ToggleRowProps {
+  label: string;
+  description: string;
+  checked: boolean;
+  testId: string;
+  theme: ThemeDefinition;
+  onToggle: () => void;
+}
+
+/**
+ * Physical sliding hardware switch with embedded Emerald LED when ON.
+ */
+function ToggleRow({
+  label,
+  description,
+  checked,
+  testId,
+  theme,
+  onToggle,
+}: ToggleRowProps) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+        padding: '11px 0',
+        borderBottom: `1px solid ${theme.surface.panelBorder}`,
+      }}
+    >
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 14, fontWeight: 800, color: theme.text.primary }}>
+          {label}
+        </div>
+        <div style={{ fontSize: 11.5, color: theme.text.secondary, marginTop: 2 }}>
+          {description}
+        </div>
+      </div>
+
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        data-testid={testId}
+        onClick={onToggle}
+        style={{
+          width: 54,
+          height: 30,
+          borderRadius: 999,
+          backgroundColor: checked
+            ? theme.isDark
+              ? 'rgba(16,185,129,0.22)'
+              : '#E3EFE9'
+            : theme.board.cavityBg,
+          border: `1.5px solid ${checked ? theme.shell.toggleOn : theme.surface.panelBorder}`,
+          boxShadow: 'inset 0 2px 4px rgba(35,38,43,0.14)',
+          padding: 3,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: checked ? 'flex-end' : 'flex-start',
+          flexShrink: 0,
+          transition: 'background-color 160ms ease, border-color 160ms ease',
+        }}
+      >
+        <span
+          style={{
+            width: 22,
+            height: 22,
+            borderRadius: '50%',
+            background: 'linear-gradient(180deg, #FFFFFF, #ECE9E1)',
+            boxShadow: '0 2px 3px rgba(35,38,43,0.28)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <span
+            style={{
+              width: 7,
+              height: 7,
+              borderRadius: '50%',
+              backgroundColor: checked ? theme.mechanics.ledActive : '#B5B0A4',
+              boxShadow: checked ? `0 0 6px ${theme.mechanics.ledActive}` : 'none',
+            }}
+          />
+        </span>
+      </button>
+    </div>
+  );
+}
+
+export function SettingsModal({
+  settings,
+  theme,
+  onUpdate,
+  onResetProgress,
+  onClose,
+}: SettingsModalProps) {
+  const [confirmReset, setConfirmReset] = useState(false);
+  const { lang, setLang, t } = useI18n();
+
+  return (
+    <div
+      className="modal-backdrop"
+      onClick={onClose}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        backgroundColor: theme.surface.modalBackdrop,
+        backdropFilter: 'blur(4px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 20,
+        zIndex: 110,
+      }}
+    >
+      <div
+        className="modal-card"
+        data-testid="settings-modal"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        style={{
+          width: '100%',
+          maxWidth: 380,
+          maxHeight: '88dvh',
+          overflowY: 'auto',
+          borderRadius: 24,
+          backgroundColor: theme.surface.modalCard,
+          border: `1.5px solid ${theme.surface.modalBorder}`,
+          padding: 22,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 4,
+          boxShadow: `0 6px 0 ${theme.surface.modalLip}, 0 24px 50px rgba(35,38,43,0.28)`,
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: 6,
+          }}
+        >
+          <h2 style={{ fontSize: 20, fontWeight: 900, color: theme.text.primary }}>
+            {t('settings.title')}
+          </h2>
+          <button
+            type="button"
+            className="tactile-btn"
+            data-testid="settings-close-btn"
+            onClick={onClose}
+            aria-label={t('common.close')}
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 10,
+              backgroundColor: theme.surface.button,
+              border: `1px solid ${theme.surface.panelBorder}`,
+              boxShadow: `0 2px 0 ${theme.shell.cardLip}`,
+              color: theme.text.primary,
+              fontSize: 18,
+              fontWeight: 800,
+              lineHeight: 1,
+            }}
+          >
+            ×
+          </button>
+        </div>
+
+        {/* 3x2 Tactile Language Selector */}
+        <div
+          style={{
+            padding: '6px 0 11px',
+            borderBottom: `1px solid ${theme.surface.panelBorder}`,
+          }}
+        >
+          <div style={{ fontSize: 12.5, fontWeight: 800, color: theme.text.secondary, marginBottom: 7 }}>
+            {t('settings.language')}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+            {SUPPORTED_LANGS.map((l) => {
+              const active = lang === l.code;
+              return (
+                <button
+                  key={l.code}
+                  type="button"
+                  className="tactile-btn"
+                  data-lang-btn={l.code}
+                  onClick={() => setLang(l.code)}
+                  style={{
+                    height: 34,
+                    paddingInline: 4,
+                    borderRadius: 10,
+                    backgroundColor: active ? theme.text.accent : theme.surface.button,
+                    border: `1.5px solid ${active ? theme.text.accent : theme.surface.panelBorder}`,
+                    color: active ? theme.shell.primaryCtaText : theme.text.primary,
+                    fontSize: 11,
+                    fontWeight: active ? 900 : 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 4,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  <span>{l.flag}</span>
+                  <span>{l.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <ToggleRow
+          label={t('settings.sfx')}
+          description={t('settings.sfxDesc')}
+          checked={settings.sfxEnabled}
+          testId="setting-sfx-toggle"
+          theme={theme}
+          onToggle={() => onUpdate({ sfxEnabled: !settings.sfxEnabled })}
+        />
+
+        <div
+          style={{
+            padding: '10px 0 12px',
+            borderBottom: `1px solid ${theme.surface.panelBorder}`,
+            opacity: settings.sfxEnabled ? 1 : 0.45,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              fontSize: 12.5,
+              fontWeight: 800,
+              color: theme.text.secondary,
+              marginBottom: 8,
+            }}
+          >
+            <span>{t('settings.volume')}</span>
+            <span data-testid="setting-sfx-volume-label" style={{ color: theme.text.primary }}>
+              {settings.sfxVolume}%
+            </span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={settings.sfxVolume}
+            data-testid="setting-sfx-volume"
+            onChange={(e) => onUpdate({ sfxVolume: Number(e.target.value) })}
+            style={{
+              width: '100%',
+              accentColor: theme.shell.sliderFill,
+              cursor: 'pointer',
+            }}
+          />
+        </div>
+
+        <ToggleRow
+          label={t('settings.haptics')}
+          description={t('settings.hapticsDesc')}
+          checked={settings.hapticsEnabled}
+          testId="setting-haptics-toggle"
+          theme={theme}
+          onToggle={() => onUpdate({ hapticsEnabled: !settings.hapticsEnabled })}
+        />
+
+        <ToggleRow
+          label={t('settings.ghost')}
+          description={t('settings.ghostDesc')}
+          checked={settings.ghostFootprint}
+          testId="setting-ghost-toggle"
+          theme={theme}
+          onToggle={() => onUpdate({ ghostFootprint: !settings.ghostFootprint })}
+        />
+
+        <ToggleRow
+          label={t('settings.tap')}
+          description={t('settings.tapDesc')}
+          checked={settings.tapToEnter}
+          testId="setting-tap-toggle"
+          theme={theme}
+          onToggle={() => onUpdate({ tapToEnter: !settings.tapToEnter })}
+        />
+
+        <ToggleRow
+          label={t('settings.ambient')}
+          description={t('settings.ambientDesc')}
+          checked={settings.animatedBackground}
+          testId="setting-ambient-toggle"
+          theme={theme}
+          onToggle={() => onUpdate({ animatedBackground: !settings.animatedBackground })}
+        />
+
+        {/* 2-Step Reset Progress */}
+        <div style={{ paddingTop: 14 }}>
+          {!confirmReset ? (
+            <button
+              type="button"
+              className="tactile-btn"
+              data-testid="setting-reset-btn"
+              onClick={() => setConfirmReset(true)}
+              style={{
+                width: '100%',
+                height: 44,
+                borderRadius: 13,
+                backgroundColor: '#FEECEC',
+                border: '1.5px solid #F3B6B8',
+                boxShadow: '0 2.5px 0 #E5A3A6',
+                color: '#B91C1C',
+                fontSize: 13.5,
+                fontWeight: 800,
+              }}
+            >
+              {t('settings.reset')}
+            </button>
+          ) : (
+            <div
+              data-testid="setting-reset-confirm"
+              style={{
+                padding: 12,
+                borderRadius: 13,
+                backgroundColor: '#FEECEC',
+                border: `1.5px solid ${theme.text.danger}`,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              <p
+                style={{
+                  fontSize: 12.5,
+                  color: '#8E1D21',
+                  textAlign: 'center',
+                  lineHeight: 1.4,
+                  fontWeight: 700,
+                }}
+              >
+                {t('settings.resetConfirm')}
+              </p>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="tactile-btn"
+                  onClick={() => setConfirmReset(false)}
+                  style={{
+                    flex: 1,
+                    height: 36,
+                    borderRadius: 10,
+                    backgroundColor: theme.shell.cardBg,
+                    border: `1px solid ${theme.surface.panelBorder}`,
+                    boxShadow: `0 2px 0 ${theme.shell.cardLip}`,
+                    color: theme.text.primary,
+                    fontSize: 13,
+                    fontWeight: 800,
+                  }}
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  className="tactile-btn"
+                  data-testid="setting-reset-yes-btn"
+                  onClick={() => {
+                    onResetProgress();
+                    setConfirmReset(false);
+                    onClose();
+                  }}
+                  style={{
+                    flex: 1,
+                    height: 36,
+                    borderRadius: 10,
+                    backgroundColor: theme.text.danger,
+                    boxShadow: '0 2px 0 #A9272B',
+                    color: '#FFFFFF',
+                    fontSize: 13,
+                    fontWeight: 800,
+                  }}
+                >
+                  {t('settings.resetYes')}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <p
+          style={{
+            marginTop: 12,
+            textAlign: 'center',
+            fontSize: 11.5,
+            fontWeight: 700,
+            color: theme.shell.studioMuted,
+          }}
+        >
+          {t('settings.dev')}
+        </p>
+      </div>
+    </div>
+  );
+}

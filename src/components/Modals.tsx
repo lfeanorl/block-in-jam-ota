@@ -1,0 +1,203 @@
+import type { LevelConfig, WinRewardSummary } from '../core/types';
+import type { ThemeDefinition } from '../core/ThemeConfig';
+import { useI18n } from '../i18n';
+
+interface WinModalProps {
+  level: LevelConfig;
+  movesUsed: number;
+  stars: 1 | 2 | 3;
+  reward: WinRewardSummary | null;
+  streak: number;
+  theme: ThemeDefinition;
+  onNext: () => void;
+  onReplay: () => void;
+}
+
+export function WinModal({
+  level,
+  movesUsed,
+  stars,
+  reward,
+  streak,
+  theme,
+  onNext,
+  onReplay,
+}: WinModalProps) {
+  const { t } = useI18n();
+  const isFinalLevel = level.id >= 100;
+
+  return (
+    <div
+      className="modal-backdrop"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        backgroundColor: theme.surface.modalBackdrop,
+        backdropFilter: 'blur(4px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 22,
+        zIndex: 100,
+      }}
+    >
+      <div
+        className="modal-card"
+        data-testid="win-modal"
+        role="dialog"
+        aria-modal="true"
+        style={{
+          width: '100%',
+          maxWidth: 350,
+          borderRadius: 26,
+          backgroundColor: theme.surface.modalCard,
+          border: '2px solid #FFFFFF',
+          padding: 24,
+          boxShadow: `0 7px 0 ${theme.surface.modalLip}, 0 26px 56px rgba(35,38,43,0.28)`,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          textAlign: 'center',
+          gap: 11,
+        }}
+      >
+        <div
+          style={{
+            padding: '4px 12px',
+            borderRadius: 999,
+            backgroundColor: '#E5F7EF',
+            border: `1.5px solid ${theme.mechanics.ledActive}`,
+            color: theme.text.success,
+            fontSize: 11.5,
+            fontWeight: 900,
+            letterSpacing: '0.06em',
+          }}
+        >
+          {t('win.full')}
+        </div>
+
+        <div data-earned-stars={stars} style={{ display: 'flex', gap: 10, fontSize: 36, lineHeight: 1 }}>
+          {[1, 2, 3].map((n) => (
+            <span
+              key={n}
+              className="star-pop"
+              style={{
+                animationDelay: `${n * 90}ms`,
+                color: n <= stars ? theme.mechanics.starFilled : theme.mechanics.starEmpty,
+                textShadow: n <= stars ? `0 3px 0 ${theme.mechanics.starFilledLip}` : 'none',
+              }}
+            >
+              ★
+            </span>
+          ))}
+        </div>
+
+        <h2 style={{ fontSize: 21, fontWeight: 900, color: theme.text.primary }}>
+          {isFinalLevel ? t('win.final') : t('win.done', { id: level.id })}
+        </h2>
+
+        {/* Coin & Gem Reward Summary */}
+        {reward && (reward.totalCoins > 0 || reward.gemsEarned > 0) && (
+          <div
+            data-testid="win-coin-reward"
+            style={{
+              width: '100%',
+              padding: '9px 12px',
+              borderRadius: 13,
+              backgroundColor: theme.isDark ? 'rgba(245,166,35,0.16)' : '#FFF6E6',
+              border: `1.5px solid ${theme.mechanics.coinGold}`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontSize: 12.5,
+              fontWeight: 800,
+              color: theme.isDark ? theme.mechanics.coinGold : '#9A6305',
+            }}
+          >
+            <span>
+              {reward.isReplay
+                ? t('win.replayReward')
+                : reward.gemsEarned > 0
+                  ? t('win.bossReward')
+                  : reward.starBonusCoins > 0
+                    ? t('win.starBonus', { base: reward.baseCoins, bonus: reward.starBonusCoins })
+                    : t('win.vaultReward')}
+            </span>
+            <span style={{ fontSize: 14.5, fontWeight: 900, display: 'flex', gap: 6 }}>
+              {reward.totalCoins > 0 && <span>+{reward.totalCoins} ●</span>}
+              {reward.gemsEarned > 0 && (
+                <span style={{ color: '#0EA5B7' }}>+{reward.gemsEarned} 💎</span>
+              )}
+            </span>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: 8, width: '100%' }}>
+          <div
+            style={{
+              flex: 1,
+              padding: '8px 6px',
+              borderRadius: 12,
+              backgroundColor: theme.background.app,
+              border: `1px solid ${theme.surface.panelBorder}`,
+            }}
+          >
+            <div style={{ fontSize: 10, fontWeight: 700, color: theme.text.secondary }}>{t('win.moves')}</div>
+            <div style={{ fontSize: 18, fontWeight: 900, color: theme.text.primary }}>{movesUsed}</div>
+          </div>
+          <div
+            style={{
+              flex: 1,
+              padding: '8px 6px',
+              borderRadius: 12,
+              backgroundColor: theme.background.app,
+              border: `1px solid ${theme.surface.panelBorder}`,
+            }}
+          >
+            <div style={{ fontSize: 10, fontWeight: 700, color: theme.text.secondary }}>{t('win.streak')}</div>
+            <div style={{ fontSize: 18, fontWeight: 900, color: theme.text.success }}>
+              {streak}🔥
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="tactile-btn"
+          data-testid="win-next-btn"
+          onClick={onNext}
+          style={{
+            width: '100%',
+            height: 50,
+            borderRadius: 14,
+            background: `linear-gradient(180deg, ${theme.shell.primaryCtaStart}, ${theme.shell.primaryCtaEnd})`,
+            boxShadow: `0 4px 0 ${theme.shell.primaryCtaLip}, 0 10px 20px rgba(240,93,35,0.24)`,
+            color: '#FFFFFF',
+            fontSize: 15,
+            fontWeight: 900,
+          }}
+        >
+          {isFinalLevel ? t('win.playAgain') : t('win.next')}
+        </button>
+
+        <button
+          type="button"
+          className="tactile-btn"
+          onClick={onReplay}
+          style={{
+            width: '100%',
+            height: 40,
+            borderRadius: 11,
+            backgroundColor: theme.background.app,
+            border: `1px solid ${theme.surface.panelBorder}`,
+            color: theme.text.secondary,
+            fontSize: 13,
+            fontWeight: 800,
+          }}
+        >
+          {t('win.replay')}
+        </button>
+      </div>
+    </div>
+  );
+}
