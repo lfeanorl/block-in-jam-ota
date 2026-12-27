@@ -562,7 +562,9 @@ export function App() {
           setPendingOtaUpdate(update);
         }}
         onConfirmOtaDownload={async () => {
-          if (!pendingOtaUpdate) return false;
+          if (!pendingOtaUpdate) {
+            return { ok: false, isOffline: false, errorMessage: 'No pending update' };
+          }
           return applyOtaUpdate(pendingOtaUpdate);
         }}
         onDismissOta={() => {

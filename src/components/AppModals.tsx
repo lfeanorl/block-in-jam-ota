@@ -19,7 +19,7 @@ import { savePlayerProfile, syncPlayerLeaderboard, type PlayerProfile } from '..
 import { soundEngine } from '../audio/SoundEngine';
 import type { AnnouncementRecord } from '../services/firebaseService';
 import type { GiftRewardPayload } from '../services/adminService';
-import type { OtaUpdateInfo } from '../services/otaUpdater';
+import type { OtaApplyResult, OtaUpdateInfo } from '../services/otaUpdater';
 import { SettingsModal } from './SettingsModal';
 import { OtaUpdateModal } from './OtaUpdateModal';
 import { PauseModal } from './PauseModal';
@@ -79,7 +79,7 @@ interface AppModalsProps {
   onClaimAnnouncement: (ann: AnnouncementRecord) => void;
   onApplyGiftReward: (reward: GiftRewardPayload) => void;
   onManualOtaFound: (update: OtaUpdateInfo) => void;
-  onConfirmOtaDownload: () => Promise<boolean>;
+  onConfirmOtaDownload: () => Promise<OtaApplyResult>;
   onDismissOta: () => void;
   setShowOutOfLives: (v: boolean) => void;
   setShowWinModal: (v: boolean) => void;

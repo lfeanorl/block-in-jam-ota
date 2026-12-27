@@ -39,8 +39,10 @@ jobs:
           rm -rf ota-out
           mkdir -p ota-out
           (cd dist && zip -r ../ota-out/bundle.zip .)
-          OTA_VERSION="$(node -p "require('./package.json').version").${{ github.run_number }}"
-          node -e "const fs=require('fs'); fs.writeFileSync('ota-out/version.json', JSON.stringify({ version: process.argv[1], url: 'https://lfeanorl.github.io/block-in-jam-ota/bundle.zip' }, null, 2));" "$OTA_VERSION"
+          touch ota-out/.nojekyll
+          OTA_VERSION="$(node -p "require('./package.json').version.trim()")"
+          OTA_CHECKSUM="$(node -e "const fs=require('fs'),c=require('crypto'); process.stdout.write(c.createHash('sha256').update(fs.readFileSync('ota-out/bundle.zip')).digest('hex'));")"
+          node -e "const fs=require('fs'); fs.writeFileSync('ota-out/version.json', JSON.stringify({ version: process.argv[1], url: 'https://lfeanorl.github.io/block-in-jam-ota/bundle.zip', checksum: process.argv[2] }, null, 2));" "$OTA_VERSION" "$OTA_CHECKSUM"
           cat <<'EOF' > ota-out/index.html
           <!doctype html>
           <html lang="en">

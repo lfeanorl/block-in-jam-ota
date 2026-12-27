@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import type { ThemeDefinition } from '../core/ThemeConfig';
-import type { OtaUpdateInfo } from '../services/otaUpdater';
+import type { OtaApplyResult, OtaUpdateInfo } from '../services/otaUpdater';
 import { useI18n } from '../i18n';
 
 interface OtaUpdateModalProps {
   update: OtaUpdateInfo;
   theme: ThemeDefinition;
-  onConfirmDownload: () => Promise<boolean>;
+  onConfirmDownload: () => Promise<OtaApplyResult>;
   onLater: () => void;
 }
 
@@ -18,15 +18,17 @@ export function OtaUpdateModal({
 }: OtaUpdateModalProps) {
   const { t } = useI18n();
   const [downloading, setDownloading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [errorText, setErrorText] = useState<string | null>(null);
 
   const handleDownload = async () => {
     if (downloading) return;
     setDownloading(true);
-    setFailed(false);
-    const ok = await onConfirmDownload();
-    if (!ok) {
-      setFailed(true);
+    setErrorText(null);
+    const res = await onConfirmDownload();
+    if (!res.ok) {
+      const offline =
+        res.isOffline || (typeof navigator !== 'undefined' && navigator.onLine === false);
+      setErrorText(offline ? t('ota.downloadFailed') : res.errorMessage);
       setDownloading(false);
     }
   };
@@ -107,8 +109,9 @@ export function OtaUpdateModal({
           {t('ota.desc', { version: update.version })}
         </p>
 
-        {failed && (
+        {errorText && (
           <div
+            data-testid="ota-error-banner"
             style={{
               width: '100%',
               padding: '8px 10px',
@@ -118,9 +121,10 @@ export function OtaUpdateModal({
               color: '#9F1D22',
               fontSize: 12,
               fontWeight: 800,
+              wordBreak: 'break-word',
             }}
           >
-            {t('ota.downloadFailed')}
+            {errorText}
           </div>
         )}
 
