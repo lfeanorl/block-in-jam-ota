@@ -34,13 +34,32 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
+      - name: Package ZIP OTA bundle
+        run: |
+          rm -rf ota-out
+          mkdir -p ota-out
+          (cd dist && zip -r ../ota-out/bundle.zip .)
+          OTA_VERSION="$(node -p "require('./package.json').version").${{ github.run_number }}"
+          node -e "const fs=require('fs'); fs.writeFileSync('ota-out/version.json', JSON.stringify({ version: process.argv[1], url: 'https://lfeanorl.github.io/block-in-jam-ota/bundle.zip' }, null, 2));" "$OTA_VERSION"
+          cat <<'EOF' > ota-out/index.html
+          <!doctype html>
+          <html lang="en">
+            <head>
+              <meta charset="UTF-8" />
+              <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+              <title>Block In Jam OTA</title>
+            </head>
+            <body></body>
+          </html>
+          EOF
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: ota-out
 
   deploy:
     environment:

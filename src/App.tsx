@@ -18,7 +18,7 @@ import { soundEngine } from './audio/SoundEngine';
 import type { BoosterType } from './core/types';
 import { loadPlayerProfile, syncPlayerLeaderboard, type PlayerProfile } from './core/LeaderboardService';
 import { useI18n } from './i18n';
-import { initOtaUpdater } from './services/otaUpdater';
+import { applyOtaUpdate, initOtaUpdater, type OtaUpdateInfo } from './services/otaUpdater';
 import {
   ensureAnonymousAuth,
   loadSeenAnnouncementIds,
@@ -76,6 +76,8 @@ export function App() {
   const [showAnnouncements, setShowAnnouncements] = useState(false);
   const [showRedeemKey, setShowRedeemKey] = useState(false);
   const [showAdminPanel, setShowAdminPanel] = useState(false);
+  const [pendingOtaUpdate, setPendingOtaUpdate] = useState<OtaUpdateInfo | null>(null);
+  const dismissedOtaVersionRef = useRef<string | null>(null);
   const [announcements, setAnnouncements] = useState<AnnouncementRecord[]>([]);
   const [seenAnnouncementIds, setSeenAnnouncementIds] = useState<string[]>(() =>
     loadSeenAnnouncementIds()
@@ -102,10 +104,14 @@ export function App() {
   }, [theme]);
 
   useEffect(() => {
-    void ensureAnonymousAuth();
-    return subscribeAnnouncements((list) => {
-      setAnnouncements(list);
-    });
+    try {
+      void ensureAnonymousAuth().catch(() => {});
+      return subscribeAnnouncements((list) => {
+        setAnnouncements(list);
+      });
+    } catch {
+      return undefined;
+    }
   }, []);
 
   const unreadAnnouncements = useMemo(
@@ -148,9 +154,16 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    return initOtaUpdater(() => {
-      setToastMsg(t('common.otaUpdated'));
-      window.setTimeout(() => setToastMsg(null), 3000);
+    return initOtaUpdater({
+      onUpdatedToast: () => {
+        setToastMsg(t('common.otaUpdated'));
+        window.setTimeout(() => setToastMsg(null), 3000);
+      },
+      onUpdateAvailable: (update) => {
+        if (dismissedOtaVersionRef.current !== update.version) {
+          setPendingOtaUpdate(update);
+        }
+      },
     });
   }, [t]);
 
@@ -522,6 +535,7 @@ export function App() {
         showAnnouncements={showAnnouncements}
         showRedeemKey={showRedeemKey}
         showAdminPanel={showAdminPanel}
+        pendingOtaUpdate={pendingOtaUpdate}
         announcements={announcements}
         seenAnnouncementIds={seenAnnouncementIds}
         showOutOfLives={showOutOfLives}
@@ -543,6 +557,18 @@ export function App() {
         setShowAdminPanel={setShowAdminPanel}
         onClaimAnnouncement={handleClaimAnnouncement}
         onApplyGiftReward={handleApplyGiftReward}
+        onManualOtaFound={(update) => {
+          dismissedOtaVersionRef.current = null;
+          setPendingOtaUpdate(update);
+        }}
+        onConfirmOtaDownload={async () => {
+          if (!pendingOtaUpdate) return false;
+          return applyOtaUpdate(pendingOtaUpdate);
+        }}
+        onDismissOta={() => {
+          dismissedOtaVersionRef.current = pendingOtaUpdate?.version ?? null;
+          setPendingOtaUpdate(null);
+        }}
         setShowOutOfLives={setShowOutOfLives}
         setShowWinModal={setShowWinModal}
         setStarChestReward={setStarChestReward}

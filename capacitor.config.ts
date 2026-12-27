@@ -5,10 +5,12 @@ const config: CapacitorConfig = {
   appName: 'Block In Jam',
   webDir: 'dist',
   server: {
-    url: 'https://lfeanorl.github.io/block-in-jam-ota/',
-    cleartext: false,
     androidScheme: 'https',
-    allowNavigation: ['lfeanorl.github.io'],
+  },
+  plugins: {
+    CapacitorUpdater: {
+      autoUpdate: false,
+    },
   },
 };
 

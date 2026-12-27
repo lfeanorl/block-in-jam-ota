@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { GameSettings } from '../core/SettingsStore';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import { SUPPORTED_LANGS, useI18n } from '../i18n';
+import { checkForOtaUpdate, type OtaUpdateInfo } from '../services/otaUpdater';
 import { useSecretTapTrigger } from './AdminPanelModal';
 
 interface SettingsModalProps {
@@ -10,6 +11,7 @@ interface SettingsModalProps {
   onUpdate: (partial: Partial<GameSettings>) => void;
   onResetProgress: () => void;
   onOpenRedeemKey: () => void;
+  onUpdateAvailable: (update: OtaUpdateInfo) => void;
   onSecretAdminTrigger: () => void;
   onClose: () => void;
 }
@@ -113,12 +115,26 @@ export function SettingsModal({
   onUpdate,
   onResetProgress,
   onOpenRedeemKey,
+  onUpdateAvailable,
   onSecretAdminTrigger,
   onClose,
 }: SettingsModalProps) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [otaStatus, setOtaStatus] = useState<'idle' | 'checking' | 'up-to-date' | 'offline'>('idle');
   const { lang, setLang, t } = useI18n();
   const handleSecretTap = useSecretTapTrigger(onSecretAdminTrigger, 5, 2000);
+
+  const handleManualUpdateCheck = async () => {
+    if (otaStatus === 'checking') return;
+    setOtaStatus('checking');
+    const result = await checkForOtaUpdate();
+    if (result.status === 'available') {
+      setOtaStatus('idle');
+      onUpdateAvailable(result.update);
+      return;
+    }
+    setOtaStatus(result.status);
+  };
 
   return (
     <div
@@ -320,8 +336,50 @@ export function SettingsModal({
           onToggle={() => onUpdate({ animatedBackground: !settings.animatedBackground })}
         />
 
-        {/* Redeem Gift Key Button */}
+        {/* Manual OTA Update Check Button */}
         <div style={{ paddingTop: 12 }}>
+          <button
+            type="button"
+            className="tactile-btn"
+            data-testid="settings-check-update-btn"
+            disabled={otaStatus === 'checking'}
+            onClick={() => void handleManualUpdateCheck()}
+            style={{
+              width: '100%',
+              height: 44,
+              borderRadius: 13,
+              backgroundColor: theme.surface.button,
+              border: `1.5px solid ${theme.surface.panelBorder}`,
+              boxShadow: `0 2.5px 0 ${theme.shell.cardLip}`,
+              color: theme.text.primary,
+              fontSize: 13,
+              fontWeight: 800,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              opacity: otaStatus === 'checking' ? 0.72 : 1,
+            }}
+          >
+            🔄 {otaStatus === 'checking' ? t('ota.checking') : t('ota.checkBtn')}
+          </button>
+          {(otaStatus === 'up-to-date' || otaStatus === 'offline') && (
+            <p
+              data-testid="settings-ota-status"
+              style={{
+                marginTop: 6,
+                textAlign: 'center',
+                fontSize: 11.5,
+                fontWeight: 800,
+                color: otaStatus === 'up-to-date' ? theme.text.success : theme.text.secondary,
+              }}
+            >
+              {otaStatus === 'up-to-date' ? t('ota.upToDate') : t('ota.offline')}
+            </p>
+          )}
+        </div>
+
+        {/* Redeem Gift Key Button */}
+        <div style={{ paddingTop: 10 }}>
           <button
             type="button"
             className="tactile-btn"

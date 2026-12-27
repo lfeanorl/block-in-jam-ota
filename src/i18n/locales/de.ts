@@ -148,6 +148,18 @@ export const DE: Record<string, string> = {
   'settings.resetYes': 'Ja, löschen',
   'settings.dev': 'Entwickler: Feanor Games • v1.0',
 
+  // OTA Update
+  'ota.title': 'Neues Update verfügbar',
+  'ota.desc': 'Version v{version} ist bereit. Möchtest du jetzt herunterladen?',
+  'ota.downloadNow': 'Jetzt laden',
+  'ota.later': 'Später',
+  'ota.downloading': 'Lädt herunter...',
+  'ota.downloadFailed': 'Download fehlgeschlagen. Prüfe die Verbindung.',
+  'ota.checkBtn': 'Nach Updates suchen',
+  'ota.checking': 'Suche...',
+  'ota.upToDate': 'Spiel ist aktuell! ✓',
+  'ota.offline': 'Offline — Server nicht erreichbar.',
+
   // Shop
   'shop.title': 'Tresor-Shop',
   'shop.tabItems': 'Pakete',

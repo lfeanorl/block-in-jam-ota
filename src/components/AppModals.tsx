@@ -19,7 +19,9 @@ import { savePlayerProfile, syncPlayerLeaderboard, type PlayerProfile } from '..
 import { soundEngine } from '../audio/SoundEngine';
 import type { AnnouncementRecord } from '../services/firebaseService';
 import type { GiftRewardPayload } from '../services/adminService';
+import type { OtaUpdateInfo } from '../services/otaUpdater';
 import { SettingsModal } from './SettingsModal';
+import { OtaUpdateModal } from './OtaUpdateModal';
 import { PauseModal } from './PauseModal';
 import { ShopModal } from './ShopModal';
 import { DailyLoginModal } from './DailyLoginModal';
@@ -54,6 +56,7 @@ interface AppModalsProps {
   showAnnouncements: boolean;
   showRedeemKey: boolean;
   showAdminPanel: boolean;
+  pendingOtaUpdate: OtaUpdateInfo | null;
   announcements: AnnouncementRecord[];
   seenAnnouncementIds: string[];
   showOutOfLives: boolean;
@@ -75,6 +78,9 @@ interface AppModalsProps {
   setShowAdminPanel: (v: boolean) => void;
   onClaimAnnouncement: (ann: AnnouncementRecord) => void;
   onApplyGiftReward: (reward: GiftRewardPayload) => void;
+  onManualOtaFound: (update: OtaUpdateInfo) => void;
+  onConfirmOtaDownload: () => Promise<boolean>;
+  onDismissOta: () => void;
   setShowOutOfLives: (v: boolean) => void;
   setShowWinModal: (v: boolean) => void;
   setStarChestReward: (v: StarChestReward | null) => void;
@@ -111,8 +117,18 @@ export function AppModals(p: AppModalsProps) {
             p.controller.resetProgress();
           }}
           onOpenRedeemKey={() => p.setShowRedeemKey(true)}
+          onUpdateAvailable={p.onManualOtaFound}
           onSecretAdminTrigger={() => p.setShowAdminPanel(true)}
           onClose={() => p.setShowSettings(false)}
+        />
+      )}
+
+      {p.pendingOtaUpdate && (
+        <OtaUpdateModal
+          update={p.pendingOtaUpdate}
+          theme={p.theme}
+          onConfirmDownload={p.onConfirmOtaDownload}
+          onLater={p.onDismissOta}
         />
       )}
 

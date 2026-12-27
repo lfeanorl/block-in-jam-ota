@@ -148,6 +148,18 @@ export const PT: Record<string, string> = {
   'settings.resetYes': 'Sim, resetar',
   'settings.dev': 'Dev: Feanor Games • v1.0',
 
+  // OTA Update
+  'ota.title': 'Nova atualização disponível',
+  'ota.desc': 'A versão v{version} está pronta. Deseja baixar agora?',
+  'ota.downloadNow': 'Baixar agora',
+  'ota.later': 'Mais tarde',
+  'ota.downloading': 'Baixando...',
+  'ota.downloadFailed': 'Falha ao baixar. Verifique sua conexão.',
+  'ota.checkBtn': 'Verificar atualizações',
+  'ota.checking': 'Verificando...',
+  'ota.upToDate': 'Jogo atualizado! ✓',
+  'ota.offline': 'Offline — servidor inacessível.',
+
   // Shop
   'shop.title': 'Loja',
   'shop.tabItems': 'Pacotes',

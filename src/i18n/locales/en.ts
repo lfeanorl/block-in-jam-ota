@@ -148,6 +148,18 @@ export const EN: Record<string, string> = {
   'settings.resetYes': 'Yes, Reset',
   'settings.dev': 'Developer: Feanor Games • v1.0',
 
+  // OTA Update
+  'ota.title': 'New Update Available',
+  'ota.desc': 'A new version (v{version}) is ready to download. Would you like to update now?',
+  'ota.downloadNow': 'Download Now',
+  'ota.later': 'Later',
+  'ota.downloading': 'Downloading...',
+  'ota.downloadFailed': 'Download failed. Check your connection.',
+  'ota.checkBtn': 'Check for Updates',
+  'ota.checking': 'Checking...',
+  'ota.upToDate': 'Game is up to date! ✓',
+  'ota.offline': 'Offline — could not reach server.',
+
   // Shop
   'shop.title': 'Vault Shop',
   'shop.tabItems': 'Packs',

@@ -148,6 +148,18 @@ export const TR: Record<string, string> = {
   'settings.resetYes': 'Evet, Sıfırla',
   'settings.dev': 'Geliştirici: Feanor Games • v1.0',
 
+  // OTA Update
+  'ota.title': 'Yeni Güncelleme Mevcut',
+  'ota.desc': 'Yeni sürüm (v{version}) indirilmeye hazır. Şimdi indirmek ister misin?',
+  'ota.downloadNow': 'Şimdi İndir',
+  'ota.later': 'Daha Sonra',
+  'ota.downloading': 'İndiriliyor...',
+  'ota.downloadFailed': 'İndirme başarısız. İnternetini kontrol et.',
+  'ota.checkBtn': 'Güncellemeleri Kontrol Et',
+  'ota.checking': 'Kontrol ediliyor...',
+  'ota.upToDate': 'Oyun güncel! ✓',
+  'ota.offline': 'Çevrimdışı — bağlantı kurulamadı.',
+
   // Shop
   'shop.title': 'Kasa Mağazası',
   'shop.tabItems': 'Paketler',

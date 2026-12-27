@@ -10,7 +10,7 @@ Compact index of the codebase for low-token navigation. Read this file first bef
 - `src/config/firebaseConfig.ts` — Firebase Web SDK client config & founder admin email.
 - `src/services/firebaseService.ts` — Silent anonymous auth, Firestore client, live `announcements` listener & seen-ID storage.
 - `src/services/adminService.ts` — Admin RBAC auth, announcements CRUD, gift key generator/CRUD & atomic redemption transaction.
-- `src/services/otaUpdater.ts` — Fetches `version.json`, clears SW Cache Storage on new `buildId` (never touches `localStorage`).
+- `src/services/otaUpdater.ts` — Controlled `@capgo/capacitor-updater` ZIP OTA checker (`notifyAppReady`, offline-safe manual/confirmed updates; never clears `localStorage`).
 - `src/utils/mobileBridge.ts` — Capacitor Android StatusBar sync & hardware back button bridge.
 - `src/i18n/index.ts` — Lightweight i18n router (`useI18n`, `t`, `setLang`, locale date formatters).
 - `src/i18n/locales/{tr,en,de,es,fr,pt}.ts` — Complete 6-language translation dictionaries (full key parity).
@@ -46,7 +46,7 @@ Compact index of the codebase for low-token navigation. Read this file first bef
 - `src/components/shop/{ShopItemsTab,ShopThemesTab,ShopCosmeticsTab}.tsx` — Ad track/packs, themes, skins/effects/frames tabs.
 - `src/components/{TopBar,BottomBar,PolyominoSvg,AmbientBackground}.tsx` — Shared game chrome, 2.5D acrylic SVG, live canvases.
 - `src/components/visuals/{BlockSkinOverlay,BoardSurfaceTexture,AmbientScenes}.tsx` — Shared 8-skin SVG overlays, 12-theme frame textures, and extra live animated scenes.
-- `src/components/{PauseModal,SettingsModal,Modals,EconomyModals,DailyLoginModal,SpinWheelModal,AchievementsModal,LeaderboardModal,AnnouncementModal,RedeemKeyModal,AdminPanelModal}.tsx` — Feature & admin modals.
+- `src/components/{PauseModal,SettingsModal,OtaUpdateModal,Modals,EconomyModals,DailyLoginModal,SpinWheelModal,AchievementsModal,LeaderboardModal,AnnouncementModal,RedeemKeyModal,AdminPanelModal}.tsx` — Feature, OTA & admin modals.
 - `src/components/admin/{AdminAnnouncementsTab,AdminKeysTab,AdminManagersTab}.tsx` — Hidden admin panel tabs.
 
 ## Protected `localStorage` Keys (NEVER Rename or Reset)
@@ -64,5 +64,5 @@ Compact index of the codebase for low-token navigation. Read this file first bef
 - Production build (+ auto-emits `dist/version.json`): `npm run build`
 - Solver/level verification script: `npm run verify`
 - Dev server: `npm run dev`
-- OTA deploy: Push to `main` triggers `.github/workflows/deploy.yml` -> GitHub Pages (`lfeanorl.github.io/block-in-jam-ota/`). `public/sw.js` uses network-first for HTML/`version.json` and cache-first for hashed assets.
+- OTA deploy: Push to `main` triggers `.github/workflows/deploy.yml` -> packages `dist/` into `ota-out/bundle.zip` + `ota-out/version.json` + empty `ota-out/index.html` on GitHub Pages (`lfeanorl.github.io/block-in-jam-ota/`). Native app loads bundled local `dist/` (`autoUpdate: false`).
 - Capacitor Android (`capacitor.config.ts` -> `com.feanorgames.blockinjam`): `npm run cap:sync` | `npm run cap:open`
