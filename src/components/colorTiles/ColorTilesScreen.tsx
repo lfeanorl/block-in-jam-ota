@@ -39,6 +39,7 @@ interface ColorTilesScreenProps {
   coins: number;
   progress: ColorTilesProgress;
   unlockAllLevels?: boolean;
+  initialShowMap?: boolean;
   onProgressChange: (next: ColorTilesProgress) => void;
   onAddCoins: (amount: number) => void;
   onSpendCoins: (amount: number) => boolean;
@@ -59,6 +60,7 @@ export function ColorTilesScreen({
   coins,
   progress,
   unlockAllLevels = false,
+  initialShowMap = false,
   onProgressChange,
   onAddCoins,
   onSpendCoins,
@@ -72,7 +74,7 @@ export function ColorTilesScreen({
   );
   const [hintDir, setHintDir] = useState<TileDirection | null>(null);
   const [hintDeadEnd, setHintDeadEnd] = useState(false);
-  const [showMap, setShowMap] = useState(false);
+  const [showMap, setShowMap] = useState(initialShowMap);
   const [lastRewardCoins, setLastRewardCoins] = useState(0);
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -242,23 +244,55 @@ export function ColorTilesScreen({
       style={{ width: '100%', height: '100dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden', color: theme.text.primary }}
     >
       {/* Top Bar */}
-      <header style={{ width: '100%', paddingTop: 'max(10px, env(safe-area-inset-top))', paddingBottom: 8, paddingInline: 12, backgroundColor: theme.surface.topBar, borderBottom: `1.5px solid ${theme.surface.panelBorder}`, backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexShrink: 0 }}>
-        <button type="button" className="tactile-btn" data-testid="ct-back-btn" onClick={onExit} style={{ height: 32, paddingInline: 10, borderRadius: 10, backgroundColor: theme.shell.cardBg, border: `1px solid ${theme.shell.cardBorder}`, fontSize: 12, fontWeight: 800 }}>
-          {t('common.finish')}
-        </button>
+      <header style={{ width: '100%', paddingTop: 'max(10px, env(safe-area-inset-top))', paddingBottom: 8, paddingInline: 8, backgroundColor: theme.surface.topBar, borderBottom: `1.5px solid ${theme.surface.panelBorder}`, backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+          <button type="button" className="tactile-btn" data-testid="ct-back-btn" onClick={onExit} style={{ height: 32, paddingInline: 8, borderRadius: 10, backgroundColor: theme.shell.cardBg, border: `1px solid ${theme.shell.cardBorder}`, fontSize: 11.5, fontWeight: 800, whiteSpace: 'nowrap', flexShrink: 0 }}>
+            {t('common.finish')}
+          </button>
 
-        <button type="button" className="tactile-btn" data-testid="ct-level-pill" onClick={() => setShowMap(true)} style={{ height: 32, paddingInline: 10, borderRadius: 999, backgroundColor: theme.shell.cardBg, border: `1.5px solid ${theme.shell.cardBorder}`, fontSize: 12, fontWeight: 900, whiteSpace: 'nowrap' }}>
+          <button
+            type="button"
+            className="tactile-btn"
+            data-testid="ct-levels-btn"
+            onClick={() => { soundEngine.playLatchClick(); setShowMap(true); }}
+            style={{
+              height: 32,
+              paddingInline: 8,
+              borderRadius: 10,
+              backgroundColor: theme.isDark ? 'rgba(16,185,129,0.22)' : '#ECFDF5',
+              border: '1.5px solid #10B981',
+              color: theme.isDark ? '#6EE7B7' : '#047857',
+              fontSize: 11,
+              fontWeight: 900,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+            }}
+          >
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+              <rect x="0.5" y="0.5" width="4.5" height="4.5" rx="1" />
+              <rect x="7" y="0.5" width="4.5" height="4.5" rx="1" />
+              <rect x="0.5" y="7" width="4.5" height="4.5" rx="1" />
+              <rect x="7" y="7" width="4.5" height="4.5" rx="1" />
+            </svg>
+            {t('colorTiles.levelsBtn')}
+          </button>
+        </div>
+
+        <button type="button" className="tactile-btn" data-testid="ct-level-pill" onClick={() => { soundEngine.playLatchClick(); setShowMap(true); }} style={{ height: 32, paddingInline: 8, borderRadius: 999, backgroundColor: theme.shell.cardBg, border: `1.5px solid ${theme.shell.cardBorder}`, fontSize: 11, fontWeight: 900, whiteSpace: 'nowrap', flexShrink: 0 }}>
           {t('colorTiles.levelBadge', { id: state.level.id })} ▾
         </button>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5, position: 'relative' }}>
-          <button type="button" className="tactile-btn" onClick={onOpenShop} style={{ height: 28, paddingInline: 8, borderRadius: 999, backgroundColor: theme.isDark ? 'rgba(245,166,35,0.16)' : '#FFF6E6', border: `1px solid ${theme.mechanics.coinGold}`, fontSize: 11, fontWeight: 900, color: theme.isDark ? theme.mechanics.coinGold : '#9A6305' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, position: 'relative', flexShrink: 0 }}>
+          <button type="button" className="tactile-btn" onClick={onOpenShop} style={{ height: 28, paddingInline: 7, borderRadius: 999, backgroundColor: theme.isDark ? 'rgba(245,166,35,0.16)' : '#FFF6E6', border: `1px solid ${theme.mechanics.coinGold}`, fontSize: 10.5, fontWeight: 900, color: theme.isDark ? theme.mechanics.coinGold : '#9A6305', whiteSpace: 'nowrap' }}>
             ● {coins}
           </button>
           <span
             data-testid="ct-moves-pill"
             className={isLowMoves ? 'urgent-pulse' : undefined}
-            style={{ height: 28, paddingInline: 9, borderRadius: 999, backgroundColor: isLowMoves ? '#FEECEC' : theme.isDark ? 'rgba(14,165,183,0.22)' : '#E6FAFD', border: `1.5px solid ${isLowMoves ? theme.text.danger : '#0EA5B7'}`, fontSize: 11.5, fontWeight: 900, display: 'inline-flex', alignItems: 'center', color: isLowMoves ? theme.text.danger : theme.isDark ? '#7DD3FC' : '#0B7285', whiteSpace: 'nowrap' }}
+            style={{ height: 28, paddingInline: 8, borderRadius: 999, backgroundColor: isLowMoves ? '#FEECEC' : theme.isDark ? 'rgba(14,165,183,0.22)' : '#E6FAFD', border: `1.5px solid ${isLowMoves ? theme.text.danger : '#0EA5B7'}`, fontSize: 11, fontWeight: 900, display: 'inline-flex', alignItems: 'center', color: isLowMoves ? theme.text.danger : theme.isDark ? '#7DD3FC' : '#0B7285', whiteSpace: 'nowrap' }}
           >
             {t('colorTiles.moves', { n: state.movesLeft })}
           </span>

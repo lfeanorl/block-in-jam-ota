@@ -439,6 +439,7 @@ export const TR: Record<string, string> = {
   // Color Tiles
   'colorTiles.title': 'Renkli Karolar',
   'colorTiles.levelBadge': 'Bölüm {id}/100',
+  'colorTiles.levelsBtn': 'Bölümler',
   'colorTiles.moves': '{n} H',
   'colorTiles.refund': '+1 H',
   'colorTiles.perfect': 'Mükemmel!',

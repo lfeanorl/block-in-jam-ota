@@ -255,10 +255,65 @@ assert(bronze && bronze.coins === 100 && bronze.gems === 10);
 assert.equal(buildTutorialLevel1().moveLimit, 10);
 console.log('[6] Theme/Skin/Effect/Frame catalogs & Daily Vault passed');
 
-// 7. Color Tiles: 100/100 BFS-verified solvable levels
+// 7. Color Tiles: partial-connectivity unit test + 100/100 dense BFS-verified solvable levels
+{
+  // Partial connectivity must NOT clear color 1 (two disconnected pairs of 2)
+  const partialGrid = new Int8Array([1, 1, 0, 0, 0, 0, 0, 1, 1]);
+  assert.equal(
+    clearMergedColorsInGrid(partialGrid, 3).clearedColors.length,
+    0,
+    'Partial 2+2 color groups must NOT clear'
+  );
+  // Single 4-connected component MUST clear all 4 tiles
+  const mergedGrid = new Int8Array([1, 1, 0, 0, 1, 0, 0, 1, 0]);
+  const mergedRes = clearMergedColorsInGrid(mergedGrid, 3);
+  assert.deepEqual(mergedRes.clearedColors, [1], 'Connected 4-tile group must clear color 1');
+  assert.equal(
+    mergedRes.next.every((v) => v === 0),
+    true,
+    'All tiles of merged color must be cleared'
+  );
+}
+
 const ctLevels = getAllColorTilesLevels();
 assert.equal(ctLevels.length, 100, 'Must expose 100 Color Tiles levels');
 for (const ctl of ctLevels) {
+  const colorCounts = new Map<number, number>();
+  let emptyCount = 0;
+  let obstacleCount = 0;
+  for (let i = 0; i < ctl.grid.length; i++) {
+    const v = ctl.grid[i];
+    if (v > 0) colorCounts.set(v, (colorCounts.get(v) ?? 0) + 1);
+    else if (v === 0) emptyCount++;
+    else obstacleCount++;
+  }
+
+  // Every color present must have at least 3 tiles (zero 2-tile colors)
+  for (const [col, cnt] of colorCounts.entries()) {
+    assert(cnt >= 3, `CT #${ctl.id} color ${col} has only ${cnt} tiles (must be >= 3)`);
+  }
+
+  if (ctl.id === 1) {
+    assert.equal(ctl.size, 3, 'CT #1 must be 3x3');
+    assert.equal(colorCounts.size, 2, 'CT #1 must have 2 colors');
+    assert.equal(colorCounts.get(1), 4, 'CT #1 must have 4 yellow (1) tiles');
+    assert.equal(colorCounts.get(2), 4, 'CT #1 must have 4 red (2) tiles');
+    assert.equal(emptyCount, 1, 'CT #1 must have 1 empty cell');
+    assert.equal(obstacleCount, 0, 'CT #1 must have 0 obstacles');
+  } else if (ctl.id <= 5) {
+    assert.equal(ctl.size, 3, `CT #${ctl.id} must be 3x3`);
+    assert.equal(colorCounts.size, 2, `CT #${ctl.id} must have 2 colors`);
+  } else if (ctl.id <= 25) {
+    assert.equal(ctl.size, 4, `CT #${ctl.id} must be 4x4`);
+    assert.equal(colorCounts.size, 3, `CT #${ctl.id} must have 3 colors`);
+  } else if (ctl.id <= 65) {
+    assert(ctl.size === 4 || ctl.size === 5, `CT #${ctl.id} must be 4x4 or 5x5`);
+    assert(colorCounts.size === 3 || colorCounts.size === 4, `CT #${ctl.id} must have 3-4 colors`);
+  } else {
+    assert(ctl.size === 5 || ctl.size === 6, `CT #${ctl.id} must be 5x5 or 6x6`);
+    assert(colorCounts.size === 4 || colorCounts.size === 5, `CT #${ctl.id} must have 4-5 colors`);
+  }
+
   assert.equal(
     clearMergedColorsInGrid(ctl.grid, ctl.size).clearedColors.length,
     0,
@@ -267,10 +322,14 @@ for (const ctl of ctLevels) {
   const sol = solveColorTilesBFS(ctl.grid, ctl.size, 14000);
   assert(sol.solvable, `CT #${ctl.id} must be solvable by BFS`);
   assert(
-    sol.minMovesNeeded <= ctl.moveBudget,
-    `CT #${ctl.id} budget ${ctl.moveBudget} < minMoves ${sol.minMovesNeeded}`
+    ctl.moveBudget >= sol.minMovesNeeded + 1,
+    `CT #${ctl.id} budget ${ctl.moveBudget} < minMoves+1 (${sol.minMovesNeeded + 1})`
+  );
+  assert(
+    ctl.moveBudget <= sol.minMovesNeeded + 2,
+    `CT #${ctl.id} budget ${ctl.moveBudget} > minMoves+2 (${sol.minMovesNeeded + 2})`
   );
 }
-console.log('[7] 100/100 Color Tiles levels BFS-verified solvable within move budget!');
+console.log('[7] 100/100 dense Color Tiles levels BFS-verified solvable with budget +1/+2!');
 
 console.log('\nALL BLOCK IN JAM v1.0.1 CHECKS PASSED SUCCESSFULLY!');

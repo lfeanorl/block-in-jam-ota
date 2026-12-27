@@ -25,6 +25,7 @@ interface HomeScreenProps {
   onOpenShop: () => void;
   onOpenEndless: () => void;
   onOpenColorTiles: () => void;
+  onOpenColorTilesMap: () => void;
   colorTilesLevel: number;
   onOpenDaily: () => void;
   onOpenDailyLogin: () => void;
@@ -52,6 +53,7 @@ export function HomeScreen({
   onOpenShop,
   onOpenEndless,
   onOpenColorTiles,
+  onOpenColorTilesMap,
   colorTilesLevel,
   onOpenDaily,
   onOpenDailyLogin,
@@ -572,68 +574,106 @@ export function HomeScreen({
             </span>
           </button>
 
-          <button
-            type="button"
-            className="tactile-btn"
-            data-testid="home-color-tiles-btn"
-            onClick={onOpenColorTiles}
-            style={{
-              width: '100%',
-              height: 46,
-              paddingInline: 14,
-              borderRadius: 14,
-              background: `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
-              border: '1.5px solid #10B981',
-              boxShadow: `0 3px 0 ${theme.shell.cardLip}`,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-              <span
-                style={{
-                  width: 22,
-                  height: 22,
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: 2,
-                  flexShrink: 0,
-                }}
-                aria-hidden="true"
-              >
-                <span style={{ borderRadius: 3, backgroundColor: '#F59E0B' }} />
-                <span style={{ borderRadius: 3, backgroundColor: '#2563EB' }} />
-                <span style={{ borderRadius: 3, backgroundColor: '#E11D48' }} />
-                <span style={{ borderRadius: 3, backgroundColor: '#10B981' }} />
-              </span>
-              <div style={{ textAlign: 'left', minWidth: 0 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 900, color: theme.text.primary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {t('home.colorTiles')}
-                </div>
-                <div style={{ fontSize: 10, fontWeight: 700, color: theme.text.secondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {t('home.colorTilesSub')}
-                </div>
-              </div>
-            </div>
-            <span
-              data-testid="home-color-tiles-badge"
+          <div style={{ display: 'flex', gap: 6, width: '100%' }}>
+            <button
+              type="button"
+              className="tactile-btn"
+              data-testid="home-color-tiles-btn"
+              onClick={onOpenColorTiles}
               style={{
-                padding: '3px 8px',
-                borderRadius: 999,
-                backgroundColor: theme.isDark ? 'rgba(16,185,129,0.22)' : '#ECFDF5',
-                border: '1px solid #10B981',
-                color: theme.isDark ? '#6EE7B7' : '#047857',
-                fontSize: 9.5,
-                fontWeight: 900,
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
+                flex: 1,
+                minWidth: 0,
+                height: 46,
+                paddingInline: 12,
+                borderRadius: 14,
+                background: `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
+                border: '1.5px solid #10B981',
+                boxShadow: `0 3px 0 ${theme.shell.cardLip}`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
               }}
             >
-              {t('home.colorTilesBadge', { id: colorTilesLevel })}
-            </span>
-          </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+                <span
+                  style={{
+                    width: 22,
+                    height: 22,
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: 2,
+                    flexShrink: 0,
+                  }}
+                  aria-hidden="true"
+                >
+                  <span style={{ borderRadius: 3, backgroundColor: '#F59E0B' }} />
+                  <span style={{ borderRadius: 3, backgroundColor: '#2563EB' }} />
+                  <span style={{ borderRadius: 3, backgroundColor: '#E11D48' }} />
+                  <span style={{ borderRadius: 3, backgroundColor: '#10B981' }} />
+                </span>
+                <div style={{ textAlign: 'left', minWidth: 0 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 900, color: theme.text.primary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {t('home.colorTiles')}
+                  </div>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: theme.text.secondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {t('home.colorTilesSub')}
+                  </div>
+                </div>
+              </div>
+              <span
+                data-testid="home-color-tiles-badge"
+                style={{
+                  padding: '3px 8px',
+                  borderRadius: 999,
+                  backgroundColor: theme.isDark ? 'rgba(16,185,129,0.22)' : '#ECFDF5',
+                  border: '1px solid #10B981',
+                  color: theme.isDark ? '#6EE7B7' : '#047857',
+                  fontSize: 9.5,
+                  fontWeight: 900,
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                {t('home.colorTilesBadge', { id: colorTilesLevel })}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className="tactile-btn"
+              data-testid="home-color-tiles-map-btn"
+              aria-label={t('colorTiles.levelsBtn')}
+              onClick={onOpenColorTilesMap}
+              style={{
+                width: 46,
+                height: 46,
+                flexShrink: 0,
+                borderRadius: 14,
+                background: theme.isDark
+                  ? 'linear-gradient(180deg, rgba(16,185,129,0.26), rgba(16,185,129,0.16))'
+                  : 'linear-gradient(180deg, #ECFDF5, #D1FAE5)',
+                border: '1.5px solid #10B981',
+                boxShadow: `0 3px 0 ${theme.shell.cardLip}`,
+                color: theme.isDark ? '#6EE7B7' : '#047857',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+                <rect x="1.5" y="1.5" width="4" height="4" rx="1" />
+                <rect x="7" y="1.5" width="4" height="4" rx="1" />
+                <rect x="12.5" y="1.5" width="4" height="4" rx="1" />
+                <rect x="1.5" y="7" width="4" height="4" rx="1" />
+                <rect x="7" y="7" width="4" height="4" rx="1" />
+                <rect x="12.5" y="7" width="4" height="4" rx="1" />
+                <rect x="1.5" y="12.5" width="4" height="4" rx="1" />
+                <rect x="7" y="12.5" width="4" height="4" rx="1" />
+                <rect x="12.5" y="12.5" width="4" height="4" rx="1" />
+              </svg>
+            </button>
+          </div>
 
           <div style={{ display: 'flex', gap: 9 }}>
             <button

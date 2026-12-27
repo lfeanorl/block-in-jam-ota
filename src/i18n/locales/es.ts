@@ -439,6 +439,7 @@ export const ES: Record<string, string> = {
   // Color Tiles
   'colorTiles.title': 'Fichas Color',
   'colorTiles.levelBadge': 'Nivel {id}/100',
+  'colorTiles.levelsBtn': 'Niveles',
   'colorTiles.moves': '{n} M',
   'colorTiles.refund': '+1 M',
   'colorTiles.perfect': '¡Perfecto!',

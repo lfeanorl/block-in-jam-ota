@@ -79,6 +79,7 @@ export function App() {
   const [colorTilesProgress, setColorTilesProgress] = useState<ColorTilesProgress>(() =>
     loadColorTilesProgress()
   );
+  const [colorTilesInitialMap, setColorTilesInitialMap] = useState(false);
   const [activeDailyDateKey, setActiveDailyDateKey] = useState<string | null>(null);
   const [lifeCountdownSec, setLifeCountdownSec] = useState(() =>
     economyStore.getNextLifeCountdownSec()
@@ -487,7 +488,8 @@ export function App() {
           onOpenLevels={() => setScreen('levels')}
           onOpenShop={() => setShowShop(true)}
           onOpenEndless={() => { soundEngine.unlock(); setShowEndlessHub(true); }}
-          onOpenColorTiles={() => { soundEngine.unlock(); setScreen('color_tiles'); }}
+          onOpenColorTiles={() => { soundEngine.unlock(); setColorTilesInitialMap(false); setScreen('color_tiles'); }}
+          onOpenColorTilesMap={() => { soundEngine.unlock(); setColorTilesInitialMap(true); setScreen('color_tiles'); }}
           colorTilesLevel={colorTilesProgress.currentLevel}
           onOpenDaily={() => setScreen('daily')}
           onOpenDailyLogin={() => { soundEngine.unlock(); setShowDailyLogin(true); }}
@@ -611,6 +613,7 @@ export function App() {
           coins={economy.coins}
           progress={colorTilesProgress}
           unlockAllLevels={adminUnlockAllLevels}
+          initialShowMap={colorTilesInitialMap}
           onProgressChange={setColorTilesProgress}
           onAddCoins={(amt) => economyStore.addCoins(amt)}
           onSpendCoins={(amt) => economyStore.spendCoins(amt)}

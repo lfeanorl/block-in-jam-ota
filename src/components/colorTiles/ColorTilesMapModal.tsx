@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ThemeDefinition } from '../../core/ThemeConfig';
 import {
   COLOR_TILES_TOTAL_LEVELS,
@@ -49,7 +50,7 @@ export function ColorTilesMapModal({
     }, 1800);
   };
 
-  return (
+  const modalContent = (
     <div
       data-testid="ct-map-modal"
       className="modal-backdrop"
@@ -57,7 +58,9 @@ export function ColorTilesMapModal({
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 110,
+        zIndex: 9999,
+        color: theme.text.primary,
+        pointerEvents: 'auto',
         backgroundColor: theme.surface.modalBackdrop,
         backdropFilter: 'blur(5px)',
         display: 'flex',
@@ -228,4 +231,8 @@ export function ColorTilesMapModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 }
