@@ -18,10 +18,10 @@ interface ColorTilesMapModalProps {
 }
 
 const TIERS = [
-  { key: 'warmup', min: 1, max: 10, color: '#10B981' },
-  { key: 'classic', min: 11, max: 35, color: '#3B82F6' },
-  { key: 'tactical', min: 36, max: 70, color: '#F59E0B' },
-  { key: 'master', min: 71, max: COLOR_TILES_TOTAL_LEVELS, color: '#8B5CF6' },
+  { key: 'warmup', min: 1, max: 20, color: '#10B981' },
+  { key: 'classic', min: 21, max: 45, color: '#3B82F6' },
+  { key: 'tactical', min: 46, max: 75, color: '#F59E0B' },
+  { key: 'master', min: 76, max: COLOR_TILES_TOTAL_LEVELS, color: '#8B5CF6' },
 ] as const;
 
 export function ColorTilesMapModal({

@@ -441,6 +441,7 @@ export const TR: Record<string, string> = {
   'colorTiles.levelBadge': 'Bölüm {id}/100',
   'colorTiles.levelsBtn': 'Bölümler',
   'colorTiles.moves': '{n} H',
+  'colorTiles.movesLeft': '{n} hamle kaldı',
   'colorTiles.refund': '+1 H',
   'colorTiles.perfect': 'Mükemmel!',
   'colorTiles.swipeHint': 'Tüm karoları 1 kare kaydırmak için sürükle',

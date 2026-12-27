@@ -91,17 +91,32 @@ function renderSymbol(color: TileColorId, fill: string) {
   }
 }
 
+export interface TileLinkFlags {
+  up: boolean;
+  down: boolean;
+  left: boolean;
+  right: boolean;
+}
+
 export function ColorTileGlyph({
   color,
   size,
+  links,
 }: {
   color: TileColorId;
   size: number;
+  links?: TileLinkFlags;
 }) {
   const v = TILE_VISUALS[color];
   const radius = Math.max(8, Math.round(size * 0.22));
+  const flatR = 3;
   const lipH = Math.max(3, Math.round(size * 0.085));
   const iconPx = Math.round(size * 0.62);
+  const up = links?.up ?? false;
+  const down = links?.down ?? false;
+  const left = links?.left ?? false;
+  const right = links?.right ?? false;
+  const bCol = `${v.border}AA`;
 
   return (
     <div
@@ -109,10 +124,20 @@ export function ColorTileGlyph({
       style={{
         width: '100%',
         height: '100%',
-        borderRadius: radius,
+        borderTopLeftRadius: up || left ? flatR : radius,
+        borderTopRightRadius: up || right ? flatR : radius,
+        borderBottomLeftRadius: down || left ? flatR : radius,
+        borderBottomRightRadius: down || right ? flatR : radius,
         background: `linear-gradient(165deg, ${v.face}, ${v.gradEnd})`,
-        border: `1.5px solid ${v.border}AA`,
-        boxShadow: `0 ${lipH}px 0 ${v.lip}, 0 6px 12px rgba(0,0,0,0.22), inset 0 2px 0 rgba(255,255,255,0.52)`,
+        borderStyle: 'solid',
+        borderColor: bCol,
+        borderTopWidth: up ? 0 : 1.5,
+        borderBottomWidth: down ? 0 : 1.5,
+        borderLeftWidth: left ? 0 : 1.5,
+        borderRightWidth: right ? 0 : 1.5,
+        boxShadow: down
+          ? '0 4px 10px rgba(0,0,0,0.16), inset 0 1px 0 rgba(255,255,255,0.22)'
+          : `0 ${lipH}px 0 ${v.lip}, 0 6px 12px rgba(0,0,0,0.22), inset 0 2px 0 rgba(255,255,255,${up ? 0.18 : 0.52})`,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -120,18 +145,20 @@ export function ColorTileGlyph({
         overflow: 'hidden',
       }}
     >
-      <div
-        style={{
-          position: 'absolute',
-          left: '10%',
-          right: '10%',
-          top: 2,
-          height: '22%',
-          borderRadius: 99,
-          background: 'linear-gradient(180deg, rgba(255,255,255,0.45), rgba(255,255,255,0))',
-          pointerEvents: 'none',
-        }}
-      />
+      {!up && (
+        <div
+          style={{
+            position: 'absolute',
+            left: left ? 0 : '10%',
+            right: right ? 0 : '10%',
+            top: 2,
+            height: '22%',
+            borderRadius: 99,
+            background: 'linear-gradient(180deg, rgba(255,255,255,0.45), rgba(255,255,255,0))',
+            pointerEvents: 'none',
+          }}
+        />
+      )}
       <svg
         width={iconPx}
         height={iconPx}

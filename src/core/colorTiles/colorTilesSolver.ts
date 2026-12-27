@@ -23,8 +23,9 @@ export function encodeGridKey(grid: Int8Array): string {
 }
 
 /**
- * Calculates the minimum starting move budget required to play `path`
- * (every non-clearing step costs 1 move; clearing steps refund +1 move).
+ * Calculates the exact minimum starting move budget required to play `path`
+ * using the exact engine rule: valid slide costs 1 move, each cleared color
+ * refunds +1 move, and clearing the last tiles wins even if movesLeft hits 0.
  */
 export function computeMinMovesForPath(
   initialGrid: Int8Array,
@@ -32,37 +33,43 @@ export function computeMinMovesForPath(
   path: ReadonlyArray<TileDirection>
 ): number {
   let grid: Int8Array = new Int8Array(initialGrid);
-  let nonClearingBeforeFinal = 0;
+  let delta = 0;
+  let required = 1;
 
   for (let i = 0; i < path.length; i++) {
     const slide = slideGrid1Step(grid, size, path[i]);
     if (!slide.moved) continue;
+    // Before this step executes, movesLeft must be >= 1
+    if (1 - delta > required) required = 1 - delta;
+    delta -= 1;
     const cleared = clearMergedColorsInGrid(slide.next, size);
     grid = cleared.next;
-    const remaining = countRemainingTiles(grid);
-    if (remaining === 0) {
-      return nonClearingBeforeFinal + 1;
+    delta += cleared.clearedColors.length;
+    if (countRemainingTiles(grid) === 0) {
+      return Math.max(1, required);
     }
-    if (cleared.clearedColors.length === 0) {
-      nonClearingBeforeFinal += 1;
-    }
+    // Since tiles remain, movesLeft after refund must still be >= 1
+    if (1 - delta > required) required = 1 - delta;
   }
-  return nonClearingBeforeFinal + 1;
+  return Math.max(1, required);
 }
 
 /**
  * Shortest-path BFS solver for Color Tiles.
- * Uses flat Int8Array nodes + parent index reconstruction for low GC & <15ms mobile hints.
+ * Uses flat Int8Array nodes + parent index reconstruction + node & wall-clock guards
+ * for low GC and freeze-free mobile hints.
  */
 export function solveColorTilesBFS(
   initialGrid: Int8Array,
   size: number,
-  maxStates = 14000
+  maxStates = 14000,
+  maxMs = 40
 ): SolveResult {
   if (countRemainingTiles(initialGrid) === 0) {
     return { solvable: true, path: [], minMovesNeeded: 0, visitedCount: 1 };
   }
 
+  const startMs = maxMs > 0 ? performance.now() : 0;
   const visited = new Set<string>();
   const states: Int8Array[] = [new Int8Array(initialGrid)];
   const parentIdx: number[] = [-1];
@@ -71,6 +78,9 @@ export function solveColorTilesBFS(
 
   let head = 0;
   while (head < states.length && states.length <= maxStates) {
+    if (maxMs > 0 && (head & 255) === 0 && head > 0 && performance.now() - startMs >= maxMs) {
+      break;
+    }
     const cur = states[head];
     for (const dir of ALL_DIRECTIONS) {
       const slide = slideGrid1Step(cur, size, dir);
@@ -113,11 +123,21 @@ export function solveColorTilesBFS(
   };
 }
 
+export function getHintAnalysis(
+  grid: Int8Array,
+  size: number,
+  maxStates = 14000,
+  maxMs = 35
+): SolveResult {
+  return solveColorTilesBFS(grid, size, maxStates, maxMs);
+}
+
 export function getHintDirection(
   grid: Int8Array,
   size: number,
-  maxStates = 14000
+  maxStates = 14000,
+  maxMs = 35
 ): TileDirection | null {
-  const res = solveColorTilesBFS(grid, size, maxStates);
+  const res = solveColorTilesBFS(grid, size, maxStates, maxMs);
   return res.solvable && res.path.length > 0 ? res.path[0] : null;
 }

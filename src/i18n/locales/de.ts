@@ -441,6 +441,7 @@ export const DE: Record<string, string> = {
   'colorTiles.levelBadge': 'Level {id}/100',
   'colorTiles.levelsBtn': 'Level',
   'colorTiles.moves': '{n} Z',
+  'colorTiles.movesLeft': '{n} Züge übrig',
   'colorTiles.refund': '+1 Z',
   'colorTiles.perfect': 'Perfekt!',
   'colorTiles.swipeHint': 'Wische, um alle Kacheln 1 Feld zu schieben',

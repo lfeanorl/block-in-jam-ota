@@ -54,23 +54,76 @@ export function slideGrid1Step(
 
   if (dir === 'right') {
     for (let r = 0; r < size; r++) {
-      for (let c = size - 1; c >= 0; c--) tryMove(r, c);
+      for (let c = size - 2; c >= 0; c--) tryMove(r, c);
     }
   } else if (dir === 'left') {
     for (let r = 0; r < size; r++) {
-      for (let c = 0; c < size; c++) tryMove(r, c);
+      for (let c = 1; c < size; c++) tryMove(r, c);
     }
   } else if (dir === 'down') {
     for (let c = 0; c < size; c++) {
-      for (let r = size - 1; r >= 0; r--) tryMove(r, c);
+      for (let r = size - 2; r >= 0; r--) tryMove(r, c);
     }
   } else {
     for (let c = 0; c < size; c++) {
-      for (let r = 0; r < size; r++) tryMove(r, c);
+      for (let r = 1; r < size; r++) tryMove(r, c);
     }
   }
 
   return { next, moved };
+}
+
+/**
+ * Counts how many 4-connected components each color present in `grid` currently forms.
+ */
+export function countColorComponents(grid: Int8Array, size: number): Map<number, number> {
+  const counts = new Map<number, number>();
+  const visited = new Uint8Array(grid.length);
+  const queue = new Int32Array(grid.length);
+
+  for (let i = 0; i < grid.length; i++) {
+    const color = grid[i];
+    if (color <= 0 || visited[i]) continue;
+    counts.set(color, (counts.get(color) ?? 0) + 1);
+    let head = 0;
+    let tail = 0;
+    queue[tail++] = i;
+    visited[i] = 1;
+    while (head < tail) {
+      const idx = queue[head++];
+      const r = Math.floor(idx / size);
+      const c = idx % size;
+      if (r > 0) {
+        const up = idx - size;
+        if (!visited[up] && grid[up] === color) { visited[up] = 1; queue[tail++] = up; }
+      }
+      if (r + 1 < size) {
+        const dn = idx + size;
+        if (!visited[dn] && grid[dn] === color) { visited[dn] = 1; queue[tail++] = dn; }
+      }
+      if (c > 0) {
+        const lt = idx - 1;
+        if (!visited[lt] && grid[lt] === color) { visited[lt] = 1; queue[tail++] = lt; }
+      }
+      if (c + 1 < size) {
+        const rt = idx + 1;
+        if (!visited[rt] && grid[rt] === color) { visited[rt] = 1; queue[tail++] = rt; }
+      }
+    }
+  }
+
+  return counts;
+}
+
+/**
+ * Counts how many of the 4 cardinal directions cause at least 1 tile to move.
+ */
+export function countValidDirections(grid: Int8Array, size: number): number {
+  let valid = 0;
+  for (const dir of ALL_DIRECTIONS) {
+    if (slideGrid1Step(grid, size, dir).moved) valid += 1;
+  }
+  return valid;
 }
 
 /**
@@ -141,9 +194,13 @@ export interface ColorTilesSnapshot {
   tiles: ColorTile[];
   movesLeft: number;
   movesUsed: number;
+  comboCount: number;
 }
 
 export interface ClearedTileBurst {
+  id: string;
+  fromRow: number;
+  fromCol: number;
   row: number;
   col: number;
   color: TileColorId;
@@ -160,6 +217,7 @@ export interface ColorTilesPlayState {
   undoStack: ColorTilesSnapshot[];
   lastCleared: ClearedTileBurst[];
   lastClearCount: number;
+  lastRefundAmount: number;
   lastRefundNonce: number;
   comboCount: number;
 }
@@ -190,6 +248,7 @@ export function createColorTilesPlayState(level: ColorTilesLevel): ColorTilesPla
     undoStack: [],
     lastCleared: [],
     lastClearCount: 0,
+    lastRefundAmount: 0,
     lastRefundNonce: 0,
     comboCount: 0,
   };
@@ -224,8 +283,10 @@ export function applyColorTilesSwipe(
   const occ = new Int8Array(size * size);
   for (const obs of state.obstacles) occ[obs.row * size + obs.col] = OBSTACLE_CELL;
   const byCell = new Map<number, ColorTile>();
+  const originById = new Map<string, { row: number; col: number }>();
   const nextTiles: ColorTile[] = state.tiles.map((t) => {
     const clone = { ...t };
+    originById.set(clone.id, { row: clone.row, col: clone.col });
     const idx = clone.row * size + clone.col;
     occ[idx] = clone.color;
     byCell.set(idx, clone);
@@ -255,13 +316,13 @@ export function applyColorTilesSwipe(
   };
 
   if (dir === 'right') {
-    for (let r = 0; r < size; r++) for (let c = size - 1; c >= 0; c--) tryMoveCell(r, c);
+    for (let r = 0; r < size; r++) for (let c = size - 2; c >= 0; c--) tryMoveCell(r, c);
   } else if (dir === 'left') {
-    for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) tryMoveCell(r, c);
+    for (let r = 0; r < size; r++) for (let c = 1; c < size; c++) tryMoveCell(r, c);
   } else if (dir === 'down') {
-    for (let c = 0; c < size; c++) for (let r = size - 1; r >= 0; r--) tryMoveCell(r, c);
+    for (let c = 0; c < size; c++) for (let r = size - 2; r >= 0; r--) tryMoveCell(r, c);
   } else {
-    for (let c = 0; c < size; c++) for (let r = 0; r < size; r++) tryMoveCell(r, c);
+    for (let c = 0; c < size; c++) for (let r = 1; r < size; r++) tryMoveCell(r, c);
   }
 
   if (!moved) {
@@ -272,8 +333,16 @@ export function applyColorTilesSwipe(
     tiles: state.tiles.map((t) => ({ ...t })),
     movesLeft: state.movesLeft,
     movesUsed: state.movesUsed,
+    comboCount: state.comboCount,
   };
 
+  // Strict ordered rule:
+  // 1. Valid slide spends 1 move
+  // 2. Check 4-connected components for every color and clear fully-connected colors
+  // 3. Refund +1 move for EACH cleared color
+  // 4. Win immediately if no tiles remain (even if movesLeft dropped to 0)
+  // 5. Lose only if tiles remain AND movesLeft <= 0
+  let movesLeft = state.movesLeft - 1;
   const { clearedColors } = clearMergedColorsInGrid(occ, size);
   const clearSet = new Set<TileColorId>(clearedColors);
   const nonce = Date.now() + Math.random();
@@ -282,14 +351,23 @@ export function applyColorTilesSwipe(
 
   for (const t of nextTiles) {
     if (clearSet.has(t.color)) {
-      lastCleared.push({ row: t.row, col: t.col, color: t.color, nonce });
+      const origin = originById.get(t.id) ?? { row: t.row, col: t.col };
+      lastCleared.push({
+        id: t.id,
+        fromRow: origin.row,
+        fromCol: origin.col,
+        row: t.row,
+        col: t.col,
+        color: t.color,
+        nonce,
+      });
     } else {
       survivors.push(t);
     }
   }
 
-  const hadClear = clearedColors.length > 0;
-  const movesLeft = state.movesLeft - 1 + (hadClear ? 1 : 0);
+  const refund = clearedColors.length;
+  movesLeft += refund;
   const movesUsed = state.movesUsed + 1;
   const won = survivors.length === 0;
   const lost = !won && movesLeft <= 0;
@@ -307,9 +385,10 @@ export function applyColorTilesSwipe(
       status: won ? 'won' : lost ? 'lost' : 'playing',
       undoStack: [...state.undoStack, snap],
       lastCleared,
-      lastClearCount: clearedColors.length,
-      lastRefundNonce: hadClear ? nonce : state.lastRefundNonce,
-      comboCount: hadClear ? state.comboCount + clearedColors.length : 0,
+      lastClearCount: refund,
+      lastRefundAmount: refund,
+      lastRefundNonce: refund > 0 ? nonce : state.lastRefundNonce,
+      comboCount: refund > 0 ? state.comboCount + refund : 0,
     },
   };
 }
@@ -326,6 +405,7 @@ export function undoColorTilesMove(state: ColorTilesPlayState): ColorTilesPlaySt
     undoStack: state.undoStack.slice(0, -1),
     lastCleared: [],
     lastClearCount: 0,
-    comboCount: 0,
+    lastRefundAmount: 0,
+    comboCount: snap.comboCount,
   };
 }

@@ -39,7 +39,14 @@ import {
 } from '../src/core/DailyChallenge';
 import { THEME_CATALOG, THEME_REGISTRY } from '../src/core/ThemeConfig';
 import { getAllColorTilesLevels } from '../src/core/colorTiles/colorTilesLevels';
-import { clearMergedColorsInGrid } from '../src/core/colorTiles/colorTilesEngine';
+import {
+  applyColorTilesSwipe,
+  clearMergedColorsInGrid,
+  countColorComponents,
+  countValidDirections,
+  createColorTilesPlayState,
+  slideGrid1Step,
+} from '../src/core/colorTiles/colorTilesEngine';
 import { solveColorTilesBFS } from '../src/core/colorTiles/colorTilesSolver';
 import {
   BLOCK_SKIN_CATALOG,
@@ -255,24 +262,56 @@ assert(bronze && bronze.coins === 100 && bronze.gems === 10);
 assert.equal(buildTutorialLevel1().moveLimit, 10);
 console.log('[6] Theme/Skin/Effect/Frame catalogs & Daily Vault passed');
 
-// 7. Color Tiles: partial-connectivity unit test + 100/100 dense BFS-verified solvable levels
+// 7. Color Tiles v1.0.4: engine unit tests + 100/100 breathing BFS-verified levels
 {
-  // Partial connectivity must NOT clear color 1 (two disconnected pairs of 2)
+  // (a) Chained 1-step slide right: [1, 2, 0] -> [0, 1, 2]
+  const chain = new Int8Array([1, 2, 0, 0, 0, 0, 0, 0, 0]);
+  const rightRes = slideGrid1Step(chain, 3, 'right');
+  assert.equal(rightRes.moved, true);
+  assert.deepEqual(Array.from(rightRes.next.slice(0, 3)), [0, 1, 2], 'Chained right slide failed');
+
+  // (b) Chained left slide: [0, 1, 2] -> [1, 2, 0]
+  const leftRes = slideGrid1Step(rightRes.next, 3, 'left');
+  assert.equal(leftRes.moved, true);
+  assert.deepEqual(Array.from(leftRes.next.slice(0, 3)), [1, 2, 0], 'Chained left slide failed');
+
+  // (c) Wall-blocked slide must NOT move
+  const blocked = new Int8Array([0, 0, 1, 0, 0, 2, 0, 0, 3]);
+  assert.equal(slideGrid1Step(blocked, 3, 'right').moved, false, 'Wall-blocked right must not move');
+
+  // (d) Partial connectivity (2+2) must NOT clear; full 4-connected group MUST clear
   const partialGrid = new Int8Array([1, 1, 0, 0, 0, 0, 0, 1, 1]);
-  assert.equal(
-    clearMergedColorsInGrid(partialGrid, 3).clearedColors.length,
-    0,
-    'Partial 2+2 color groups must NOT clear'
-  );
-  // Single 4-connected component MUST clear all 4 tiles
+  assert.equal(clearMergedColorsInGrid(partialGrid, 3).clearedColors.length, 0);
   const mergedGrid = new Int8Array([1, 1, 0, 0, 1, 0, 0, 1, 0]);
   const mergedRes = clearMergedColorsInGrid(mergedGrid, 3);
-  assert.deepEqual(mergedRes.clearedColors, [1], 'Connected 4-tile group must clear color 1');
-  assert.equal(
-    mergedRes.next.every((v) => v === 0),
-    true,
-    'All tiles of merged color must be cleared'
-  );
+  assert.deepEqual(mergedRes.clearedColors, [1]);
+  assert.equal(mergedRes.next.every((v) => v === 0), true);
+
+  // (e) Win-on-0-moves & no-move-spent-on-bump check via applyColorTilesSwipe
+  const oneMoveLvl = {
+    id: 999,
+    size: 3 as const,
+    grid: new Int8Array([1, 1, 0, 0, 1, 0, 0, 0, 0]),
+    moveBudget: 1,
+    optimalSteps: 1,
+    tier: 'warmup' as const,
+  };
+  const play0 = createColorTilesPlayState(oneMoveLvl);
+  const bump = applyColorTilesSwipe(play0, 'up');
+  assert.equal(bump.moved, false);
+  assert.equal(bump.next.movesLeft, 1, 'Blocked swipe must not spend a move');
+  // Trigger a clearing swipe starting with 1 move remaining (even if we simulate 0 before refund)
+  const almostLvl = {
+    ...oneMoveLvl,
+    grid: new Int8Array([1, 1, 0, 0, 0, 0, 1, 0, 0]),
+    moveBudget: 1,
+  };
+  const play1 = createColorTilesPlayState(almostLvl);
+  const win1 = applyColorTilesSwipe(play1, 'up');
+  assert.equal(win1.moved, true);
+  assert.equal(win1.won, true, 'Clearing last color with 1 move left must WIN immediately');
+  assert.equal(win1.lost, false);
+  assert.equal(win1.next.status, 'won');
 }
 
 const ctLevels = getAllColorTilesLevels();
@@ -281,55 +320,85 @@ for (const ctl of ctLevels) {
   const colorCounts = new Map<number, number>();
   let emptyCount = 0;
   let obstacleCount = 0;
+  let tileCount = 0;
   for (let i = 0; i < ctl.grid.length; i++) {
     const v = ctl.grid[i];
-    if (v > 0) colorCounts.set(v, (colorCounts.get(v) ?? 0) + 1);
-    else if (v === 0) emptyCount++;
+    if (v > 0) {
+      colorCounts.set(v, (colorCounts.get(v) ?? 0) + 1);
+      tileCount++;
+    } else if (v === 0) emptyCount++;
     else obstacleCount++;
   }
 
-  // Every color present must have at least 3 tiles (zero 2-tile colors)
   for (const [col, cnt] of colorCounts.entries()) {
     assert(cnt >= 3, `CT #${ctl.id} color ${col} has only ${cnt} tiles (must be >= 3)`);
+    assert(cnt <= (ctl.id <= 45 ? 4 : 5), `CT #${ctl.id} color ${col} exceeds max tile count (${cnt})`);
   }
 
-  if (ctl.id === 1) {
-    assert.equal(ctl.size, 3, 'CT #1 must be 3x3');
-    assert.equal(colorCounts.size, 2, 'CT #1 must have 2 colors');
-    assert.equal(colorCounts.get(1), 4, 'CT #1 must have 4 yellow (1) tiles');
-    assert.equal(colorCounts.get(2), 4, 'CT #1 must have 4 red (2) tiles');
-    assert.equal(emptyCount, 1, 'CT #1 must have 1 empty cell');
-    assert.equal(obstacleCount, 0, 'CT #1 must have 0 obstacles');
-  } else if (ctl.id <= 5) {
-    assert.equal(ctl.size, 3, `CT #${ctl.id} must be 3x3`);
-    assert.equal(colorCounts.size, 2, `CT #${ctl.id} must have 2 colors`);
-  } else if (ctl.id <= 25) {
-    assert.equal(ctl.size, 4, `CT #${ctl.id} must be 4x4`);
-    assert.equal(colorCounts.size, 3, `CT #${ctl.id} must have 3 colors`);
-  } else if (ctl.id <= 65) {
-    assert(ctl.size === 4 || ctl.size === 5, `CT #${ctl.id} must be 4x4 or 5x5`);
-    assert(colorCounts.size === 3 || colorCounts.size === 4, `CT #${ctl.id} must have 3-4 colors`);
-  } else {
-    assert(ctl.size === 5 || ctl.size === 6, `CT #${ctl.id} must be 5x5 or 6x6`);
-    assert(colorCounts.size === 4 || colorCounts.size === 5, `CT #${ctl.id} must have 4-5 colors`);
-  }
-
+  const comps = countColorComponents(ctl.grid, ctl.size);
+  const validDirs = countValidDirections(ctl.grid, ctl.size);
   assert.equal(
     clearMergedColorsInGrid(ctl.grid, ctl.size).clearedColors.length,
     0,
     `CT #${ctl.id} must not start pre-merged`
   );
-  const sol = solveColorTilesBFS(ctl.grid, ctl.size, 14000);
+
+  if (ctl.id <= 5) {
+    assert.equal(ctl.size, 3, `CT #${ctl.id} must be 3x3`);
+    assert.equal(colorCounts.size, 2, `CT #${ctl.id} must have 2 colors`);
+    assert(emptyCount >= 1 && emptyCount <= 2, `CT #${ctl.id} empty=${emptyCount}`);
+    assert.equal(obstacleCount, 0, `CT #${ctl.id} obs must be 0`);
+    assert(ctl.optimalSteps >= 2 && ctl.optimalSteps <= 3, `CT #${ctl.id} opt=${ctl.optimalSteps}`);
+    assert.equal(ctl.moveBudget, Math.max(4, ctl.optimalSteps + 2));
+    assert(validDirs >= 2, `CT #${ctl.id} validDirs=${validDirs}`);
+    for (const k of comps.values()) assert.equal(k, 2, `CT #${ctl.id} must have 2 components/color`);
+  } else if (ctl.id <= 20) {
+    assert.equal(ctl.size, 4, `CT #${ctl.id} must be 4x4`);
+    assert.equal(colorCounts.size, 3, `CT #${ctl.id} must have 3 colors`);
+    assert(tileCount <= 12, `CT #${ctl.id} tiles=${tileCount} > 12`);
+    assert(emptyCount >= 3 && emptyCount <= 5, `CT #${ctl.id} empty=${emptyCount}`);
+    assert(obstacleCount <= 1, `CT #${ctl.id} obs=${obstacleCount}`);
+    assert(ctl.optimalSteps >= 2 && ctl.optimalSteps <= 4, `CT #${ctl.id} opt=${ctl.optimalSteps}`);
+    assert.equal(ctl.moveBudget, Math.max(5, ctl.optimalSteps + 2));
+    assert(validDirs >= 3, `CT #${ctl.id} validDirs=${validDirs}`);
+    for (const k of comps.values()) assert.equal(k, 2, `CT #${ctl.id} must have 2 components/color`);
+  } else if (ctl.id <= 45) {
+    assert.equal(ctl.size, 4, `CT #${ctl.id} must be 4x4`);
+    assert(colorCounts.size === 3 || colorCounts.size === 4, `CT #${ctl.id} colors=${colorCounts.size}`);
+    assert(emptyCount >= 3 && emptyCount <= 4, `CT #${ctl.id} empty=${emptyCount}`);
+    assert(obstacleCount >= 1 && obstacleCount <= 2, `CT #${ctl.id} obs=${obstacleCount}`);
+    assert(ctl.optimalSteps >= 4 && ctl.optimalSteps <= 6, `CT #${ctl.id} opt=${ctl.optimalSteps}`);
+    assert.equal(ctl.moveBudget, ctl.optimalSteps + 2);
+    assert(validDirs >= 3, `CT #${ctl.id} validDirs=${validDirs}`);
+    for (const k of comps.values()) assert.equal(k, 2, `CT #${ctl.id} must have 2 components/color`);
+  } else if (ctl.id <= 75) {
+    assert.equal(ctl.size, 5, `CT #${ctl.id} must be 5x5`);
+    assert.equal(colorCounts.size, 4, `CT #${ctl.id} colors=${colorCounts.size}`);
+    assert(emptyCount >= 6 && emptyCount <= 9, `CT #${ctl.id} empty=${emptyCount}`);
+    assert(obstacleCount >= 2 && obstacleCount <= 3, `CT #${ctl.id} obs=${obstacleCount}`);
+    assert(ctl.optimalSteps >= 5 && ctl.optimalSteps <= 7, `CT #${ctl.id} opt=${ctl.optimalSteps}`);
+    assert.equal(ctl.moveBudget, ctl.optimalSteps + 2);
+    assert(validDirs >= 3, `CT #${ctl.id} validDirs=${validDirs}`);
+    for (const k of comps.values()) assert(k >= 2 && k <= 3, `CT #${ctl.id} comp=${k}`);
+  } else {
+    assert(ctl.size === 5 || ctl.size === 6, `CT #${ctl.id} must be 5x5 or 6x6`);
+    assert(colorCounts.size === 4 || colorCounts.size === 5, `CT #${ctl.id} colors=${colorCounts.size}`);
+    assert(emptyCount >= 8 && emptyCount <= 13, `CT #${ctl.id} empty=${emptyCount}`);
+    assert(obstacleCount >= 3 && obstacleCount <= 4, `CT #${ctl.id} obs=${obstacleCount}`);
+    assert(ctl.optimalSteps >= 6 && ctl.optimalSteps <= 9, `CT #${ctl.id} opt=${ctl.optimalSteps}`);
+    assert.equal(ctl.moveBudget, ctl.optimalSteps + 2);
+    assert(validDirs >= 3, `CT #${ctl.id} validDirs=${validDirs}`);
+    for (const k of comps.values()) assert(k >= 2 && k <= 3, `CT #${ctl.id} comp=${k}`);
+  }
+
+  const sol = solveColorTilesBFS(ctl.grid, ctl.size, 14000, 0);
   assert(sol.solvable, `CT #${ctl.id} must be solvable by BFS`);
+  assert.equal(sol.path.length, ctl.optimalSteps, `CT #${ctl.id} optimal mismatch`);
   assert(
-    ctl.moveBudget >= sol.minMovesNeeded + 1,
-    `CT #${ctl.id} budget ${ctl.moveBudget} < minMoves+1 (${sol.minMovesNeeded + 1})`
-  );
-  assert(
-    ctl.moveBudget <= sol.minMovesNeeded + 2,
-    `CT #${ctl.id} budget ${ctl.moveBudget} > minMoves+2 (${sol.minMovesNeeded + 2})`
+    sol.minMovesNeeded <= ctl.moveBudget,
+    `CT #${ctl.id} budget ${ctl.moveBudget} < minMoves (${sol.minMovesNeeded})`
   );
 }
-console.log('[7] 100/100 dense Color Tiles levels BFS-verified solvable with budget +1/+2!');
+console.log('[7] 100/100 breathing Color Tiles v1.0.4 levels BFS-verified & engine unit tests passed!');
 
 console.log('\nALL BLOCK IN JAM v1.0.1 CHECKS PASSED SUCCESSFULLY!');
