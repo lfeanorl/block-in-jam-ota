@@ -59,9 +59,9 @@ export function BrandLogo({ theme, size = 'lg' }: BrandLogoProps) {
             width: badgeW,
             height: badgeH,
             borderRadius: isLg ? 11 : 8,
-            background: `linear-gradient(175deg, ${theme.shell.primaryCtaStart}, ${theme.shell.primaryCtaEnd})`,
-            border: '1.5px solid rgba(255,255,255,0.55)',
-            boxShadow: `0 ${lip}px 0 ${theme.shell.primaryCtaLip}, 0 6px 16px ${theme.shell.heroGlow}`,
+            background: `radial-gradient(circle at 34% 24%, rgba(255,255,255,0.28), transparent 55%), linear-gradient(175deg, ${theme.shell.primaryCtaStart}, ${theme.shell.primaryCtaEnd})`,
+            border: '1.5px solid rgba(255,255,255,0.62)',
+            boxShadow: `inset 0 1.5px 0 rgba(255,255,255,0.55), 0 ${lip}px 0 ${theme.shell.primaryCtaLip}, 0 8px 18px ${theme.shell.heroGlow}`,
             color: theme.shell.primaryCtaText,
             fontSize: inFont,
             fontWeight: 900,
@@ -78,7 +78,7 @@ export function BrandLogo({ theme, size = 'lg' }: BrandLogoProps) {
               right: 5,
               height: isLg ? 5 : 3.5,
               borderRadius: 99,
-              backgroundColor: 'rgba(255,255,255,0.34)',
+              background: 'linear-gradient(180deg, rgba(255,255,255,0.54), rgba(255,255,255,0.12))',
               pointerEvents: 'none',
             }}
           />

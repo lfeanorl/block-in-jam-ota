@@ -624,6 +624,43 @@ export class EconomyStore {
     });
   }
 
+  grantGiftRewards(reward: {
+    coins?: number;
+    gems?: number;
+    boosters?: Partial<BoosterInventory>;
+    themeId?: ThemeId | null;
+  }): void {
+    const coinsAdd = Math.max(0, Math.floor(reward.coins ?? 0));
+    const gemsAdd = Math.max(0, Math.floor(reward.gems ?? 0));
+    const nextBoosters: BoosterInventory = { ...this.state.boosters };
+    if (reward.boosters) {
+      for (const k of ['undo', 'hold', 'override', 'hint'] as const) {
+        const val = Math.max(0, Math.floor(reward.boosters[k] ?? 0));
+        if (val > 0) nextBoosters[k] += val;
+      }
+    }
+    let nextOwnedThemes = this.state.ownedThemes;
+    let themesBought = this.state.achievements.stats.themesBought;
+    if (reward.themeId && !this.state.ownedThemes.includes(reward.themeId)) {
+      nextOwnedThemes = [...this.state.ownedThemes, reward.themeId];
+      themesBought = Math.max(themesBought + 1, nextOwnedThemes.length - 1);
+    }
+    this.commit({
+      ...this.state,
+      coins: this.state.coins + coinsAdd,
+      gems: this.state.gems + gemsAdd,
+      boosters: nextBoosters,
+      ownedThemes: nextOwnedThemes,
+      achievements: {
+        ...this.state.achievements,
+        stats: {
+          ...this.state.achievements.stats,
+          themesBought,
+        },
+      },
+    });
+  }
+
   addStarChestProgress(newStars: number): void {
     if (newStars <= 0) return;
     this.commit({

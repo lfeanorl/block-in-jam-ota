@@ -7,6 +7,7 @@ import { getTodayDateKey } from '../core/DailyChallenge';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import { useI18n } from '../i18n';
 import { BrandLogo } from './BrandLogo';
+import { useSecretTapTrigger } from './AdminPanelModal';
 
 interface HomeScreenProps {
   theme: ThemeDefinition;
@@ -18,6 +19,7 @@ interface HomeScreenProps {
   dailyLoginReady: boolean;
   spinFreeReady: boolean;
   achievementReady: boolean;
+  unreadAnnouncementsCount: number;
   onPlay: (levelId: number) => void;
   onOpenLevels: () => void;
   onOpenShop: () => void;
@@ -27,6 +29,8 @@ interface HomeScreenProps {
   onOpenSpin: () => void;
   onOpenAchievements: () => void;
   onOpenLeaderboard: () => void;
+  onOpenAnnouncements: () => void;
+  onSecretAdminTrigger: () => void;
   onClaimStarChest: () => void;
   onOpenSettings: () => void;
 }
@@ -41,6 +45,7 @@ export function HomeScreen({
   dailyLoginReady,
   spinFreeReady,
   achievementReady,
+  unreadAnnouncementsCount,
   onPlay,
   onOpenLevels,
   onOpenShop,
@@ -50,10 +55,13 @@ export function HomeScreen({
   onOpenSpin,
   onOpenAchievements,
   onOpenLeaderboard,
+  onOpenAnnouncements,
+  onSecretAdminTrigger,
   onClaimStarChest,
   onOpenSettings,
 }: HomeScreenProps) {
   const { t, formatDateShort } = useI18n();
+  const handleSecretTap = useSecretTapTrigger(onSecretAdminTrigger, 5, 2000);
   const primaryLabel =
     completedCount > 0 ? t('home.continue', { id: continueLevelId }) : t('common.play');
 
@@ -114,23 +122,23 @@ export function HomeScreen({
           zIndex: 5,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
           <button
             type="button"
             className="tactile-btn"
             data-testid="home-coins-btn"
             onClick={onOpenShop}
             style={{
-              height: 34,
-              paddingInline: 9,
+              height: 33,
+              paddingInline: 8,
               borderRadius: 999,
               backgroundColor: theme.shell.cardBg,
               border: `1.5px solid ${theme.mechanics.coinGold}`,
               boxShadow: `0 2.5px 0 ${theme.shell.cardLip}`,
               display: 'flex',
               alignItems: 'center',
-              gap: 4,
-              fontSize: 11.5,
+              gap: 3,
+              fontSize: 11,
               fontWeight: 900,
               color: theme.text.primary,
               whiteSpace: 'nowrap',
@@ -147,22 +155,22 @@ export function HomeScreen({
             data-testid="home-gems-btn"
             onClick={onOpenShop}
             style={{
-              height: 34,
-              paddingInline: 9,
+              height: 33,
+              paddingInline: 8,
               borderRadius: 999,
               backgroundColor: theme.shell.cardBg,
               border: '1.5px solid #0EA5B7',
               boxShadow: `0 2.5px 0 ${theme.shell.cardLip}`,
               display: 'flex',
               alignItems: 'center',
-              gap: 4,
-              fontSize: 11.5,
+              gap: 3,
+              fontSize: 11,
               fontWeight: 900,
               color: theme.text.primary,
               whiteSpace: 'nowrap',
             }}
           >
-            <span style={{ fontSize: 10.5 }}>💎</span>
+            <span style={{ fontSize: 10 }}>💎</span>
             <span data-testid="home-gems-val">{economy.gems}</span>
           </button>
 
@@ -172,16 +180,16 @@ export function HomeScreen({
             data-testid="home-lives-btn"
             onClick={onOpenShop}
             style={{
-              height: 34,
-              paddingInline: 9,
+              height: 33,
+              paddingInline: 8,
               borderRadius: 999,
               backgroundColor: theme.shell.cardBg,
               border: `1.5px solid ${theme.surface.panelBorder}`,
               boxShadow: `0 2.5px 0 ${theme.shell.cardLip}`,
               display: 'flex',
               alignItems: 'center',
-              gap: 4,
-              fontSize: 11.5,
+              gap: 3,
+              fontSize: 11,
               fontWeight: 900,
               color: theme.text.primary,
               whiteSpace: 'nowrap',
@@ -192,44 +200,100 @@ export function HomeScreen({
               {economy.lives}/{MAX_LIVES}
             </span>
             {economy.lives < MAX_LIVES && (
-              <span style={{ fontSize: 9.5, color: theme.text.secondary }}>
+              <span style={{ fontSize: 9, color: theme.text.secondary }}>
                 {lifeCountdownText}
               </span>
             )}
           </button>
         </div>
 
-        <button
-          type="button"
-          className="tactile-btn"
-          data-testid="home-settings-btn"
-          onClick={onOpenSettings}
-          aria-label={t('settings.title')}
-          style={{
-            width: 38,
-            height: 38,
-            borderRadius: '50%',
-            background: `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
-            border: `1px solid ${theme.shell.cardBorder}`,
-            boxShadow: `0 2.5px 0 ${theme.shell.cardLip}`,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: theme.text.primary,
-            flexShrink: 0,
-          }}
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="12" cy="12" r="3.2" stroke="currentColor" strokeWidth="2.1" />
-            <path
-              d="M19.4 15A1.65 1.65 0 0 0 19.73 16.82L19.79 16.88A2 2 0 1 1 16.96 19.71L16.9 19.65A1.65 1.65 0 0 0 15.08 19.32A1.65 1.65 0 0 0 14.08 20.83V21A2 2 0 1 1 10.08 21V20.91A1.65 1.65 0 0 0 9 19.4A1.65 1.65 0 0 0 7.18 19.73L7.12 19.79A2 2 0 1 1 4.29 16.96L4.35 16.9A1.65 1.65 0 0 0 4.68 15.08A1.65 1.65 0 0 0 3.17 14.08H3A2 2 0 1 1 3 10.08H3.09A1.65 1.65 0 0 0 4.6 9A1.65 1.65 0 0 0 4.27 7.18L4.21 7.12A2 2 0 1 1 7.04 4.29L7.1 4.35A1.65 1.65 0 0 0 8.92 4.68H9A1.65 1.65 0 0 0 10 3.17V3A2 2 0 1 1 14 3V3.09A1.65 1.65 0 0 0 15 4.6A1.65 1.65 0 0 0 16.82 4.27L16.88 4.21A2 2 0 1 1 19.71 7.04L19.65 7.1A1.65 1.65 0 0 0 19.32 8.92V9A1.65 1.65 0 0 0 20.83 10H21A2 2 0 1 1 21 14H20.91A1.65 1.65 0 0 0 19.4 15Z"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+          <button
+            type="button"
+            className="tactile-btn"
+            data-testid="home-announcements-btn"
+            onClick={onOpenAnnouncements}
+            aria-label={t('ann.title')}
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: '50%',
+              background: `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
+              border: `1px solid ${theme.shell.cardBorder}`,
+              boxShadow: `0 2.5px 0 ${theme.shell.cardLip}`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: theme.text.primary,
+              position: 'relative',
+              flexShrink: 0,
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M18 8A6 6 0 1 0 6 8C6 15 3 17 3 17H21S18 15 18 8Z"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M13.73 21A2 2 0 0 1 10.27 21"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            {unreadAnnouncementsCount > 0 && (
+              <span
+                data-testid="home-announcements-dot"
+                style={{
+                  position: 'absolute',
+                  top: 5,
+                  right: 6,
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  backgroundColor: '#E5484D',
+                  border: '1.5px solid #FFFFFF',
+                }}
+              />
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="tactile-btn"
+            data-testid="home-settings-btn"
+            onClick={onOpenSettings}
+            aria-label={t('settings.title')}
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: '50%',
+              background: `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
+              border: `1px solid ${theme.shell.cardBorder}`,
+              boxShadow: `0 2.5px 0 ${theme.shell.cardLip}`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: theme.text.primary,
+              flexShrink: 0,
+            }}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="3.2" stroke="currentColor" strokeWidth="2.1" />
+              <path
+                d="M19.4 15A1.65 1.65 0 0 0 19.73 16.82L19.79 16.88A2 2 0 1 1 16.96 19.71L16.9 19.65A1.65 1.65 0 0 0 15.08 19.32A1.65 1.65 0 0 0 14.08 20.83V21A2 2 0 1 1 10.08 21V20.91A1.65 1.65 0 0 0 9 19.4A1.65 1.65 0 0 0 7.18 19.73L7.12 19.79A2 2 0 1 1 4.29 16.96L4.35 16.9A1.65 1.65 0 0 0 4.68 15.08A1.65 1.65 0 0 0 3.17 14.08H3A2 2 0 1 1 3 10.08H3.09A1.65 1.65 0 0 0 4.6 9A1.65 1.65 0 0 0 4.27 7.18L4.21 7.12A2 2 0 1 1 7.04 4.29L7.1 4.35A1.65 1.65 0 0 0 8.92 4.68H9A1.65 1.65 0 0 0 10 3.17V3A2 2 0 1 1 14 3V3.09A1.65 1.65 0 0 0 15 4.6A1.65 1.65 0 0 0 16.82 4.27L16.88 4.21A2 2 0 1 1 19.71 7.04L19.65 7.1A1.65 1.65 0 0 0 19.32 8.92V9A1.65 1.65 0 0 0 20.83 10H21A2 2 0 1 1 21 14H20.91A1.65 1.65 0 0 0 19.4 15Z"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
       </header>
 
       {/* Center Hero */}
@@ -560,6 +624,8 @@ export function HomeScreen({
       </main>
 
       <footer
+        data-testid="home-version-footer"
+        onClick={handleSecretTap}
         style={{
           zIndex: 5,
           textAlign: 'center',
@@ -567,6 +633,9 @@ export function HomeScreen({
           fontWeight: 800,
           letterSpacing: '0.12em',
           color: theme.shell.studioMuted,
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+          padding: '4px 10px',
         }}
       >
         FEANOR GAMES • v1.0

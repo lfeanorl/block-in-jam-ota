@@ -1,19 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getActiveTheme } from './core/ThemeConfig';
-import {
-  GameController,
-  TOTAL_CAMPAIGN_LEVELS,
-  getBoardFillPercent,
-} from './core/GameController';
+import { GameController, TOTAL_CAMPAIGN_LEVELS } from './core/GameController';
 import { getCampaignMetaList } from './core/LevelGenerator';
 import { settingsStore, type GameSettings } from './core/SettingsStore';
-import {
-  CONTINUE_COST_COINS,
-  LIVES_REFILL_COST_COINS,
-  economyStore,
-  type EconomyState,
-  type StarChestReward,
-} from './core/EconomyStore';
+import { economyStore, type EconomyState, type StarChestReward } from './core/EconomyStore';
 import {
   DAILY_FIRST_WIN_COINS,
   DAILY_UNLOCK_PAST_COST,
@@ -26,13 +16,17 @@ import {
 import { defaultEconomyService, type ShopSku } from './core/EconomyHook';
 import { soundEngine } from './audio/SoundEngine';
 import type { BoosterType } from './core/types';
-import {
-  loadPlayerProfile,
-  savePlayerProfile,
-  type PlayerProfile,
-} from './core/LeaderboardService';
+import { loadPlayerProfile, syncPlayerLeaderboard, type PlayerProfile } from './core/LeaderboardService';
 import { useI18n } from './i18n';
 import { initOtaUpdater } from './services/otaUpdater';
+import {
+  ensureAnonymousAuth,
+  loadSeenAnnouncementIds,
+  markAnnouncementSeen,
+  subscribeAnnouncements,
+  type AnnouncementRecord,
+} from './services/firebaseService';
+import type { GiftRewardPayload } from './services/adminService';
 import { registerHardwareBackHandler, syncNativeStatusBar } from './utils/mobileBridge';
 import { AmbientBackground } from './components/AmbientBackground';
 import { SplashScreen } from './components/SplashScreen';
@@ -40,22 +34,8 @@ import { HomeScreen } from './components/HomeScreen';
 import { LevelSelectScreen } from './components/LevelSelectScreen';
 import { EndlessScreen } from './components/EndlessScreen';
 import { DailyChallengeScreen } from './components/DailyChallengeScreen';
-import { TopBar } from './components/TopBar';
-import { GameBoard } from './components/GameBoard';
-import { BottomBar } from './components/BottomBar';
-import { SettingsModal } from './components/SettingsModal';
-import { PauseModal } from './components/PauseModal';
-import { ShopModal } from './components/ShopModal';
-import { DailyLoginModal } from './components/DailyLoginModal';
-import { SpinWheelModal } from './components/SpinWheelModal';
-import { AchievementsModal } from './components/AchievementsModal';
-import { LeaderboardModal } from './components/LeaderboardModal';
-import {
-  FailRescueModal,
-  OutOfLivesModal,
-  StarChestModal,
-} from './components/EconomyModals';
-import { WinModal } from './components/Modals';
+import { CampaignGameView } from './components/CampaignGameView';
+import { AppModals } from './components/AppModals';
 
 type Screen = 'splash' | 'home' | 'levels' | 'game' | 'endless' | 'daily';
 
@@ -93,15 +73,22 @@ export function App() {
   const [showSpinWheel, setShowSpinWheel] = useState(false);
   const [showAchievements, setShowAchievements] = useState(false);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [showAnnouncements, setShowAnnouncements] = useState(false);
+  const [showRedeemKey, setShowRedeemKey] = useState(false);
+  const [showAdminPanel, setShowAdminPanel] = useState(false);
+  const [announcements, setAnnouncements] = useState<AnnouncementRecord[]>([]);
+  const [seenAnnouncementIds, setSeenAnnouncementIds] = useState<string[]>(() =>
+    loadSeenAnnouncementIds()
+  );
   const [profile, setProfile] = useState<PlayerProfile>(() => loadPlayerProfile());
   const [showOutOfLives, setShowOutOfLives] = useState(false);
   const [starChestReward, setStarChestReward] = useState<StarChestReward | null>(null);
   const [showWinModal, setShowWinModal] = useState(false);
   const dailyAutoOpenedRef = useRef(false);
+  const annAutoOpenedIdsRef = useRef<Set<string>>(new Set());
 
   const theme = getActiveTheme(economy.activeThemeId);
 
-  // Live theme CSS variables update + Native Android StatusBar sync
   useEffect(() => {
     const root = document.documentElement;
     root.style.setProperty('--bg-app', theme.background.app);
@@ -114,7 +101,52 @@ export function App() {
     syncNativeStatusBar(theme.background.app, theme.isDark);
   }, [theme]);
 
-  // OTA live version check + offline SW registration (never wipes localStorage saves!)
+  useEffect(() => {
+    void ensureAnonymousAuth();
+    return subscribeAnnouncements((list) => {
+      setAnnouncements(list);
+    });
+  }, []);
+
+  const unreadAnnouncements = useMemo(
+    () => announcements.filter((a) => !seenAnnouncementIds.includes(a.id)),
+    [announcements, seenAnnouncementIds]
+  );
+
+  useEffect(() => {
+    if (screen === 'splash' || showAdminPanel) return;
+    const fresh = unreadAnnouncements.find((a) => !annAutoOpenedIdsRef.current.has(a.id));
+    if (fresh) {
+      annAutoOpenedIdsRef.current.add(fresh.id);
+      setShowAnnouncements(true);
+    }
+  }, [screen, unreadAnnouncements, showAdminPanel]);
+
+  const handleClaimAnnouncement = useCallback(
+    (ann: AnnouncementRecord) => {
+      if (seenAnnouncementIds.includes(ann.id)) return;
+      if (ann.rewardCoins > 0 || ann.rewardGems > 0) {
+        economyStore.grantGiftRewards({
+          coins: ann.rewardCoins,
+          gems: ann.rewardGems,
+        });
+        soundEngine.playWinChord();
+      }
+      setSeenAnnouncementIds(markAnnouncementSeen(ann.id));
+    },
+    [seenAnnouncementIds]
+  );
+
+  const handleApplyGiftReward = useCallback((reward: GiftRewardPayload) => {
+    economyStore.grantGiftRewards({
+      coins: reward.coins,
+      gems: reward.gems,
+      boosters: reward.boosters,
+      themeId: reward.themeId,
+    });
+    soundEngine.playWinChord();
+  }, []);
+
   useEffect(() => {
     return initOtaUpdater(() => {
       setToastMsg(t('common.otaUpdated'));
@@ -122,9 +154,11 @@ export function App() {
     });
   }, [t]);
 
-  // Android hardware back button handling
   useEffect(() => {
     return registerHardwareBackHandler(() => {
+      if (showAdminPanel) { setShowAdminPanel(false); return 'handled'; }
+      if (showRedeemKey) { setShowRedeemKey(false); return 'handled'; }
+      if (showAnnouncements) { setShowAnnouncements(false); return 'handled'; }
       if (showLeaderboard) { setShowLeaderboard(false); return 'handled'; }
       if (showAchievements) { setShowAchievements(false); return 'handled'; }
       if (showSpinWheel) { setShowSpinWheel(false); return 'handled'; }
@@ -134,8 +168,7 @@ export function App() {
       if (showOutOfLives) { setShowOutOfLives(false); return 'handled'; }
       if (starChestReward) { setStarChestReward(null); return 'handled'; }
       if (screen === 'game') {
-        if (isPaused) setIsPaused(false);
-        else setIsPaused(true);
+        setIsPaused((prev) => !prev);
         return 'handled';
       }
       if (screen === 'levels' || screen === 'endless' || screen === 'daily') {
@@ -154,13 +187,15 @@ export function App() {
     });
   }, [
     screen,
-    isPaused,
     showSettings,
     showShop,
     showDailyLogin,
     showSpinWheel,
     showAchievements,
     showLeaderboard,
+    showAnnouncements,
+    showRedeemKey,
+    showAdminPanel,
     showOutOfLives,
     starChestReward,
     t,
@@ -182,7 +217,6 @@ export function App() {
     });
   }, []);
 
-  // Real-time 1s life regen ticker
   useEffect(() => {
     const id = window.setInterval(() => {
       economyStore.syncLifeRegen();
@@ -191,7 +225,6 @@ export function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Auto-open Daily Login Modal ONCE per session on first Home entry if unclaimed
   useEffect(() => {
     if (screen === 'home' && !dailyAutoOpenedRef.current) {
       dailyAutoOpenedRef.current = true;
@@ -202,7 +235,6 @@ export function App() {
     }
   }, [screen]);
 
-  // Win chord + Daily completion bonus + 0.55s sheen sweep
   useEffect(() => {
     if (screen === 'game' && state.status === 'won') {
       soundEngine.playWinChord();
@@ -218,8 +250,8 @@ export function App() {
         }
       }
 
-      const t = window.setTimeout(() => setShowWinModal(true), 550);
-      return () => window.clearTimeout(t);
+      const timer = window.setTimeout(() => setShowWinModal(true), 550);
+      return () => window.clearTimeout(timer);
     }
     setShowWinModal(false);
   }, [screen, state.status, activeDailyDateKey]);
@@ -285,10 +317,7 @@ export function App() {
   const handleAbandonOrGiveUp = useCallback(
     (after: 'restart' | 'levels' | 'home') => {
       const isDailyFirstTry = Boolean(activeDailyDateKey && activeDailyDateKey === todayKey);
-      if (
-        !isDailyFirstTry &&
-        (state.status === 'lost_moves' || state.movesUsed > 0)
-      ) {
+      if (!isDailyFirstTry && (state.status === 'lost_moves' || state.movesUsed > 0)) {
         economyStore.consumeLife();
         economyStore.resetStreak();
       }
@@ -366,9 +395,7 @@ export function App() {
     >
       <AmbientBackground themeId={theme.id} enabled={settings.animatedBackground} />
 
-      {screen === 'splash' && (
-        <SplashScreen theme={theme} onFinish={handleSplashFinish} />
-      )}
+      {screen === 'splash' && <SplashScreen theme={theme} onFinish={handleSplashFinish} />}
 
       {screen === 'home' && (
         <HomeScreen
@@ -381,30 +408,18 @@ export function App() {
           dailyLoginReady={dailyLoginReady}
           spinFreeReady={spinStatus.freeAvailable}
           achievementReady={achievementReady}
+          unreadAnnouncementsCount={unreadAnnouncements.length}
           onPlay={tryStartLevel}
           onOpenLevels={() => setScreen('levels')}
           onOpenShop={() => setShowShop(true)}
-          onOpenEndless={() => {
-            soundEngine.unlock();
-            setScreen('endless');
-          }}
+          onOpenEndless={() => { soundEngine.unlock(); setScreen('endless'); }}
           onOpenDaily={() => setScreen('daily')}
-          onOpenDailyLogin={() => {
-            soundEngine.unlock();
-            setShowDailyLogin(true);
-          }}
-          onOpenSpin={() => {
-            soundEngine.unlock();
-            setShowSpinWheel(true);
-          }}
-          onOpenAchievements={() => {
-            soundEngine.unlock();
-            setShowAchievements(true);
-          }}
-          onOpenLeaderboard={() => {
-            soundEngine.unlock();
-            setShowLeaderboard(true);
-          }}
+          onOpenDailyLogin={() => { soundEngine.unlock(); setShowDailyLogin(true); }}
+          onOpenSpin={() => { soundEngine.unlock(); setShowSpinWheel(true); }}
+          onOpenAchievements={() => { soundEngine.unlock(); setShowAchievements(true); }}
+          onOpenLeaderboard={() => { soundEngine.unlock(); setShowLeaderboard(true); }}
+          onOpenAnnouncements={() => { soundEngine.unlock(); setShowAnnouncements(true); }}
+          onSecretAdminTrigger={() => setShowAdminPanel(true)}
           onClaimStarChest={handleClaimStarChest}
           onOpenSettings={() => setShowSettings(true)}
         />
@@ -434,13 +449,17 @@ export function App() {
           onConsumeBooster={(type) => economyStore.consumeBooster(type)}
           onSpendCoins={(amt) => economyStore.spendCoins(amt)}
           onAddCoins={(amt) => economyStore.addCoins(amt)}
-          onRecordHighScore={(score) => economyStore.recordEndlessScore(score)}
+          onRecordHighScore={(score) => {
+            const isNew = economyStore.recordEndlessScore(score);
+            if (isNew) {
+              void syncPlayerLeaderboard(profile, economyStore.getState().activeFrameId, score);
+            }
+            return isNew;
+          }}
           onRecordEndlessProgress={(score, lines, combo) =>
             economyStore.recordEndlessProgress(score, lines, combo)
           }
-          onRescueAd={async () => {
-            await handlePurchaseSku('ad_continue');
-          }}
+          onRescueAd={async () => { await handlePurchaseSku('ad_continue'); }}
           onOpenShop={() => setShowShop(true)}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
           onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
@@ -469,357 +488,71 @@ export function App() {
       )}
 
       {screen === 'game' && (
-        <div
-          className="ambient-host-layer"
-          style={{
-            width: '100%',
-            height: '100dvh',
-            display: 'flex',
-            flexDirection: 'column',
-            color: theme.text.primary,
-            overflow: 'hidden',
-            position: 'relative',
-          }}
-        >
-          <TopBar
-            level={state.level}
-            movesUsed={state.movesUsed}
-            effectiveMoveLimit={state.effectiveMoveLimit}
-            coins={economy.coins}
-            gems={economy.gems}
-            theme={theme}
-            onPause={() => {
-              soundEngine.unlock();
-              setIsPaused(true);
-            }}
-            onOpenShop={() => setShowShop(true)}
-          />
-
-          <main
-            style={{
-              flex: 1,
-              minHeight: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: '100%',
-            }}
-          >
-            {state.streakBonusLabel && !activeDailyDateKey && state.movesUsed === 0 && (
-              <div
-                style={{
-                  padding: '4px 11px',
-                  marginTop: 4,
-                  borderRadius: 999,
-                  backgroundColor: theme.isDark ? 'rgba(16,185,129,0.2)' : '#E5F7EF',
-                  border: `1px solid ${theme.mechanics.ledActive}`,
-                  color: theme.text.success,
-                  fontSize: 11,
-                  fontWeight: 800,
-                  flexShrink: 0,
-                }}
-              >
-                🔥 {t('topbar.streakBonus', { n: economy.streak, m: economy.streak >= 5 ? 4 : economy.streak === 4 ? 3 : economy.streak === 3 ? 2 : 1 })}
-              </div>
-            )}
-
-            {state.level.mechanicBanner && state.movesUsed === 0 && (
-              <div
-                data-mechanic-banner="true"
-                className="banner-enter"
-                style={{
-                  width: 'calc(100% - 36px)',
-                  maxWidth: 420,
-                  marginTop: 4,
-                  padding: '7px 12px',
-                  borderRadius: 11,
-                  backgroundColor: theme.shell.cardBg,
-                  border: `1.5px solid ${theme.surface.panelBorder}`,
-                  boxShadow: `0 2px 0 ${theme.shell.cardLip}`,
-                  color: theme.text.primary,
-                  fontSize: 11.5,
-                  fontWeight: 700,
-                  textAlign: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                {state.level.id === 13 ||
-                state.level.id === 19 ||
-                state.level.id === 25 ||
-                state.level.id === 31 ||
-                state.level.id === 37 ||
-                state.level.id === 49
-                  ? t(`banner.${state.level.id}`)
-                  : state.level.mechanicBanner}
-              </div>
-            )}
-
-            <GameBoard
-              gridSize={state.level.gridSize}
-              placedPieces={state.placedPieces}
-              gates={state.gates}
-              heldPiece={state.heldPiece}
-              boosterMode={state.boosterMode}
-              targetCells={state.level.targetCells}
-              pressurePlates={state.level.pressurePlates}
-              pillars={state.level.pillars}
-              activeHint={state.activeHint}
-              targetMismatchCells={state.targetMismatchCells}
-              targetMismatchNonce={state.targetMismatchNonce}
-              theme={theme}
-              skinId={economy.activeSkinId}
-              effectId={economy.activeEffectId}
-              status={state.status}
-              winWaveActive={state.winWaveActive}
-              showGhostFootprint={settings.ghostFootprint}
-              tapToEnter={settings.tapToEnter}
-              onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
-              onPullGate={(gateId) => controller.pullFromGate(gateId)}
-              onCommitSlide={(pieceId, newX, newY) =>
-                controller.commitSlide(pieceId, newX, newY)
-              }
-              onHoldPickup={(pieceId) => controller.holdPickupPiece(pieceId)}
-              onHoldDrop={(x, y) => controller.holdDropPiece(x, y)}
-              onOverrideGate={(gateId) => controller.applyOverrideToGate(gateId)}
-              onOverridePiece={(pieceId) => controller.applyOverrideToPiece(pieceId)}
-            />
-          </main>
-
-          <BottomBar
-            boosters={economy.boosters}
-            boosterMode={state.boosterMode}
-            canUndoHistory={state.undoStack.length > 0 && state.status !== 'won'}
-            isDeadlocked={state.isDeadlocked}
-            hint={
-              state.level.id === 1
-                ? t('hint.1')
-                : state.level.id === 3
-                  ? t('hint.3')
-                  : state.level.hint
-            }
-            hintMessage={state.hintMessage ? t('hint.undoFirst') : null}
-            movesUsed={state.movesUsed}
-            theme={theme}
-            onUndo={() => {
-              soundEngine.unlock();
-              const res = controller.undo();
-              if (res.needsShop) setShowShop(true);
-            }}
-            onHoldToggle={() => {
-              soundEngine.unlock();
-              if (state.heldPiece) {
-                controller.setBoosterMode(
-                  state.boosterMode === 'hold_place' ? 'none' : 'hold_place'
-                );
-              } else {
-                controller.setBoosterMode(
-                  state.boosterMode === 'hold_pick' ? 'none' : 'hold_pick'
-                );
-              }
-            }}
-            onOverrideToggle={() => {
-              soundEngine.unlock();
-              controller.setBoosterMode(
-                state.boosterMode === 'override_pick' ? 'none' : 'override_pick'
-              );
-            }}
-            onHint={() => {
-              soundEngine.unlock();
-              const res = controller.requestHint();
-              if (res.needsShop) setShowShop(true);
-            }}
-            onCancelMode={() => controller.cancelBoosterMode()}
-            onOpenShop={() => setShowShop(true)}
-          />
-        </div>
-      )}
-
-      {isPaused && !showSettings && !showShop && (
-        <PauseModal
-          levelId={state.level.id}
-          theme={theme}
-          onResume={() => setIsPaused(false)}
-          onRestart={() => handleAbandonOrGiveUp('restart')}
-          onOpenSettings={() => setShowSettings(true)}
-          onOpenLevels={() => handleAbandonOrGiveUp('levels')}
-          onGoHome={() => handleAbandonOrGiveUp('home')}
-        />
-      )}
-
-      {showSettings && (
-        <SettingsModal
+        <CampaignGameView
+          controller={controller}
+          state={state}
+          economy={economy}
           settings={settings}
           theme={theme}
-          onUpdate={(partial) => settingsStore.updateSettings(partial)}
-          onResetProgress={() => {
-            dailyStore.reset();
-            controller.resetProgress();
-          }}
-          onClose={() => setShowSettings(false)}
+          activeDailyDateKey={activeDailyDateKey}
+          onPause={() => setIsPaused(true)}
+          onOpenShop={() => setShowShop(true)}
         />
       )}
 
-      {showShop && (
-        <ShopModal
-          economy={economy}
-          theme={theme}
-          adTrackClaimedStep={adTrackClaimedStep}
-          onAdvanceAdTrack={async () => {
-            await defaultEconomyService.watchAd('ad_track');
-            const reward = economyStore.claimNextShopAdStep(todayKey);
-            if (reward) soundEngine.playWinChord();
-            return reward;
-          }}
-          onBuyCoinItem={(id) => economyStore.buyShopItem(id)}
-          onPurchaseSku={handlePurchaseSku}
-          onBuyOrSelectTheme={(themeId, price, currency) =>
-            economyStore.buyTheme(themeId, price, currency)
-          }
-          onBuyOrSelectSkin={(skinId, price, currency) =>
-            economyStore.buyOrSelectSkin(skinId, price, currency)
-          }
-          onBuyOrSelectEffect={(effectId, price, currency) =>
-            economyStore.buyOrSelectEffect(effectId, price, currency)
-          }
-          onBuyOrSelectFrame={(frameId, price, currency) =>
-            economyStore.buyOrSelectFrame(frameId, price, currency)
-          }
-          onClose={() => setShowShop(false)}
-        />
-      )}
-
-      {showLeaderboard && (
-        <LeaderboardModal
-          theme={theme}
-          profile={profile}
-          activeFrameId={economy.activeFrameId}
-          ownedFrames={economy.ownedFrames}
-          endlessHighScore={economy.endlessHighScore}
-          onSaveProfile={(nextProfile, frameId) => {
-            const saved = savePlayerProfile(nextProfile);
-            setProfile(saved);
-            economyStore.selectFrame(frameId);
-          }}
-          onClose={() => setShowLeaderboard(false)}
-        />
-      )}
-
-      {showDailyLogin && (
-        <DailyLoginModal
-          theme={theme}
-          nextDay={nextDailyLoginDay}
-          canClaim={dailyLoginReady}
-          onClaim={() => {
-            const reward = economyStore.claimDailyLogin(todayKey);
-            if (reward) soundEngine.playWinChord();
-            return reward;
-          }}
-          onClose={() => setShowDailyLogin(false)}
-        />
-      )}
-
-      {showSpinWheel && (
-        <SpinWheelModal
-          theme={theme}
-          gems={economy.gems}
-          freeAvailable={spinStatus.freeAvailable}
-          adSpinsLeft={spinStatus.adSpinsLeft}
-          onConsumeSpin={async (mode) => {
-            if (mode === 'ad') {
-              await defaultEconomyService.watchAd('ad_spin');
-            }
-            return economyStore.consumeSpinCost(mode, todayKey);
-          }}
-          onGrantReward={(sliceIdx) => economyStore.grantSpinSliceReward(sliceIdx)}
-          onClose={() => setShowSpinWheel(false)}
-        />
-      )}
-
-      {showAchievements && (
-        <AchievementsModal
-          theme={theme}
-          achievements={economy.achievements}
-          onClaim={(id) => {
-            const res = economyStore.claimAchievement(id);
-            if (res) soundEngine.playWinChord();
-            return res;
-          }}
-          onClose={() => setShowAchievements(false)}
-        />
-      )}
-
-      {showOutOfLives && (
-        <OutOfLivesModal
-          coins={economy.coins}
-          countdownText={formatCountdown(lifeCountdownSec)}
-          theme={theme}
-          onRefillWithCoins={() => {
-            if (economyStore.spendCoins(LIVES_REFILL_COST_COINS)) {
-              economyStore.refillLives();
-              setShowOutOfLives(false);
-            }
-          }}
-          onWatchAdForLife={async () => {
-            await handlePurchaseSku('ad_life');
-            setShowOutOfLives(false);
-          }}
-          onClose={() => setShowOutOfLives(false)}
-        />
-      )}
-
-      {starChestReward && (
-        <StarChestModal
-          reward={starChestReward}
-          theme={theme}
-          onClose={() => setStarChestReward(null)}
-        />
-      )}
-
-      {screen === 'game' && showWinModal && state.status === 'won' && (
-        <WinModal
-          level={state.level}
-          movesUsed={state.movesUsed}
-          stars={state.lastWonStars}
-          reward={state.lastWinReward}
-          streak={economy.streak}
-          theme={theme}
-          onNext={() => {
-            setShowWinModal(false);
-            if (activeDailyDateKey) {
-              setActiveDailyDateKey(null);
-              setScreen('daily');
-            } else {
-              const nextId = state.level.id >= TOTAL_CAMPAIGN_LEVELS ? 1 : state.level.id + 1;
-              tryStartLevel(nextId);
-            }
-          }}
-          onReplay={() => {
-            setShowWinModal(false);
-            controller.restartLevel();
-          }}
-        />
-      )}
-
-      {screen === 'game' && state.status === 'lost_moves' && (
-          <FailRescueModal
-            fillPercent={getBoardFillPercent(state)}
-            remainingBlocks={remainingBlocks}
-            streak={economy.streak}
-            coins={economy.coins}
-            theme={theme}
-            onContinueWithCoins={() => {
-              if (economyStore.spendCoins(CONTINUE_COST_COINS)) {
-                controller.continueAfterFail(5);
-              }
-            }}
-            onContinueWithAd={async () => {
-              await handlePurchaseSku('ad_continue');
-              controller.continueAfterFail(5);
-            }}
-            onGiveUp={() => handleAbandonOrGiveUp('restart')}
-          />
-        )}
+      <AppModals
+        screen={screen}
+        controller={controller}
+        state={state}
+        economy={economy}
+        settings={settings}
+        theme={theme}
+        profile={profile}
+        todayKey={todayKey}
+        activeDailyDateKey={activeDailyDateKey}
+        lifeCountdownText={formatCountdown(lifeCountdownSec)}
+        remainingBlocks={remainingBlocks}
+        isPaused={isPaused}
+        showSettings={showSettings}
+        showShop={showShop}
+        showDailyLogin={showDailyLogin}
+        showSpinWheel={showSpinWheel}
+        showAchievements={showAchievements}
+        showLeaderboard={showLeaderboard}
+        showAnnouncements={showAnnouncements}
+        showRedeemKey={showRedeemKey}
+        showAdminPanel={showAdminPanel}
+        announcements={announcements}
+        seenAnnouncementIds={seenAnnouncementIds}
+        showOutOfLives={showOutOfLives}
+        showWinModal={showWinModal}
+        starChestReward={starChestReward}
+        dailyLoginReady={dailyLoginReady}
+        nextDailyLoginDay={nextDailyLoginDay}
+        spinStatus={spinStatus}
+        adTrackClaimedStep={adTrackClaimedStep}
+        setIsPaused={setIsPaused}
+        setShowSettings={setShowSettings}
+        setShowShop={setShowShop}
+        setShowDailyLogin={setShowDailyLogin}
+        setShowSpinWheel={setShowSpinWheel}
+        setShowAchievements={setShowAchievements}
+        setShowLeaderboard={setShowLeaderboard}
+        setShowAnnouncements={setShowAnnouncements}
+        setShowRedeemKey={setShowRedeemKey}
+        setShowAdminPanel={setShowAdminPanel}
+        onClaimAnnouncement={handleClaimAnnouncement}
+        onApplyGiftReward={handleApplyGiftReward}
+        setShowOutOfLives={setShowOutOfLives}
+        setShowWinModal={setShowWinModal}
+        setStarChestReward={setStarChestReward}
+        setProfile={setProfile}
+        setActiveDailyDateKey={setActiveDailyDateKey}
+        setScreen={setScreen}
+        tryStartLevel={tryStartLevel}
+        handleAbandonOrGiveUp={handleAbandonOrGiveUp}
+        handlePurchaseSku={handlePurchaseSku}
+      />
 
       {toastMsg && (
         <div

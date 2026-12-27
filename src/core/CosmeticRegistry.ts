@@ -3,14 +3,20 @@ export type BlockSkinId =
   | 'retro-pixel'
   | 'sugar-jelly'
   | 'liquid-chrome'
-  | 'cut-crystal';
+  | 'cut-crystal'
+  | 'royal-marble'
+  | 'carbon-weave'
+  | 'hologram-prism';
 
 export type ClearEffectId =
   | 'standard-wave'
   | 'snow-burst'
   | 'neon-spark'
   | 'digital-glitch'
-  | 'gold-confetti';
+  | 'gold-confetti'
+  | 'starlight-nova'
+  | 'bubble-pop'
+  | 'fire-ember';
 
 export type ProfileFrameId =
   | 'default-frame'
@@ -18,7 +24,10 @@ export type ProfileFrameId =
   | 'ice-crystal'
   | 'neon-flame'
   | 'matrix-ring'
-  | 'golden-crown';
+  | 'golden-crown'
+  | 'cosmic-halo'
+  | 'emerald-dragon'
+  | 'diamond-aura';
 
 export type CosmeticCurrency = 'coins' | 'gems';
 
@@ -89,6 +98,27 @@ export const BLOCK_SKIN_CATALOG: ReadonlyArray<BlockSkinSpec> = [
     price: 110,
     currency: 'gems',
   },
+  {
+    id: 'carbon-weave',
+    name: 'Karbon Fiber',
+    description: 'Çapraz dokuma mat karbon',
+    price: 75,
+    currency: 'gems',
+  },
+  {
+    id: 'royal-marble',
+    name: 'Altın Mermer',
+    description: 'Beyaz mermer & altın damarlar',
+    price: 80,
+    currency: 'gems',
+  },
+  {
+    id: 'hologram-prism',
+    name: 'Hologram Prizma',
+    description: 'Gökkuşağı kırınımlı holografik yüzey',
+    price: 130,
+    currency: 'gems',
+  },
 ];
 
 export const CLEAR_EFFECT_CATALOG: ReadonlyArray<ClearEffectSpec> = [
@@ -141,6 +171,36 @@ export const CLEAR_EFFECT_CATALOG: ReadonlyArray<ClearEffectSpec> = [
     icon: '🎉',
     colors: ['#FBBF24', '#F05348', '#2D7FF9'],
     bandGradient: 'linear-gradient(90deg, #EAB308, #FEF08A, #F05348, #EAB308)',
+  },
+  {
+    id: 'bubble-pop',
+    name: 'Su Kabarcığı',
+    description: 'Işıltılı su kabarcığı patlaması',
+    price: 65,
+    currency: 'gems',
+    icon: '🫧',
+    colors: ['#E0F2FE', '#38BDF8', '#2DD4BF'],
+    bandGradient: 'linear-gradient(90deg, #0284C7, #67E8F9, #E0F2FE, #0284C7)',
+  },
+  {
+    id: 'starlight-nova',
+    name: 'Yıldız Patlaması',
+    description: 'Parlayan süpernova yıldızları',
+    price: 80,
+    currency: 'gems',
+    icon: '🌟',
+    colors: ['#FEF08A', '#C084FC', '#38BDF8'],
+    bandGradient: 'linear-gradient(90deg, #6366F1, #FEF08A, #EC4899, #6366F1)',
+  },
+  {
+    id: 'fire-ember',
+    name: 'Alev Kıvılcımı',
+    description: 'Kor alev ve ateş kıvılcımları',
+    price: 90,
+    currency: 'gems',
+    icon: '🔥',
+    colors: ['#FEF08A', '#F97316', '#EF4444'],
+    bandGradient: 'linear-gradient(90deg, #DC2626, #F97316, #FEF08A, #DC2626)',
   },
 ];
 
@@ -202,6 +262,39 @@ export const PROFILE_FRAME_CATALOG: ReadonlyArray<ProfileFrameSpec> = [
     shadow: '0 0 14px rgba(251, 191, 36, 0.75)',
     badge: '👑',
     animatedClass: 'frame-glow-gold',
+  },
+  {
+    id: 'emerald-dragon',
+    name: 'Zümrüt Mühür',
+    description: 'Altın detaylı zümrüt çerçeve',
+    price: 75,
+    currency: 'gems',
+    border: '2.5px solid #10B981',
+    shadow: '0 0 14px rgba(16, 185, 129, 0.75), 0 0 5px rgba(251, 191, 36, 0.45)',
+    badge: '❖',
+    animatedClass: 'frame-glow-emerald',
+  },
+  {
+    id: 'cosmic-halo',
+    name: 'Kozmik Hale',
+    description: 'Mor-siyan yıldız haleli çerçeve',
+    price: 85,
+    currency: 'gems',
+    border: '2.5px solid #A855F7',
+    shadow: '0 0 15px rgba(168, 85, 247, 0.78), 0 0 6px rgba(56, 189, 248, 0.55)',
+    badge: '✦',
+    animatedClass: 'frame-glow-cosmic',
+  },
+  {
+    id: 'diamond-aura',
+    name: 'Elmas Aura',
+    description: 'Prizmatik kristal elmas aurası',
+    price: 140,
+    currency: 'gems',
+    border: '2.5px solid #67E8F9',
+    shadow: '0 0 18px rgba(103, 232, 249, 0.88), 0 0 8px rgba(255, 255, 255, 0.72)',
+    badge: '💎',
+    animatedClass: 'frame-glow-diamond',
   },
 ];
 

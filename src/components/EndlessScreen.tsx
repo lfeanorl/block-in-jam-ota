@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { ThemeDefinition } from '../core/ThemeConfig';
@@ -36,6 +37,10 @@ import {
 } from '../core/EndlessEngine';
 import { soundEngine } from '../audio/SoundEngine';
 import { useI18n } from '../i18n';
+import { renderEndlessPieceSvg, renderMiniShape } from './endless/EndlessPieceSvg';
+import { BoardSurfaceTexture } from './visuals/BoardSurfaceTexture';
+import { EndlessBoosterDock, EndlessTopBar } from './endless/EndlessHud';
+import { EndlessGameOverModal } from './endless/EndlessGameOverModal';
 
 interface EndlessScreenProps {
   theme: ThemeDefinition;
@@ -68,279 +73,10 @@ interface ActiveDrag {
   active: boolean;
 }
 
-interface MergedRectSpec {
-  key: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  r: number;
-}
-
 const FRAME_PAD = 8;
 const GATE_THICK = 30;
 const GATE_GAP = 2;
 const DRAG_DEADZONE_PX = 2;
-
-function buildMergedCells(
-  cells: ReadonlyArray<{ dx: number; dy: number }>,
-  cellSize: number,
-  inset: number,
-  radius: number,
-  offsetY = 0
-): MergedRectSpec[] {
-  const cellSet = new Set(cells.map((c) => `${c.dx},${c.dy}`));
-  const s = cellSize - inset * 2;
-  const rects: MergedRectSpec[] = [];
-
-  for (const c of cells) {
-    const x = c.dx * cellSize + inset;
-    const y = c.dy * cellSize + inset + offsetY;
-    rects.push({ key: `c-${c.dx}-${c.dy}`, x, y, w: s, h: s, r: radius });
-
-    if (cellSet.has(`${c.dx + 1},${c.dy}`)) {
-      rects.push({
-        key: `br-${c.dx}-${c.dy}`,
-        x: c.dx * cellSize + cellSize - inset - 1,
-        y,
-        w: inset * 2 + 2,
-        h: s,
-        r: 0,
-      });
-    }
-    if (cellSet.has(`${c.dx},${c.dy + 1}`)) {
-      rects.push({
-        key: `bb-${c.dx}-${c.dy}`,
-        x,
-        y: c.dy * cellSize + cellSize - inset - 1 + offsetY,
-        w: s,
-        h: inset * 2 + 2,
-        r: 0,
-      });
-    }
-  }
-  return rects;
-}
-
-function renderEndlessPieceSvg(
-  piece: Pick<EndlessPiece, 'id' | 'cells' | 'width' | 'height' | 'colorKey' | 'axisLock' | 'iceCount'>,
-  cellSize: number,
-  theme: ThemeDefinition,
-  skinId: BlockSkinId,
-  isDragging = false
-) {
-  const tokens = theme.blocks[piece.colorKey];
-  const inset = Math.max(1.5, cellSize * 0.055);
-  const r =
-    skinId === 'retro-pixel'
-      ? 2
-      : skinId === 'sugar-jelly'
-        ? Math.max(8, cellSize * 0.34)
-        : skinId === 'cut-crystal'
-          ? Math.max(2.5, cellSize * 0.08)
-          : Math.max(5, cellSize * 0.2);
-  const depth = Math.max(3.5, Math.min(5.5, cellSize * 0.12));
-  const w = piece.width * cellSize;
-  const h = piece.height * cellSize;
-  const topOffsetY = -depth * 0.34;
-  const uid = piece.id.replace(/[^a-zA-Z0-9_-]/g, '');
-  const clipId = `ep-clip-${uid}`;
-  const gradId = `ep-grad-${uid}`;
-  const glossId = `ep-gloss-${uid}`;
-
-  const bodyRects = buildMergedCells(piece.cells, cellSize, inset, r, topOffsetY);
-  const depthRects = buildMergedCells(piece.cells, cellSize, inset, r, depth * 0.56);
-
-  // Anchor cell closest to centroid for rail / ice badge
-  const avgX = piece.cells.reduce((s, c) => s + c.dx + 0.5, 0) / piece.cells.length;
-  const avgY = piece.cells.reduce((s, c) => s + c.dy + 0.5, 0) / piece.cells.length;
-  let anchor = piece.cells[0];
-  let bestDist = Infinity;
-  for (const c of piece.cells) {
-    const d = Math.hypot(c.dx + 0.5 - avgX, c.dy + 0.5 - avgY);
-    if (d < bestDist) {
-      bestDist = d;
-      anchor = c;
-    }
-  }
-  const ax = anchor.dx * cellSize + cellSize / 2;
-  const ay = anchor.dy * cellSize + cellSize / 2 + topOffsetY;
-
-  return (
-    <svg
-      data-block-skin={skinId}
-      width={w}
-      height={h}
-      viewBox={`0 0 ${w} ${h}`}
-      style={{
-        display: 'block',
-        overflow: 'visible',
-        transform: isDragging ? 'scale(1.04) translateY(-2px)' : 'scale(1)',
-        transition: 'transform 110ms cubic-bezier(0.22, 1, 0.36, 1)',
-        filter: isDragging
-          ? `drop-shadow(0 10px 14px rgba(0,0,0,0.34)) drop-shadow(0 0 10px ${tokens.glow})`
-          : `drop-shadow(0 2.5px 4px ${theme.isDark ? tokens.glow : 'rgba(0,0,0,0.2)'})`,
-        pointerEvents: 'none',
-      }}
-    >
-      <defs>
-        <clipPath id={clipId}>
-          {bodyRects.map((rc) => (
-            <rect key={`cp-${rc.key}`} x={rc.x} y={rc.y} width={rc.w} height={rc.h} rx={rc.r} ry={rc.r} />
-          ))}
-        </clipPath>
-        <linearGradient id={gradId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={w} y2={h}>
-          <stop offset="0%" stopColor={tokens.face} />
-          <stop offset="100%" stopColor={tokens.faceGradientEnd} />
-        </linearGradient>
-        <linearGradient id={glossId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={w * 0.72} y2={h * 0.72}>
-          <stop offset="0%" stopColor="rgba(255,255,255,0.34)" />
-          <stop offset="50%" stopColor="rgba(255,255,255,0.08)" />
-          <stop offset="100%" stopColor="rgba(255,255,255,0)" />
-        </linearGradient>
-      </defs>
-
-      {/* Unified 2.5D bevel base */}
-      <g>
-        {depthRects.map((rc) => (
-          <rect key={`d-${rc.key}`} x={rc.x} y={rc.y} width={rc.w} height={rc.h} rx={rc.r} ry={rc.r} fill={tokens.sideDepth} />
-        ))}
-      </g>
-
-      {/* Unified single-piece acrylic body */}
-      <g clipPath={`url(#${clipId})`}>
-        <rect x={0} y={-depth} width={w} height={h + depth * 2} fill={`url(#${gradId})`} />
-        <polygon
-          points={`0,${-depth} ${w * 0.85},${-depth} ${w * 0.22},${h} 0,${h}`}
-          fill={`url(#${glossId})`}
-        />
-        <rect
-          x={inset + 1.5}
-          y={topOffsetY + inset + 1.5}
-          width={Math.max(4, w - inset * 2 - 3)}
-          height={Math.max(3, cellSize * 0.14)}
-          rx={skinId === 'retro-pixel' ? 1 : 3}
-          fill={skinId === 'liquid-chrome' ? 'rgba(255,255,255,0.52)' : 'rgba(255,255,255,0.24)'}
-        />
-        {skinId === 'retro-pixel' &&
-          piece.cells.map((c) => {
-            const bx = c.dx * cellSize + inset;
-            const by = c.dy * cellSize + inset + topOffsetY;
-            const sz = cellSize - inset * 2;
-            return (
-              <g key={`px-${c.dx}-${c.dy}`}>
-                <rect x={bx + 2} y={by + 2} width={5} height={5} fill="rgba(255,255,255,0.68)" />
-                <rect x={bx + sz - 7} y={by + sz - 7} width={5} height={5} fill="rgba(0,0,0,0.28)" />
-                <rect x={bx + 1} y={by + 1} width={sz - 2} height={sz - 2} fill="none" stroke="rgba(0,0,0,0.34)" strokeWidth={1.6} />
-              </g>
-            );
-          })}
-        {skinId === 'sugar-jelly' &&
-          piece.cells.map((c) => {
-            const cx = c.dx * cellSize + cellSize / 2;
-            const cy = c.dy * cellSize + cellSize / 2 + topOffsetY;
-            return (
-              <g key={`jl-${c.dx}-${c.dy}`}>
-                <ellipse cx={cx - cellSize * 0.14} cy={cy - cellSize * 0.18} rx={cellSize * 0.17} ry={cellSize * 0.09} fill="rgba(255,255,255,0.62)" />
-                <circle cx={cx + cellSize * 0.18} cy={cy + cellSize * 0.15} r={Math.max(1.8, cellSize * 0.065)} fill="rgba(255,255,255,0.42)" />
-              </g>
-            );
-          })}
-        {skinId === 'liquid-chrome' && (
-          <g>
-            <polygon points={`${w * 0.05},${h} ${w * 0.42},${-depth} ${w * 0.62},${-depth} ${w * 0.25},${h}`} fill="rgba(255,255,255,0.5)" />
-            <polygon points={`${w * 0.56},${h} ${w * 0.82},${-depth} ${w * 0.92},${-depth} ${w * 0.66},${h}`} fill="rgba(255,255,255,0.28)" />
-          </g>
-        )}
-        {skinId === 'cut-crystal' &&
-          piece.cells.map((c) => {
-            const bx = c.dx * cellSize + inset;
-            const by = c.dy * cellSize + inset + topOffsetY;
-            const sz = cellSize - inset * 2;
-            const mx = bx + sz / 2;
-            const my = by + sz / 2;
-            return (
-              <g key={`cr-${c.dx}-${c.dy}`}>
-                <polygon points={`${bx},${by} ${bx + sz},${by} ${mx},${my}`} fill="rgba(255,255,255,0.32)" />
-                <polygon points={`${bx},${by + sz} ${bx + sz},${by + sz} ${mx},${my}`} fill="rgba(0,0,0,0.2)" />
-                <rect x={bx + 4} y={by + 4} width={Math.max(2, sz - 8)} height={Math.max(2, sz - 8)} fill="none" stroke="rgba(255,255,255,0.56)" strokeWidth={1} />
-                <line x1={bx} y1={by} x2={bx + sz} y2={by + sz} stroke="rgba(255,255,255,0.42)" strokeWidth={0.9} />
-                <line x1={bx + sz} y1={by} x2={bx} y2={by + sz} stroke="rgba(255,255,255,0.28)" strokeWidth={0.9} />
-              </g>
-            );
-          })}
-        {(piece.iceCount ?? 0) > 0 && (
-          <rect x={0} y={-depth} width={w} height={h + depth * 2} fill={theme.mechanics.iceBg} />
-        )}
-      </g>
-
-      {/* Subtle cell dimples on non-rail blocks */}
-      {!piece.axisLock &&
-        piece.cells.map((c) => (
-          <circle
-            key={`dim-${c.dx}-${c.dy}`}
-            cx={c.dx * cellSize + cellSize / 2}
-            cy={c.dy * cellSize + cellSize / 2 + topOffsetY}
-            r={Math.max(2.5, cellSize * 0.12)}
-            fill={tokens.innerRecess}
-          />
-        ))}
-
-      {piece.axisLock && (
-        <text
-          x={ax}
-          y={ay + 4.5}
-          textAnchor="middle"
-          fontSize={Math.max(12, cellSize * 0.44)}
-          fontWeight={900}
-          fill="#FFFFFF"
-        >
-          {piece.axisLock === 'horizontal' ? '↔' : '↕'}
-        </text>
-      )}
-      {(piece.iceCount ?? 0) > 0 && (
-        <g>
-          <rect x={ax - 12} y={ay - 8} width={24} height={16} rx={8} fill={theme.mechanics.iceBadgeBg} stroke="#FFFFFF" strokeWidth={1.1} />
-          <text x={ax} y={ay + 3.5} textAnchor="middle" fontSize={9.5} fontWeight={900} fill="#FFFFFF">
-            ❄{piece.iceCount}
-          </text>
-        </g>
-      )}
-    </svg>
-  );
-}
-
-function renderMiniShape(
-  cells: ReadonlyArray<{ dx: number; dy: number }>,
-  wCells: number,
-  hCells: number,
-  maxPx: number,
-  fill: string
-) {
-  const maxDim = Math.max(wCells, hCells);
-  const c = maxPx / maxDim;
-  const gap = Math.max(0.8, c * 0.14);
-  const ox = (maxPx - wCells * c) / 2;
-  const oy = (maxPx - hCells * c) / 2;
-  return (
-    <svg width={maxPx} height={maxPx} viewBox={`0 0 ${maxPx} ${maxPx}`} style={{ display: 'block', pointerEvents: 'none' }} aria-hidden="true">
-      {cells.map((cell, i) => (
-        <rect
-          key={i}
-          x={ox + cell.dx * c + gap / 2}
-          y={oy + cell.dy * c + gap / 2}
-          width={Math.max(1.6, c - gap)}
-          height={Math.max(1.6, c - gap)}
-          rx={Math.max(1, c * 0.25)}
-          fill={fill}
-          stroke="rgba(255,255,255,0.6)"
-          strokeWidth={0.6}
-        />
-      ))}
-    </svg>
-  );
-}
-
 export function EndlessScreen({
   theme,
   economy,
@@ -364,6 +100,7 @@ export function EndlessScreen({
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [hoveredGateId, setHoveredGateId] = useState<string | null>(null);
   const [dragPreview, setDragPreview] = useState<LineClearPreview>({ rows: [], cols: [] });
+  const [landAnim, setLandAnim] = useState<{ pieceId: string; nonce: number } | null>(null);
   const [rewardClaimed, setRewardClaimed] = useState(false);
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -515,6 +252,9 @@ export function EndlessScreen({
       );
 
       setHoveredGateId(null);
+      const ln = Date.now() + Math.random();
+      setLandAnim({ pieceId: spawned.id, nonce: ln });
+      window.setTimeout(() => setLandAnim((c) => (c && c.nonce === ln ? null : c)), 250);
       applyPostAction(state, nextPieces, nextGates, snap);
     },
     [state, boosterMode, onHaptic, applyPostAction]
@@ -662,6 +402,9 @@ export function EndlessScreen({
 
       if (snapped.x !== piece.x || snapped.y !== piece.y) {
         soundEngine.playBlockClack();
+        const ln = Date.now() + Math.random();
+        setLandAnim({ pieceId: piece.id, nonce: ln });
+        window.setTimeout(() => setLandAnim((c) => (c && c.nonce === ln ? null : c)), 250);
         const snap = makeSnapshot(cur);
         const movedPieces = cur.pieces.map((p) =>
           p.id === piece.id ? { ...p, x: snapped.x, y: snapped.y } : p
@@ -773,6 +516,7 @@ export function EndlessScreen({
     return { left: GATE_THICK + GATE_GAP * 2 + framePx, top: startPx + 1.5, width: GATE_THICK, height: spanPx - 3 };
   };
 
+
   const coinRewardPreview = calculateEndlessCoinReward(state.score, state.totalLinesCleared);
 
   return (
@@ -789,96 +533,14 @@ export function EndlessScreen({
         overflow: 'hidden',
       }}
     >
-      {/* Top Bar */}
-      <header
-        style={{
-          width: '100%',
-          paddingTop: `max(10px, env(safe-area-inset-top))`,
-          paddingBottom: 9,
-          paddingInline: 12,
-          backgroundColor: theme.surface.topBar,
-          borderBottom: `1.5px solid ${theme.surface.panelBorder}`,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 6,
-          flexShrink: 0,
-        }}
-      >
-        <button
-          type="button"
-          className="tactile-btn"
-          data-testid="endless-exit-btn"
-          onClick={() => setState((s) => ({ ...s, isGameOver: true }))}
-          style={{
-            height: 34,
-            paddingInline: 10,
-            borderRadius: 10,
-            backgroundColor: theme.shell.cardBg,
-            border: `1px solid ${theme.shell.cardBorder}`,
-            boxShadow: `0 2px 0 ${theme.shell.cardLip}`,
-            fontSize: 12,
-            fontWeight: 800,
-            color: theme.text.primary,
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {t('common.finish')}
-        </button>
+      <EndlessTopBar
+        theme={theme}
+        economy={economy}
+        score={state.score}
+        wave={state.wave}
+        onFinishClick={() => setState((s) => ({ ...s, isGameOver: true }))}
+      />
 
-        <div style={{ textAlign: 'center', minWidth: 0 }}>
-          <div
-            data-testid="endless-score"
-            style={{ fontSize: 18, fontWeight: 900, lineHeight: 1.05, color: theme.text.primary }}
-          >
-            {state.score}
-          </div>
-          <div style={{ fontSize: 9.5, fontWeight: 700, color: theme.text.secondary, whiteSpace: 'nowrap' }}>
-            {t('endless.meta', { best: Math.max(economy.endlessHighScore, state.score), wave: state.wave })}
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-          <div
-            style={{
-              height: 28,
-              paddingInline: 7,
-              borderRadius: 999,
-              backgroundColor: theme.isDark ? 'rgba(245,166,35,0.16)' : '#FFF6E6',
-              border: `1px solid ${theme.mechanics.coinGold}`,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 3,
-              fontSize: 10.5,
-              fontWeight: 900,
-              color: theme.isDark ? theme.mechanics.coinGold : '#9A6305',
-            }}
-          >
-            <span style={{ color: theme.mechanics.coinGold }}>●</span>
-            <span>{economy.coins}</span>
-          </div>
-          <div
-            style={{
-              height: 28,
-              paddingInline: 7,
-              borderRadius: 999,
-              backgroundColor: theme.isDark ? 'rgba(14,165,183,0.18)' : '#E6FAFD',
-              border: '1px solid #0EA5B7',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 3,
-              fontSize: 10.5,
-              fontWeight: 900,
-              color: theme.isDark ? '#38BDF8' : '#0B7285',
-            }}
-          >
-            <span style={{ fontSize: 9.5 }}>💎</span>
-            <span>{economy.gems}</span>
-          </div>
-        </div>
-      </header>
-
-      {/* Main 9×9 Stage */}
       <main
         ref={wrapperRef}
         style={{
@@ -893,7 +555,6 @@ export function EndlessScreen({
           paddingInline: 8,
         }}
       >
-        {/* Hold Slot */}
         {(state.heldPiece || boosterMode === 'hold_pick') && (
           <button
             type="button"
@@ -935,7 +596,6 @@ export function EndlessScreen({
             flexShrink: 0,
           }}
         >
-          {/* 4 Wave Drawer Gates */}
           {state.gates.map((gate) => {
             const isOpen = gate.piece !== null;
             const tokens = gate.piece ? theme.blocks[gate.piece.colorKey] : null;
@@ -958,7 +618,7 @@ export function EndlessScreen({
                     ? `linear-gradient(180deg, ${theme.gate.handleTop}, ${theme.gate.handleBg})`
                     : theme.gate.closedMetalBg,
                   border: `1.5px solid ${isHovered ? theme.text.accent : isOpen ? theme.gate.handleBorder : theme.gate.closedMetalBorder}`,
-                  boxShadow: isOpen ? `0 2.5px 0 ${theme.gate.handleLip}` : 'none',
+                  boxShadow: isOpen ? `inset 0 1px 0 rgba(255,255,255,0.34), 0 2.5px 0 ${theme.gate.handleLip}` : 'none',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -967,13 +627,29 @@ export function EndlessScreen({
                 }}
               >
                 {isOpen && gate.piece && tokens ? (
-                  renderMiniShape(
-                    gate.piece.cells,
-                    gate.piece.width,
-                    gate.piece.height,
-                    Math.max(15, Math.min(22, Math.min(st.width, st.height) - 6)),
-                    tokens.face
-                  )
+                  <>
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        position: 'absolute',
+                        top: 3,
+                        left: 4,
+                        width: 5,
+                        height: 5,
+                        borderRadius: '50%',
+                        backgroundColor: theme.mechanics.ledActive,
+                        boxShadow: `0 0 6px ${theme.mechanics.ledActive}`,
+                        pointerEvents: 'none',
+                      }}
+                    />
+                    {renderMiniShape(
+                      gate.piece.cells,
+                      gate.piece.width,
+                      gate.piece.height,
+                      Math.max(15, Math.min(22, Math.min(st.width, st.height) - 6)),
+                      tokens.face
+                    )}
+                  </>
                 ) : (
                   <div
                     style={{
@@ -989,7 +665,6 @@ export function EndlessScreen({
             );
           })}
 
-          {/* 9×9 Chassis */}
           <div
             style={{
               position: 'absolute',
@@ -1000,10 +675,37 @@ export function EndlessScreen({
               borderRadius: Math.max(16, theme.metrics.frameBorderRadius - 4),
               background: `linear-gradient(175deg, ${theme.board.frameOuter}, ${theme.board.frameInner})`,
               border: `1.5px solid ${theme.board.frameBorder}`,
-              boxShadow: `0 6px 0 ${theme.board.frameLip}, 0 18px 34px ${theme.board.frameShadow}`,
+              boxShadow: `0 6px 0 ${theme.board.frameLip}, 0 18px 34px ${theme.board.frameShadow}, inset 0 1.5px 0 ${theme.board.frameBevelLight}`,
               padding: FRAME_PAD,
             }}
           >
+            <BoardSurfaceTexture
+              surfaceStyle={theme.surfaceStyle}
+              width={layout.framePx}
+              height={layout.framePx}
+              radius={Math.max(16, theme.metrics.frameBorderRadius - 4)}
+              isDark={theme.isDark}
+            />
+            {[
+              { top: 3, left: 3 },
+              { top: 3, right: 3 },
+              { bottom: 3, left: 3 },
+              { bottom: 3, right: 3 },
+            ].map((pos, bi) => (
+              <div
+                key={`eb-${bi}`}
+                style={{
+                  position: 'absolute',
+                  width: 4,
+                  height: 4,
+                  borderRadius: '50%',
+                  backgroundColor: theme.board.cornerBoltInner,
+                  border: `1px solid ${theme.board.cornerBoltOuter}`,
+                  ...pos,
+                  pointerEvents: 'none',
+                }}
+              />
+            ))}
             <div
               style={{
                 position: 'relative',
@@ -1015,7 +717,6 @@ export function EndlessScreen({
                 overflow: 'hidden',
               }}
             >
-              {/* 9×9 Grid Sockets */}
               <div
                 style={{
                   display: 'grid',
@@ -1032,13 +733,15 @@ export function EndlessScreen({
                         borderRadius: 4,
                         backgroundColor: theme.board.cellSocketBg,
                         border: `1px solid ${theme.board.cellSocketBorder}`,
+                        boxShadow: theme.isDark
+                          ? 'inset 0 1.5px 3px rgba(0,0,0,0.42)'
+                          : 'inset 0 1.5px 3px rgba(35,38,43,0.1)',
                       }}
                     />
                   </div>
                 ))}
               </div>
 
-              {/* Gate Hover Footprint */}
               {gateHoverInfo &&
                 gateHoverInfo.check.footprint.map((pt) => (
                   <div
@@ -1064,7 +767,6 @@ export function EndlessScreen({
                   />
                 ))}
 
-              {/* LIVE 9/9 Line Clear Preview Shimmer */}
               {activePreviewRows.map((r) => (
                 <div
                   key={`pr-${r}`}
@@ -1102,7 +804,6 @@ export function EndlessScreen({
                 />
               ))}
 
-              {/* Cleared row/col flash with active ClearEffect skin */}
               {state.lastClearedRows.map((r) => (
                 <div
                   key={`cr-${r}-${state.score}`}
@@ -1119,23 +820,32 @@ export function EndlessScreen({
                     zIndex: 25,
                   }}
                 >
-                  {Array.from({ length: 8 }).map((_, i) => (
-                    <span
-                      key={i}
-                      className="effect-particle"
-                      style={{
-                        position: 'absolute',
-                        left: `${10 + i * 11}%`,
-                        top: '50%',
-                        width: effectId === 'digital-glitch' ? 9 : 7,
-                        height: effectId === 'gold-confetti' ? 11 : 7,
-                        borderRadius: effectId === 'digital-glitch' || effectId === 'gold-confetti' ? 1 : '50%',
-                        backgroundColor: clearEffect.colors[i % clearEffect.colors.length],
-                        '--ex': `${(i % 2 === 0 ? 1 : -1) * (18 + (i % 3) * 14)}px`,
-                        '--ey': `${(i % 3 === 0 ? -1 : 1) * (20 + (i % 4) * 10)}px`,
-                      } as React.CSSProperties}
-                    />
-                  ))}
+                  {Array.from({ length: 8 }).map((_, i) => {
+                    const col = clearEffect.colors[i % clearEffect.colors.length];
+                    const isBubble = effectId === 'bubble-pop';
+                    const isStar = effectId === 'starlight-nova';
+                    const isEmber = effectId === 'fire-ember';
+                    const isSq = effectId === 'digital-glitch' || effectId === 'gold-confetti';
+                    return (
+                      <span
+                        key={i}
+                        className="effect-particle"
+                        style={{
+                          position: 'absolute',
+                          left: `${10 + i * 11}%`,
+                          top: '50%',
+                          width: effectId === 'digital-glitch' ? 9 : isBubble ? 10 : 7,
+                          height: effectId === 'gold-confetti' ? 11 : isBubble ? 10 : 7,
+                          borderRadius: isSq ? 1 : isBubble || isEmber ? '50%' : isStar ? 1.5 : '50%',
+                          backgroundColor: isBubble ? 'rgba(224,242,254,0.32)' : col,
+                          border: isBubble ? `1.5px solid ${col}` : undefined,
+                          boxShadow: isStar || isEmber ? `0 0 8px ${col}` : undefined,
+                          '--ex': `${(i % 2 === 0 ? 1 : -1) * (18 + (i % 3) * 14)}px`,
+                          '--ey': `${(i % 3 === 0 ? -1 : 1) * (20 + (i % 4) * 10)}px`,
+                        } as CSSProperties}
+                      />
+                    );
+                  })}
                 </div>
               ))}
               {state.lastClearedCols.map((c) => (
@@ -1156,7 +866,6 @@ export function EndlessScreen({
                 />
               ))}
 
-              {/* Active Endless Pieces (Unified single-piece 2.5D acrylic) */}
               {state.pieces.map((p) => (
                 <div
                   key={p.id}
@@ -1190,13 +899,14 @@ export function EndlessScreen({
                     borderRadius: 6,
                   }}
                 >
-                  {renderEndlessPieceSvg(p, layout.cellSize, theme, skinId, draggingId === p.id)}
+                  <div className={landAnim?.pieceId === p.id ? 'piece-land-spring' : undefined}>
+                    {renderEndlessPieceSvg(p, layout.cellSize, theme, skinId, draggingId === p.id)}
+                  </div>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Floating Combo Points Popup */}
           {state.lastPointsPopup && (
             <div
               key={state.lastPointsPopup.nonce}
@@ -1223,297 +933,40 @@ export function EndlessScreen({
         </div>
       </main>
 
-      {/* Bottom 3-Booster Dock */}
-      <footer
-        style={{
-          width: '100%',
-          paddingTop: 6,
-          paddingBottom: `max(16px, env(safe-area-inset-bottom))`,
-          paddingInline: 14,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 6,
-          flexShrink: 0,
+      <EndlessBoosterDock
+        theme={theme}
+        economy={economy}
+        boosterMode={boosterMode}
+        hasHeldPiece={Boolean(state.heldPiece)}
+        canUndo={state.undoStack.length > 0}
+        onUndo={handleUndo}
+        onHoldToggle={() => {
+          if (state.heldPiece) handleDropHeld();
+          else if (economy.boosters.hold <= 0) onOpenShop();
+          else setBoosterMode((m) => (m === 'hold_pick' ? 'none' : 'hold_pick'));
         }}
-      >
-        {boosterMode !== 'none' && (
-          <div
-            style={{
-              width: '100%',
-              maxWidth: 380,
-              padding: '6px 10px',
-              borderRadius: 10,
-              backgroundColor: theme.text.primary,
-              color: theme.isDark ? '#0B101D' : '#FFFFFF',
-              fontSize: 11.5,
-              fontWeight: 800,
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            }}
-          >
-            <span>
-              {boosterMode === 'hold_pick' ? t('booster.holdPick') : t('booster.vaporizePick')}
-            </span>
-            <button type="button" onClick={() => setBoosterMode('none')} style={{ fontWeight: 900 }}>
-              {t('common.cancel')}
-            </button>
-          </div>
-        )}
+        onVaporizeToggle={() => {
+          if (economy.boosters.override <= 0) onOpenShop();
+          else setBoosterMode((m) => (m === 'vaporize_pick' ? 'none' : 'vaporize_pick'));
+        }}
+        onCancelMode={() => setBoosterMode('none')}
+      />
 
-        <div style={{ display: 'flex', gap: 9, width: '100%', maxWidth: 380 }}>
-          <button
-            type="button"
-            className="tactile-btn"
-            data-testid="endless-undo-btn"
-            disabled={state.undoStack.length === 0 && economy.boosters.undo > 0}
-            onClick={handleUndo}
-            style={{
-              flex: 1,
-              height: 50,
-              borderRadius: 13,
-              backgroundColor: theme.shell.cardBg,
-              border: `1px solid ${theme.shell.cardBorder}`,
-              boxShadow: `0 3px 0 ${theme.shell.cardLip}`,
-              color: theme.text.primary,
-              fontSize: 11,
-              fontWeight: 800,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 1,
-            }}
-          >
-            <span>↩ {t('booster.undo')}</span>
-            <span style={{ color: theme.text.secondary, fontSize: 10 }}>
-              {economy.boosters.undo}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className="tactile-btn"
-            data-testid="endless-hold-btn"
-            onClick={() => {
-              if (state.heldPiece) handleDropHeld();
-              else if (economy.boosters.hold <= 0) onOpenShop();
-              else setBoosterMode((m) => (m === 'hold_pick' ? 'none' : 'hold_pick'));
-            }}
-            style={{
-              flex: 1,
-              height: 50,
-              borderRadius: 13,
-              backgroundColor: boosterMode === 'hold_pick' ? theme.text.accent : theme.shell.cardBg,
-              border: `1px solid ${theme.shell.cardBorder}`,
-              boxShadow: `0 3px 0 ${theme.shell.cardLip}`,
-              color: boosterMode === 'hold_pick' ? '#FFFFFF' : theme.text.primary,
-              fontSize: 11,
-              fontWeight: 800,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 1,
-            }}
-          >
-            <span>🧲 {state.heldPiece ? t('endless.drop') : t('booster.hold')}</span>
-            <span style={{ fontSize: 10, opacity: 0.78 }}>{economy.boosters.hold}</span>
-          </button>
-
-          <button
-            type="button"
-            className="tactile-btn"
-            data-testid="endless-vaporize-btn"
-            onClick={() => {
-              if (economy.boosters.override <= 0) onOpenShop();
-              else setBoosterMode((m) => (m === 'vaporize_pick' ? 'none' : 'vaporize_pick'));
-            }}
-            style={{
-              flex: 1,
-              height: 50,
-              borderRadius: 13,
-              backgroundColor:
-                boosterMode === 'vaporize_pick' ? theme.text.danger : theme.shell.cardBg,
-              border: `1px solid ${theme.shell.cardBorder}`,
-              boxShadow: `0 3px 0 ${theme.shell.cardLip}`,
-              color: boosterMode === 'vaporize_pick' ? '#FFFFFF' : theme.text.primary,
-              fontSize: 11,
-              fontWeight: 800,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 1,
-            }}
-          >
-            <span>⚡ {t('booster.vaporize')}</span>
-            <span style={{ fontSize: 10, opacity: 0.78 }}>{economy.boosters.override}</span>
-          </button>
-        </div>
-      </footer>
-
-      {/* Game Over / Rescue Modal */}
       {state.isGameOver && (
-        <div
-          className="modal-backdrop"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: theme.surface.modalBackdrop,
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 20,
-            zIndex: 120,
+        <EndlessGameOverModal
+          theme={theme}
+          score={state.score}
+          coinReward={coinRewardPreview}
+          isNewRecord={state.isNewRecord}
+          rescueUsed={state.rescueUsed}
+          onRescueCoins={() => handleSweepRescue(true)}
+          onRescueAd={async () => {
+            await onRescueAd();
+            handleSweepRescue(false);
           }}
-        >
-          <div
-            className="modal-card"
-            data-testid="endless-gameover-modal"
-            style={{
-              width: '100%',
-              maxWidth: 340,
-              borderRadius: 24,
-              backgroundColor: theme.surface.modalCard,
-              border: `1.5px solid ${theme.surface.modalBorder}`,
-              boxShadow: `0 6px 0 ${theme.surface.modalLip}`,
-              padding: 22,
-              textAlign: 'center',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-            }}
-          >
-            <h2 style={{ fontSize: 22, fontWeight: 900, color: theme.text.primary }}>
-              {t('endless.gameOver')}
-            </h2>
-            {state.isNewRecord && (
-              <span
-                style={{
-                  alignSelf: 'center',
-                  padding: '3px 10px',
-                  borderRadius: 99,
-                  backgroundColor: theme.mechanics.coinGold,
-                  color: '#23262B',
-                  fontSize: 11,
-                  fontWeight: 900,
-                }}
-              >
-                {t('endless.newRecord')}
-              </span>
-            )}
-            <div style={{ display: 'flex', gap: 10 }}>
-              <div
-                style={{
-                  flex: 1,
-                  padding: 10,
-                  borderRadius: 12,
-                  backgroundColor: theme.surface.button,
-                }}
-              >
-                <div style={{ fontSize: 10.5, color: theme.text.secondary }}>{t('endless.score')}</div>
-                <div style={{ fontSize: 20, fontWeight: 900, color: theme.text.primary }}>
-                  {state.score}
-                </div>
-              </div>
-              <div
-                style={{
-                  flex: 1,
-                  padding: 10,
-                  borderRadius: 12,
-                  backgroundColor: theme.surface.button,
-                }}
-              >
-                <div style={{ fontSize: 10.5, color: theme.text.secondary }}>{t('endless.coins')}</div>
-                <div style={{ fontSize: 20, fontWeight: 900, color: theme.mechanics.coinGold }}>
-                  +{coinRewardPreview} ●
-                </div>
-              </div>
-            </div>
-
-            {!state.rescueUsed && (
-              <>
-                <button
-                  type="button"
-                  className="tactile-btn"
-                  data-testid="endless-rescue-btn"
-                  onClick={() => handleSweepRescue(true)}
-                  style={{
-                    width: '100%',
-                    height: 48,
-                    borderRadius: 13,
-                    background: `linear-gradient(180deg, ${theme.shell.primaryCtaStart}, ${theme.shell.primaryCtaEnd})`,
-                    boxShadow: `0 4px 0 ${theme.shell.primaryCtaLip}`,
-                    color: theme.shell.primaryCtaText,
-                    fontSize: 13.5,
-                    fontWeight: 900,
-                  }}
-                >
-                  {t('endless.rescue', { cost: ENDLESS_RESCUE_COST })}
-                </button>
-                <button
-                  type="button"
-                  className="tactile-btn"
-                  onClick={async () => {
-                    await onRescueAd();
-                    handleSweepRescue(false);
-                  }}
-                  style={{
-                    width: '100%',
-                    height: 40,
-                    borderRadius: 11,
-                    backgroundColor: theme.text.success,
-                    color: '#FFFFFF',
-                    fontSize: 12.5,
-                    fontWeight: 800,
-                  }}
-                >
-                  {t('endless.rescueAd')}
-                </button>
-              </>
-            )}
-
-            <button
-              type="button"
-              className="tactile-btn"
-              data-testid="endless-leaderboard-btn"
-              onClick={onOpenLeaderboard}
-              style={{
-                width: '100%',
-                height: 42,
-                borderRadius: 12,
-                background: 'linear-gradient(180deg, #22D3EE, #0891B2)',
-                color: '#FFFFFF',
-                fontSize: 13.5,
-                fontWeight: 900,
-              }}
-            >
-              {t('endless.rankBtn')}
-            </button>
-
-            <button
-              type="button"
-              className="tactile-btn"
-              data-testid="endless-finish-btn"
-              onClick={handleFinishSession}
-              style={{
-                width: '100%',
-                height: 42,
-                borderRadius: 12,
-                backgroundColor: theme.shell.secondaryCtaBg,
-                border: `1px solid ${theme.surface.panelBorder}`,
-                color: theme.text.primary,
-                fontSize: 13.5,
-                fontWeight: 800,
-              }}
-            >
-              {t('endless.finishBtn')}
-            </button>
-          </div>
-        </div>
+          onOpenLeaderboard={onOpenLeaderboard}
+          onFinishSession={handleFinishSession}
+        />
       )}
     </div>
   );

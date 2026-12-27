@@ -2,6 +2,11 @@ import type { AxisLock, BlockColorKey, ShapeId } from '../core/types';
 import { getShape } from '../core/GridEngine';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import type { BlockSkinId } from '../core/CosmeticRegistry';
+import {
+  BlockSkinDefs,
+  BlockSkinOverlay,
+  getSkinCornerRadius,
+} from './visuals/BlockSkinOverlay';
 
 interface MergedRectSpec {
   key: string;
@@ -84,26 +89,23 @@ export function PolyominoSvg({
 }: PolyominoSvgProps) {
   const shape = getShape(shapeId);
   const tokens = theme.blocks[colorKey];
+  const cellSet = new Set(shape.cells.map((c) => `${c.dx},${c.dy}`));
   const inset = Math.max(2, cellSize * theme.metrics.blockInsetRatio);
-  const radius =
-    skinId === 'retro-pixel'
-      ? 2
-      : skinId === 'sugar-jelly'
-        ? Math.max(10, cellSize * 0.34)
-        : skinId === 'cut-crystal'
-          ? Math.max(3, cellSize * 0.08)
-          : Math.max(7, cellSize * theme.metrics.blockCornerRadiusRatio);
-  const depth = Math.max(5, Math.min(7, cellSize * theme.metrics.blockBevelDepthRatio));
+  const radius = getSkinCornerRadius(skinId, cellSize, theme.metrics.blockCornerRadiusRatio, 7);
+  const depth = Math.max(5.5, Math.min(8, cellSize * (theme.metrics.blockBevelDepthRatio + 0.015)));
   const width = shape.width * cellSize;
   const height = shape.height * cellSize;
 
   const gradId = `acr-grad-${uniqueId}`;
+  const radialId = `acr-rad-${uniqueId}`;
+  const depthGradId = `acr-dep-${uniqueId}`;
   const clipId = `acr-clip-${uniqueId}`;
   const glossId = `acr-gloss-${uniqueId}`;
+  const railMetalId = `acr-rail-${uniqueId}`;
 
-  const topOffsetY = -depth * 0.34;
+  const topOffsetY = -depth * 0.36;
   const bodyRects = buildMergedRects(shapeId, cellSize, inset, radius, topOffsetY);
-  const depthRects = buildMergedRects(shapeId, cellSize, inset, radius, depth * 0.56);
+  const depthRects = buildMergedRects(shapeId, cellSize, inset, radius, depth * 0.58);
 
   return (
     <svg
@@ -114,12 +116,12 @@ export function PolyominoSvg({
       style={{
         display: 'block',
         overflow: 'visible',
-        transform: isDragging ? 'scale(1.035) translateY(-2px)' : 'scale(1) translateY(0)',
+        transform: isDragging ? 'scale(1.038) translateY(-2.5px)' : 'scale(1) translateY(0)',
         transformOrigin: 'center center',
         transition: 'transform 130ms cubic-bezier(0.22, 1, 0.36, 1), filter 130ms ease',
         filter: isDragging
-          ? `drop-shadow(0 15px 18px rgba(35,38,43,0.28)) drop-shadow(0 4px 8px ${tokens.glow})`
-          : `drop-shadow(0 4px 6px rgba(35,38,43,0.18))`,
+          ? `drop-shadow(0 16px 20px rgba(15,20,28,0.34)) drop-shadow(0 4px 10px ${tokens.glow})`
+          : `drop-shadow(0 5px 7px rgba(20,24,30,0.22))`,
         pointerEvents: 'none',
       }}
     >
@@ -140,6 +142,15 @@ export function PolyominoSvg({
           <stop offset="0%" stopColor={tokens.face} />
           <stop offset="100%" stopColor={tokens.faceGradientEnd} />
         </linearGradient>
+        <radialGradient id={radialId} cx="32%" cy="26%" r="76%">
+          <stop offset="0%" stopColor="rgba(255,255,255,0.28)" />
+          <stop offset="55%" stopColor="rgba(255,255,255,0)" />
+          <stop offset="100%" stopColor="rgba(0,0,0,0.18)" />
+        </radialGradient>
+        <linearGradient id={depthGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor={tokens.sideDepth} />
+          <stop offset="100%" stopColor="rgba(10,12,18,0.72)" />
+        </linearGradient>
         <linearGradient
           id={glossId}
           gradientUnits="userSpaceOnUse"
@@ -148,13 +159,21 @@ export function PolyominoSvg({
           x2={width * 0.72}
           y2={height * 0.72}
         >
-          <stop offset="0%" stopColor="rgba(255,255,255,0.34)" />
-          <stop offset="48%" stopColor="rgba(255,255,255,0.08)" />
+          <stop offset="0%" stopColor="rgba(255,255,255,0.38)" />
+          <stop offset="48%" stopColor="rgba(255,255,255,0.09)" />
           <stop offset="100%" stopColor="rgba(255,255,255,0)" />
         </linearGradient>
+        {axisLock && (
+          <linearGradient id={railMetalId} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#E2E8F0" />
+            <stop offset="45%" stopColor="#94A3B8" />
+            <stop offset="100%" stopColor="#475569" />
+          </linearGradient>
+        )}
+        <BlockSkinDefs skinId={skinId} uniqueId={uniqueId} width={width} height={height} />
       </defs>
 
-      {/* Layer 1: 2.5D Extruded Bevel Depth Base (~25% darker) */}
+      {/* Layer 1: 2.5D Extruded 3D Side-Cheek Thickness */}
       <g>
         {depthRects.map((r) => (
           <rect
@@ -168,11 +187,27 @@ export function PolyominoSvg({
             fill={tokens.sideDepth}
           />
         ))}
+        {/* Subtle bottom-cheek shadow darkening strip */}
+        {depthRects.map((r) => (
+          <rect
+            key={`ds-${r.key}`}
+            x={r.x}
+            y={r.y}
+            width={r.w}
+            height={r.h}
+            rx={r.r}
+            ry={r.r}
+            fill={`url(#${depthGradId})`}
+            opacity={0.28}
+          />
+        ))}
       </g>
 
-      {/* Layer 2: Seamless Acrylic Top Body (unified clipPath = zero internal seams!) */}
+      {/* Layer 2: Seamless Acrylic Top Body (unified clipPath = zero internal seams) */}
       <g clipPath={`url(#${clipId})`}>
         <rect x={0} y={-depth} width={width} height={height + depth * 2} fill={`url(#${gradId})`} />
+        {/* Soft internal radial volume depth */}
+        <rect x={0} y={-depth} width={width} height={height + depth * 2} fill={`url(#${radialId})`} />
 
         {/* Layer 3: Polished Diagonal Glass Reflection Band */}
         <polygon
@@ -180,107 +215,55 @@ export function PolyominoSvg({
           fill={`url(#${glossId})`}
         />
 
-        {/* Subtle glossy specular bar near top edge */}
-        <rect
-          x={inset + 2}
-          y={topOffsetY + inset + 2}
-          width={width - inset * 2 - 4}
-          height={Math.max(4, cellSize * 0.14)}
-          rx={skinId === 'retro-pixel' ? 1 : 4}
-          fill={skinId === 'liquid-chrome' ? 'rgba(255,255,255,0.52)' : 'rgba(255,255,255,0.22)'}
+        {/* Sharp top-edge acrylic catchlight strips on every top-exposed cell */}
+        {shape.cells.map((c) => {
+          if (cellSet.has(`${c.dx},${c.dy - 1}`)) return null;
+          const sx = c.dx * cellSize + inset + radius * 0.45;
+          const sw = Math.max(4, cellSize - inset * 2 - radius * 0.9);
+          const sy = c.dy * cellSize + inset + topOffsetY + 1.2;
+          return (
+            <rect
+              key={`ts-${c.dx}-${c.dy}`}
+              x={sx}
+              y={sy}
+              width={sw}
+              height={Math.max(2.2, cellSize * 0.055)}
+              rx={2}
+              fill="rgba(255,255,255,0.58)"
+            />
+          );
+        })}
+
+        {/* Shared Skin Overlays (all 8 skins) */}
+        <BlockSkinOverlay
+          skinId={skinId}
+          cells={shape.cells}
+          cellSize={cellSize}
+          inset={inset}
+          width={width}
+          height={height}
+          depth={depth}
+          topOffsetY={topOffsetY}
+          uniqueId={uniqueId}
         />
 
-        {/* Skin Overlays */}
-        {skinId === 'retro-pixel' && (
-          <g>
-            {shape.cells.map((c) => {
-              const bx = c.dx * cellSize + inset;
-              const by = c.dy * cellSize + inset + topOffsetY;
-              const sz = cellSize - inset * 2;
-              return (
-                <g key={`px-${c.dx}-${c.dy}`}>
-                  <rect x={bx + 3} y={by + 3} width={6} height={6} fill="rgba(255,255,255,0.68)" />
-                  <rect x={bx + 9} y={by + 3} width={4} height={4} fill="rgba(255,255,255,0.4)" />
-                  <rect x={bx + sz - 9} y={by + sz - 9} width={6} height={6} fill="rgba(0,0,0,0.28)" />
-                  <rect
-                    x={bx + 1}
-                    y={by + 1}
-                    width={sz - 2}
-                    height={sz - 2}
-                    fill="none"
-                    stroke="rgba(0,0,0,0.34)"
-                    strokeWidth={2}
-                  />
-                </g>
-              );
-            })}
-          </g>
-        )}
-
-        {skinId === 'sugar-jelly' && (
-          <g>
-            {shape.cells.map((c) => {
-              const cx = c.dx * cellSize + cellSize / 2;
-              const cy = c.dy * cellSize + cellSize / 2 + topOffsetY;
-              return (
-                <g key={`jl-${c.dx}-${c.dy}`}>
-                  <ellipse
-                    cx={cx - cellSize * 0.14}
-                    cy={cy - cellSize * 0.18}
-                    rx={cellSize * 0.17}
-                    ry={cellSize * 0.09}
-                    fill="rgba(255,255,255,0.62)"
-                  />
-                  <circle
-                    cx={cx + cellSize * 0.18}
-                    cy={cy + cellSize * 0.16}
-                    r={Math.max(2, cellSize * 0.065)}
-                    fill="rgba(255,255,255,0.42)"
-                  />
-                </g>
-              );
-            })}
-          </g>
-        )}
-
-        {skinId === 'liquid-chrome' && (
-          <g>
-            <polygon
-              points={`${width * 0.05},${height} ${width * 0.42},${-depth} ${width * 0.62},${-depth} ${width * 0.25},${height}`}
-              fill="rgba(255,255,255,0.48)"
+        {/* Crisp bottom rim highlight dividing top face from 3D cheek */}
+        {shape.cells.map((c) => {
+          if (cellSet.has(`${c.dx},${c.dy + 1}`)) return null;
+          const bx = c.dx * cellSize + inset + 2;
+          const by = (c.dy + 1) * cellSize - inset + topOffsetY - 1.5;
+          return (
+            <line
+              key={`brim-${c.dx}-${c.dy}`}
+              x1={bx}
+              y1={by}
+              x2={bx + Math.max(4, cellSize - inset * 2 - 4)}
+              y2={by}
+              stroke="rgba(0,0,0,0.22)"
+              strokeWidth={1.5}
             />
-            <polygon
-              points={`${width * 0.56},${height} ${width * 0.82},${-depth} ${width * 0.92},${-depth} ${width * 0.66},${height}`}
-              fill="rgba(255,255,255,0.28)"
-            />
-          </g>
-        )}
-
-        {skinId === 'cut-crystal' && (
-          <g>
-            {shape.cells.map((c) => {
-              const bx = c.dx * cellSize + inset;
-              const by = c.dy * cellSize + inset + topOffsetY;
-              const sz = cellSize - inset * 2;
-              const mx = bx + sz / 2;
-              const my = by + sz / 2;
-              return (
-                <g key={`cr-${c.dx}-${c.dy}`}>
-                  <polygon points={`${bx},${by} ${bx + sz},${by} ${mx},${my}`} fill="rgba(255,255,255,0.3)" />
-                  <polygon points={`${bx},${by + sz} ${bx + sz},${by + sz} ${mx},${my}`} fill="rgba(0,0,0,0.18)" />
-                  <polygon
-                    points={`${bx + 5},${by + 5} ${bx + sz - 5},${by + 5} ${bx + sz - 5},${by + sz - 5} ${bx + 5},${by + sz - 5}`}
-                    fill="none"
-                    stroke="rgba(255,255,255,0.58)"
-                    strokeWidth={1.1}
-                  />
-                  <line x1={bx} y1={by} x2={bx + sz} y2={by + sz} stroke="rgba(255,255,255,0.42)" strokeWidth={1} />
-                  <line x1={bx + sz} y1={by} x2={bx} y2={by + sz} stroke="rgba(255,255,255,0.3)" strokeWidth={1} />
-                </g>
-              );
-            })}
-          </g>
-        )}
+          );
+        })}
       </g>
 
       {/* Subtle recessed tactile center dimple on non-rail blocks */}
@@ -291,19 +274,23 @@ export function PolyominoSvg({
             const cy = c.dy * cellSize + cellSize / 2 + topOffsetY;
             const d = Math.max(4, cellSize * 0.13);
             return (
-              <circle
-                key={`dim-${c.dx}-${c.dy}`}
-                cx={cx}
-                cy={cy}
-                r={d}
-                fill={tokens.innerRecess}
-              />
+              <g key={`dim-${c.dx}-${c.dy}`}>
+                <circle cx={cx} cy={cy} r={d} fill={tokens.innerRecess} />
+                <circle
+                  cx={cx}
+                  cy={cy + 0.8}
+                  r={d * 0.72}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.18)"
+                  strokeWidth={0.8}
+                />
+              </g>
             );
           })}
         </g>
       )}
 
-      {/* Rail Block: Laser-etched track channel + crisp double-headed arrow (↔ / ↕) */}
+      {/* Rail Block: Brushed metal rail groove + end rivets + bright directional arrows */}
       {axisLock && (() => {
         const avgX = shape.cells.reduce((s, c) => s + c.dx + 0.5, 0) / shape.cells.length;
         const avgY = shape.cells.reduce((s, c) => s + c.dy + 0.5, 0) / shape.cells.length;
@@ -318,47 +305,80 @@ export function PolyominoSvg({
         }
         const cx = anchor.dx * cellSize + cellSize / 2;
         const cy = anchor.dy * cellSize + cellSize / 2 + topOffsetY;
-        const arm = Math.max(10, cellSize * 0.3);
-        const head = Math.max(4.5, cellSize * 0.125);
-        const chanW = axisLock === 'horizontal' ? arm * 2.5 : Math.max(12, cellSize * 0.32);
-        const chanH = axisLock === 'horizontal' ? Math.max(12, cellSize * 0.32) : arm * 2.5;
+        const arm = Math.max(10, cellSize * 0.31);
+        const head = Math.max(4.6, cellSize * 0.13);
+        const chanW = axisLock === 'horizontal' ? arm * 2.65 : Math.max(14, cellSize * 0.36);
+        const chanH = axisLock === 'horizontal' ? Math.max(14, cellSize * 0.36) : arm * 2.65;
+        const rx = Math.min(chanW, chanH) / 2;
 
         return (
           <g style={{ pointerEvents: 'none' }}>
-            {/* Subtle laser-etched rail groove pill */}
+            {/* Machined metallic bezel */}
             <rect
-              x={cx - chanW / 2}
-              y={cy - chanH / 2}
-              width={chanW}
-              height={chanH}
-              rx={Math.min(chanW, chanH) / 2}
-              fill={theme.mechanics.railChannel}
-              stroke="rgba(255,255,255,0.34)"
-              strokeWidth={1}
+              x={cx - chanW / 2 - 1.5}
+              y={cy - chanH / 2 - 1.5}
+              width={chanW + 3}
+              height={chanH + 3}
+              rx={rx + 1.5}
+              fill={`url(#${railMetalId})`}
+              stroke="rgba(15,23,42,0.52)"
+              strokeWidth={0.9}
             />
+            {/* Brushed dark rail groove slot */}
+            <rect
+              x={cx - chanW / 2 + 1}
+              y={cy - chanH / 2 + 1}
+              width={chanW - 2}
+              height={chanH - 2}
+              rx={Math.max(2, rx - 1)}
+              fill={theme.mechanics.railChannel}
+            />
+            {/* Faint brushed-metal hairline groove line */}
+            {axisLock === 'horizontal' ? (
+              <line
+                x1={cx - chanW / 2 + 4}
+                y1={cy - 2.5}
+                x2={cx + chanW / 2 - 4}
+                y2={cy - 2.5}
+                stroke="rgba(255,255,255,0.22)"
+                strokeWidth={0.8}
+              />
+            ) : (
+              <line
+                x1={cx - 2.5}
+                y1={cy - chanH / 2 + 4}
+                x2={cx - 2.5}
+                y2={cy + chanH / 2 - 4}
+                stroke="rgba(255,255,255,0.22)"
+                strokeWidth={0.8}
+              />
+            )}
+            {/* Bright glowing double-headed directional arrow */}
             {axisLock === 'horizontal' ? (
               <g
                 stroke={theme.mechanics.railArrowColor}
-                strokeWidth={Math.max(2.2, cellSize * 0.056)}
+                strokeWidth={Math.max(2.3, cellSize * 0.058)}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 fill="none"
+                style={{ filter: 'drop-shadow(0 0 3px rgba(255,255,255,0.75))' }}
               >
-                <line x1={cx - arm} y1={cy} x2={cx + arm} y2={cy} />
-                <polyline points={`${cx - arm + head},${cy - head} ${cx - arm},${cy} ${cx - arm + head},${cy + head}`} />
-                <polyline points={`${cx + arm - head},${cy - head} ${cx + arm},${cy} ${cx + arm - head},${cy + head}`} />
+                <line x1={cx - arm + 1} y1={cy} x2={cx + arm - 1} y2={cy} />
+                <polyline points={`${cx - arm + head},${cy - head} ${cx - arm + 0.5},${cy} ${cx - arm + head},${cy + head}`} />
+                <polyline points={`${cx + arm - head},${cy - head} ${cx + arm - 0.5},${cy} ${cx + arm - head},${cy + head}`} />
               </g>
             ) : (
               <g
                 stroke={theme.mechanics.railArrowColor}
-                strokeWidth={Math.max(2.2, cellSize * 0.056)}
+                strokeWidth={Math.max(2.3, cellSize * 0.058)}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 fill="none"
+                style={{ filter: 'drop-shadow(0 0 3px rgba(255,255,255,0.75))' }}
               >
-                <line x1={cx} y1={cy - arm} x2={cx} y2={cy + arm} />
-                <polyline points={`${cx - head},${cy - arm + head} ${cx},${cy - arm} ${cx + head},${cy - arm + head}`} />
-                <polyline points={`${cx - head},${cy + arm - head} ${cx},${cy + arm} ${cx + head},${cy + arm - head}`} />
+                <line x1={cx} y1={cy - arm + 1} x2={cx} y2={cy + arm - 1} />
+                <polyline points={`${cx - head},${cy - arm + head} ${cx},${cy - arm + 0.5} ${cx + head},${cy - arm + head}`} />
+                <polyline points={`${cx - head},${cy + arm - head} ${cx},${cy + arm - 0.5} ${cx + head},${cy + arm - head}`} />
               </g>
             )}
           </g>
@@ -378,7 +398,7 @@ export function PolyominoSvg({
         </g>
       )}
 
-      {/* Translucent Crystalline Ice Overlay (iceCount > 0) */}
+      {/* Translucent Crystalline Ice Overlay with Branching Crack Veins */}
       {(iceCount ?? 0) > 0 && (() => {
         const avgX = shape.cells.reduce((s, c) => s + c.dx + 0.5, 0) / shape.cells.length;
         const avgY = shape.cells.reduce((s, c) => s + c.dy + 0.5, 0) / shape.cells.length;
@@ -404,30 +424,45 @@ export function PolyominoSvg({
                 height={height + depth * 2}
                 fill={theme.mechanics.iceBg}
               />
-              {/* Faceted crystal sheen lines */}
+              {/* Faceted frost reflection sheen */}
               <polygon
                 points={`0,${-depth} ${width * 0.48},${-depth} ${width * 0.14},${height} 0,${height}`}
                 fill="rgba(255,255,255,0.52)"
               />
-              <line
-                x1={width * 0.25}
-                y1={0}
-                x2={width * 0.72}
-                y2={height}
-                stroke="rgba(255,255,255,0.68)"
-                strokeWidth={2}
+              {/* Branching crystal crack veins */}
+              <polyline
+                points={`${width * 0.18},0 ${width * 0.4},${height * 0.34} ${width * 0.32},${height * 0.54} ${width * 0.62},${height * 0.88}`}
+                fill="none"
+                stroke="rgba(255,255,255,0.88)"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <polyline
+                points={`${width * 0.4},${height * 0.34} ${width * 0.72},${height * 0.22} ${width * 0.88},${height * 0.08}`}
+                fill="none"
+                stroke="rgba(255,255,255,0.72)"
+                strokeWidth={1.25}
+                strokeLinecap="round"
+              />
+              <polyline
+                points={`${width * 0.32},${height * 0.54} ${width * 0.12},${height * 0.76}`}
+                fill="none"
+                stroke={theme.mechanics.iceBorder}
+                strokeWidth={1.35}
+                opacity={0.78}
               />
               <line
-                x1={width * 0.8}
-                y1={0}
-                x2={width * 0.3}
-                y2={height}
+                x1={width * 0.82}
+                y1={height * 0.42}
+                x2={width * 0.58}
+                y2={height * 0.78}
                 stroke={theme.mechanics.iceBorder}
-                strokeWidth={1.6}
-                opacity={0.7}
+                strokeWidth={1.2}
+                opacity={0.68}
               />
             </g>
-            {/* Compact ice counter pill */}
+            {/* Compact frosted ice counter pill */}
             <rect
               x={cx - 17}
               y={cy - 10}
@@ -437,6 +472,7 @@ export function PolyominoSvg({
               fill={theme.mechanics.iceBadgeBg}
               stroke="#FFFFFF"
               strokeWidth={1.4}
+              style={{ filter: 'drop-shadow(0 2px 4px rgba(2,132,199,0.5))' }}
             />
             <text
               x={cx}

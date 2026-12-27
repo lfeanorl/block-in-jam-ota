@@ -53,7 +53,7 @@ export function TopBar({
           className="tactile-btn"
           data-testid="pause-btn"
           onClick={onPause}
-          aria-label={t('pause.title')}
+          aria-label={t('pause.action')}
           style={{
             width: 36,
             height: 36,

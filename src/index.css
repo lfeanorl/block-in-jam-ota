@@ -11,8 +11,10 @@ html,
 body,
 #root {
   width: 100%;
+  max-width: 100%;
   height: 100dvh;
   overflow: hidden;
+  overflow-x: hidden;
   background-color: #E7E4DC;
   color: #23262B;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
@@ -98,10 +100,88 @@ button:focus-visible {
 .ambient-snow-flake { animation: ambientSnowDrift linear infinite; }
 .ambient-sakura-petal { animation: ambientSakuraDrift ease-in-out infinite; }
 .ambient-cyber-grid { animation: ambientCyberGrid 1.8s linear infinite; }
+.ambient-ocean-ray { animation: ambientOceanRay 7s ease-in-out infinite; }
+.ambient-bubble-rise { animation: ambientBubbleRise linear infinite; }
+.ambient-nebula-drift { animation: ambientNebulaDrift 14s ease-in-out infinite; }
+.ambient-star-twinkle { animation: ambientStarTwinkle ease-in-out infinite; }
+.ambient-shooting-star { animation: ambientShootingStar 9s linear infinite; }
+.ambient-mirage-shimmer { animation: ambientMirageShimmer 6s ease-in-out infinite; }
+.ambient-sand-drift { animation: ambientSandDrift linear infinite; }
+.ambient-bamboo-sway { animation: ambientBambooSway 6.5s ease-in-out infinite; transform-origin: bottom center; }
+.ambient-leaf-drift { animation: ambientLeafDrift ease-in-out infinite; }
 .frame-glow-neon { animation: frameGlowPulse 1.6s ease-in-out infinite; }
 .frame-glow-matrix { animation: frameGlowPulse 1.4s ease-in-out infinite; }
 .frame-glow-gold { animation: frameGlowPulse 2.1s ease-in-out infinite; }
+.frame-glow-cosmic { animation: frameGlowPulse 1.8s ease-in-out infinite; }
+.frame-glow-emerald { animation: frameGlowPulse 2.2s ease-in-out infinite; }
+.frame-glow-diamond { animation: frameGlowDiamond 2s ease-in-out infinite; }
 .effect-particle { animation: effectParticlePop 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.piece-land-spring { animation: pieceLandSpring 0.23s cubic-bezier(0.22, 1.35, 0.36, 1); }
+
+@keyframes ambientOceanRay {
+  0%, 100% { transform: skewX(-12deg) translateX(-10px); opacity: 0.42; }
+  50% { transform: skewX(-6deg) translateX(14px); opacity: 0.72; }
+}
+
+@keyframes ambientBubbleRise {
+  0% { transform: translate3d(0, 0, 0) scale(0.9); opacity: 0; }
+  12% { opacity: 0.75; }
+  50% { transform: translate3d(14px, -55vh, 0) scale(1); }
+  100% { transform: translate3d(-8px, -112vh, 0) scale(1.1); opacity: 0; }
+}
+
+@keyframes ambientNebulaDrift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.8; }
+  50% { transform: translate3d(18px, -14px, 0) scale(1.08); opacity: 1; }
+}
+
+@keyframes ambientStarTwinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.25); }
+}
+
+@keyframes ambientShootingStar {
+  0% { transform: translate3d(0, 0, 0) rotate(22deg); opacity: 0; }
+  4% { opacity: 0.95; }
+  16% { transform: translate3d(135vw, 34vh, 0) rotate(22deg); opacity: 0; }
+  100% { transform: translate3d(135vw, 34vh, 0) rotate(22deg); opacity: 0; }
+}
+
+@keyframes ambientMirageShimmer {
+  0%, 100% { opacity: 0.65; transform: translateY(0); }
+  50% { opacity: 0.95; transform: translateY(-6px); }
+}
+
+@keyframes ambientSandDrift {
+  0% { transform: translate3d(-6vw, 0, 0); opacity: 0; }
+  12% { opacity: 0.55; }
+  88% { opacity: 0.45; }
+  100% { transform: translate3d(114vw, -24px, 0); opacity: 0; }
+}
+
+@keyframes ambientBambooSway {
+  0%, 100% { transform: rotate(-1.1deg); }
+  50% { transform: rotate(1.3deg); }
+}
+
+@keyframes ambientLeafDrift {
+  0% { transform: translate3d(0, -8vh, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.68; }
+  50% { transform: translate3d(34px, 50vh, 0) rotate(130deg); }
+  100% { transform: translate3d(68px, 110vh, 0) rotate(260deg); opacity: 0; }
+}
+
+@keyframes frameGlowDiamond {
+  0%, 100% { filter: brightness(1) hue-rotate(0deg); }
+  50% { filter: brightness(1.34) hue-rotate(18deg); }
+}
+
+@keyframes pieceLandSpring {
+  0% { transform: scale(1, 1); }
+  38% { transform: scale(1.045, 0.945); }
+  72% { transform: scale(0.985, 1.02); }
+  100% { transform: scale(1, 1); }
+}
 
 /* Tactile physical press-down keycap behavior */
 .tactile-btn {
@@ -250,7 +330,7 @@ button:focus-visible {
 }
 
 @keyframes modalPopIn {
-  0% { opacity: 0; transform: translateY(16px) scale(0.95); }
+  0% { opacity: 1; transform: translateY(10px) scale(0.96); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 

@@ -65,7 +65,7 @@ export function WinModal({
           style={{
             padding: '4px 12px',
             borderRadius: 999,
-            backgroundColor: '#E5F7EF',
+            backgroundColor: theme.isDark ? 'rgba(16,185,129,0.2)' : '#E5F7EF',
             border: `1.5px solid ${theme.mechanics.ledActive}`,
             color: theme.text.success,
             fontSize: 11.5,
@@ -83,7 +83,16 @@ export function WinModal({
               className="star-pop"
               style={{
                 animationDelay: `${n * 90}ms`,
-                color: n <= stars ? theme.mechanics.starFilled : theme.mechanics.starEmpty,
+                color: n <= stars
+                  ? theme.mechanics.starFilled
+                  : theme.isDark
+                    ? 'rgba(148,163,184,0.42)'
+                    : '#B4AEA2',
+                WebkitTextStroke: n <= stars
+                  ? 'none'
+                  : theme.isDark
+                    ? '1.2px rgba(255,255,255,0.28)'
+                    : '1.2px rgba(35,38,43,0.25)',
                 textShadow: n <= stars ? `0 3px 0 ${theme.mechanics.starFilledLip}` : 'none',
               }}
             >

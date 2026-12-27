@@ -2,12 +2,15 @@ import { useState } from 'react';
 import type { GameSettings } from '../core/SettingsStore';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import { SUPPORTED_LANGS, useI18n } from '../i18n';
+import { useSecretTapTrigger } from './AdminPanelModal';
 
 interface SettingsModalProps {
   settings: GameSettings;
   theme: ThemeDefinition;
   onUpdate: (partial: Partial<GameSettings>) => void;
   onResetProgress: () => void;
+  onOpenRedeemKey: () => void;
+  onSecretAdminTrigger: () => void;
   onClose: () => void;
 }
 
@@ -55,6 +58,7 @@ function ToggleRow({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={label}
         data-testid={testId}
         onClick={onToggle}
         style={{
@@ -108,10 +112,13 @@ export function SettingsModal({
   theme,
   onUpdate,
   onResetProgress,
+  onOpenRedeemKey,
+  onSecretAdminTrigger,
   onClose,
 }: SettingsModalProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const { lang, setLang, t } = useI18n();
+  const handleSecretTap = useSecretTapTrigger(onSecretAdminTrigger, 5, 2000);
 
   return (
     <div
@@ -313,8 +320,35 @@ export function SettingsModal({
           onToggle={() => onUpdate({ animatedBackground: !settings.animatedBackground })}
         />
 
+        {/* Redeem Gift Key Button */}
+        <div style={{ paddingTop: 12 }}>
+          <button
+            type="button"
+            className="tactile-btn"
+            data-testid="settings-redeem-key-btn"
+            onClick={onOpenRedeemKey}
+            style={{
+              width: '100%',
+              height: 44,
+              borderRadius: 13,
+              background: theme.isDark
+                ? 'linear-gradient(135deg, rgba(14,165,183,0.24), rgba(245,166,35,0.2))'
+                : 'linear-gradient(135deg, #E6FAFD, #FFF8E1)',
+              border: '1.5px solid #0EA5B7',
+              color: theme.text.primary,
+              fontSize: 13,
+              fontWeight: 900,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            🎁 {t('redeem.openBtn')}
+          </button>
+        </div>
+
         {/* 2-Step Reset Progress */}
-        <div style={{ paddingTop: 14 }}>
+        <div style={{ paddingTop: 10 }}>
           {!confirmReset ? (
             <button
               type="button"
@@ -406,12 +440,17 @@ export function SettingsModal({
         </div>
 
         <p
+          data-testid="settings-version-footer"
+          onClick={handleSecretTap}
           style={{
             marginTop: 12,
             textAlign: 'center',
             fontSize: 11.5,
             fontWeight: 700,
             color: theme.shell.studioMuted,
+            userSelect: 'none',
+            WebkitUserSelect: 'none',
+            padding: '4px 8px',
           }}
         >
           {t('settings.dev')}

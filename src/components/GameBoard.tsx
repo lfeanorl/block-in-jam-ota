@@ -5,7 +5,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type {
@@ -32,14 +31,14 @@ import {
   isGateLockedByPlate,
 } from '../core/GateSystem';
 import type { ThemeDefinition } from '../core/ThemeConfig';
-import {
-  getClearEffectSpec,
-  type BlockSkinId,
-  type ClearEffectId,
-} from '../core/CosmeticRegistry';
+import type { BlockSkinId, ClearEffectId } from '../core/CosmeticRegistry';
 import { soundEngine } from '../audio/SoundEngine';
-import { MiniPolyominoIcon, PolyominoSvg } from './PolyominoSvg';
-import { useI18n } from '../i18n';
+import { PolyominoSvg } from './PolyominoSvg';
+import { BoardSurfaceTexture } from './visuals/BoardSurfaceTexture';
+import { BoardHoldSlot } from './board/BoardHoldSlot';
+import { BoardBumpPeek, BoardGates } from './board/BoardGates';
+import { BoardFloorLayers } from './board/BoardFloorLayers';
+import { HintSlideArrow, WinParticlesOverlay } from './board/BoardOverlays';
 
 interface GameBoardProps {
   gridSize: number;
@@ -120,28 +119,6 @@ const FRAME_PAD = 14;
 const GATE_THICKNESS_MIN = 36;
 const GATE_THICKNESS_MAX = 46;
 const GATE_GAP_FROM_FRAME = 3;
-
-const WIN_PARTICLES: ReadonlyArray<{
-  px: string;
-  py: string;
-  pr: string;
-  size: number;
-  delay: string;
-  color: string;
-  round?: boolean;
-}> = [
-  { px: '-120px', py: '-115px', pr: '140deg', size: 10, delay: '0.06s', color: '#F05D23' },
-  { px: '118px', py: '-105px', pr: '-120deg', size: 9, delay: '0.09s', color: '#18B26B', round: true },
-  { px: '-138px', py: '22px', pr: '95deg', size: 8, delay: '0.12s', color: '#2D7FF9' },
-  { px: '142px', py: '18px', pr: '-110deg', size: 10, delay: '0.08s', color: '#F5A623', round: true },
-  { px: '-92px', py: '126px', pr: '160deg', size: 9, delay: '0.14s', color: '#8B5CF6' },
-  { px: '96px', py: '122px', pr: '-140deg', size: 8, delay: '0.11s', color: '#0EA5B7', round: true },
-  { px: '-28px', py: '-138px', pr: '80deg', size: 8, delay: '0.05s', color: '#F5A623' },
-  { px: '34px', py: '138px', pr: '-90deg', size: 9, delay: '0.15s', color: '#F05348' },
-  { px: '-62px', py: '-122px', pr: '120deg', size: 7, delay: '0.1s', color: '#18B26B', round: true },
-  { px: '72px', py: '-128px', pr: '-130deg', size: 8, delay: '0.13s', color: '#2D7FF9' },
-];
-
 export function GameBoard({
   gridSize,
   placedPieces,
@@ -169,7 +146,6 @@ export function GameBoard({
   onOverrideGate,
   onOverridePiece,
 }: GameBoardProps) {
-  const { t } = useI18n();
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const pieceElRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -199,6 +175,7 @@ export function GameBoard({
   const [flashingPlateId, setFlashingPlateId] = useState<string | null>(null);
   const [axisBump, setAxisBump] = useState<{ pieceId: string; dir: AxisLock; nonce: number } | null>(null);
   const [squashAnim, setSquashAnim] = useState<{ pieceId: string; axis: 'x' | 'y'; nonce: number } | null>(null);
+  const [landAnim, setLandAnim] = useState<{ pieceId: string; nonce: number } | null>(null);
   const [iceShakePieceId, setIceShakePieceId] = useState<string | null>(null);
   const [overrideBurst, setOverrideBurst] = useState<{ x: number; y: number; nonce: number } | null>(null);
 
@@ -357,6 +334,12 @@ export function GameBoard({
       el.style.transform = `translate3d(${piece.x * layout.cellSize}px, ${piece.y * layout.cellSize}px, 0)`;
       const t = window.setTimeout(() => {
         setSpawnGlide((cur) => (cur && cur.pieceId === spawnGlide.pieceId ? null : cur));
+        const ln = Date.now();
+        setLandAnim({ pieceId: piece.id, nonce: ln });
+        const t2 = window.setTimeout(() => {
+          setLandAnim((cur) => (cur && cur.nonce === ln ? null : cur));
+        }, 250);
+        timersRef.current.push(t2);
       }, 240);
       timersRef.current.push(t);
     });
@@ -737,6 +720,12 @@ export function GameBoard({
       applyPieceTransform(piece.id, snapped.x, snapped.y, false);
       if (snapped.x !== piece.x || snapped.y !== piece.y) {
         soundEngine.playBlockClack();
+        const ln = Date.now() + Math.random();
+        setLandAnim({ pieceId: piece.id, nonce: ln });
+        const lt = window.setTimeout(() => {
+          setLandAnim((cur) => (cur && cur.nonce === ln ? null : cur));
+        }, 250);
+        timersRef.current.push(lt);
         const slideRes = onCommitSlide(piece.id, snapped.x, snapped.y);
         if (slideRes.plateActivated) {
           window.setTimeout(() => soundEngine.playLatchClick(), 70);
@@ -776,267 +765,6 @@ export function GameBoard({
     pressurePlates,
   ]);
 
-  const getGateStyle = (gate: GateState) => {
-    const { cellSize, gridOffset, gateThickness, framePx } = layout;
-    const spanPx = gate.spanLength * cellSize;
-    const startPx = gridOffset + gate.spanStart * cellSize;
-    const insetPad = 2;
-
-    switch (gate.wall) {
-      case 'top':
-        return {
-          left: startPx + insetPad,
-          top: 0,
-          width: spanPx - insetPad * 2,
-          height: gateThickness,
-        };
-      case 'bottom':
-        return {
-          left: startPx + insetPad,
-          top: gateThickness + GATE_GAP_FROM_FRAME * 2 + framePx,
-          width: spanPx - insetPad * 2,
-          height: gateThickness,
-        };
-      case 'left':
-        return {
-          left: 0,
-          top: startPx + insetPad,
-          width: gateThickness,
-          height: spanPx - insetPad * 2,
-        };
-      case 'right':
-        return {
-          left: gateThickness + GATE_GAP_FROM_FRAME * 2 + framePx,
-          top: startPx + insetPad,
-          width: gateThickness,
-          height: spanPx - insetPad * 2,
-        };
-    }
-  };
-
-  /**
-   * Under-floor SVG orthogonal circuit traces connecting each Pressure Plate
-   * directly to its linked Gate's wall slot midpoint!
-   */
-  const renderCircuitTraces = () => {
-    if (pressurePlates.length === 0) return null;
-    const { cellSize, gridPx } = layout;
-
-    return (
-      <svg
-        width={gridPx}
-        height={gridPx}
-        viewBox={`0 0 ${gridPx} ${gridPx}`}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          zIndex: 3,
-          pointerEvents: 'none',
-        }}
-        aria-hidden="true"
-      >
-        {pressurePlates.map((plate) => {
-          const gate = gates.find((g) => g.id === plate.linkedGateId);
-          if (!gate) return null;
-          const isActive = Boolean(plateActiveMap[plate.id]);
-          const isFlashing = flashingPlateId === plate.id;
-
-          const startX = (plate.col + 0.5) * cellSize;
-          const startY = (plate.row + 0.5) * cellSize;
-          const spanCenter = (gate.spanStart + gate.spanLength / 2) * cellSize;
-
-          let endX = startX;
-          let endY = startY;
-          let d = '';
-
-          if (gate.wall === 'top') {
-            endX = spanCenter;
-            endY = 2;
-            d = `M ${startX} ${startY} L ${startX} ${endY + cellSize * 0.45} L ${endX} ${endY + cellSize * 0.45} L ${endX} ${endY}`;
-          } else if (gate.wall === 'bottom') {
-            endX = spanCenter;
-            endY = gridPx - 2;
-            d = `M ${startX} ${startY} L ${startX} ${endY - cellSize * 0.45} L ${endX} ${endY - cellSize * 0.45} L ${endX} ${endY}`;
-          } else if (gate.wall === 'left') {
-            endX = 2;
-            endY = spanCenter;
-            d = `M ${startX} ${startY} L ${endX + cellSize * 0.45} ${startY} L ${endX + cellSize * 0.45} ${endY} L ${endX} ${endY}`;
-          } else {
-            endX = gridPx - 2;
-            endY = spanCenter;
-            d = `M ${startX} ${startY} L ${endX - cellSize * 0.45} ${startY} L ${endX - cellSize * 0.45} ${endY} L ${endX} ${endY}`;
-          }
-
-          const traceColor = isActive
-            ? theme.mechanics.circuitActive
-            : isFlashing
-              ? theme.mechanics.ledAlert
-              : theme.mechanics.circuitInactive;
-
-          return (
-            <g
-              key={`tr-${plate.id}`}
-              data-circuit-trace={plate.id}
-              data-circuit-active={isActive ? 'true' : 'false'}
-            >
-              {/* Recessed carved channel base */}
-              <path
-                d={d}
-                fill="none"
-                stroke="#C9C4B8"
-                strokeWidth={7}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              {/* Core trace */}
-              <path
-                d={d}
-                fill="none"
-                stroke={traceColor}
-                strokeWidth={isActive || isFlashing ? 3.5 : 2.5}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{
-                  transition: 'stroke 180ms ease',
-                  filter: isActive
-                    ? 'drop-shadow(0 0 4px rgba(24,178,107,0.65))'
-                    : isFlashing
-                      ? 'drop-shadow(0 0 4px rgba(229,72,77,0.7))'
-                      : 'none',
-                }}
-              />
-              {/* Animated light flow when active */}
-              {isActive && (
-                <path
-                  className="circuit-flow"
-                  d={d}
-                  fill="none"
-                  stroke="#FFFFFF"
-                  strokeWidth={2}
-                  strokeDasharray="6 6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  opacity={0.85}
-                />
-              )}
-              {/* Terminal node dot at gate wall */}
-              <circle
-                cx={endX}
-                cy={endY}
-                r={4.2}
-                fill={traceColor}
-                stroke={theme.board.frameOuter}
-                strokeWidth={1.5}
-              />
-            </g>
-          );
-        })}
-      </svg>
-    );
-  };
-
-  const renderBumpPeek = () => {
-    if (!bumpAnim) return null;
-    const gate = gates.find((g) => g.id === bumpAnim.gateId);
-    if (!gate || gate.queue.length === 0) return null;
-    const nextBlock = gate.queue[0];
-    const check = checkGateEntry(gridSize, gate, placedPieces, pillars, pressurePlates);
-    const shape = getShape(nextBlock.shapeId);
-    const { cellSize } = layout;
-
-    const peekDist =
-      gate.wall === 'top' || gate.wall === 'bottom'
-        ? shape.height * 0.22 * cellSize
-        : shape.width * 0.22 * cellSize;
-
-    let baseX = check.entryPos.x * cellSize;
-    let baseY = check.entryPos.y * cellSize;
-    if (gate.wall === 'top') baseY = -shape.height * cellSize + peekDist;
-    else if (gate.wall === 'bottom') baseY = layout.gridPx - peekDist;
-    else if (gate.wall === 'left') baseX = -shape.width * cellSize + peekDist;
-    else baseX = layout.gridPx - peekDist;
-
-    return (
-      <div
-        key={`peek-${bumpAnim.nonce}`}
-        style={{
-          position: 'absolute',
-          left: baseX,
-          top: baseY,
-          zIndex: 25,
-          pointerEvents: 'none',
-          opacity: 0.92,
-        }}
-      >
-        <PolyominoSvg
-          shapeId={nextBlock.shapeId}
-          colorKey={nextBlock.colorKey}
-          cellSize={cellSize}
-          theme={theme}
-          axisLock={nextBlock.axisLock}
-          uniqueId={`peek-${bumpAnim.nonce}`}
-        />
-      </div>
-    );
-  };
-
-  const renderHintSlideArrow = () => {
-    if (!activeHint || activeHint.kind !== 'slide') return null;
-    const piece = placedPieces.find((p) => p.id === activeHint.pieceId);
-    if (!piece) return null;
-    const shape = getShape(piece.shapeId);
-    const { cellSize, gridPx } = layout;
-
-    const fromCx = (activeHint.fromX + shape.width / 2) * cellSize;
-    const fromCy = (activeHint.fromY + shape.height / 2) * cellSize;
-    const toCx = (activeHint.toX + shape.width / 2) * cellSize;
-    const toCy = (activeHint.toY + shape.height / 2) * cellSize;
-
-    return (
-      <svg
-        data-hint-active="slide"
-        width={gridPx}
-        height={gridPx}
-        viewBox={`0 0 ${gridPx} ${gridPx}`}
-        style={{ position: 'absolute', inset: 0, zIndex: 35, pointerEvents: 'none' }}
-      >
-        <defs>
-          <marker id="hint-arrowhead" markerWidth="8" markerHeight="8" refX="5" refY="4" orient="auto">
-            <path d="M0,0 L8,4 L0,8 Z" fill={theme.mechanics.hintArrowColor} />
-          </marker>
-        </defs>
-        {shape.cells.map((c) => (
-          <rect
-            key={`ht-${c.dx}-${c.dy}`}
-            className="ghost-dash"
-            x={(activeHint.toX + c.dx) * cellSize + 3}
-            y={(activeHint.toY + c.dy) * cellSize + 3}
-            width={cellSize - 6}
-            height={cellSize - 6}
-            rx={8}
-            fill="rgba(240, 93, 35, 0.16)"
-            stroke={theme.mechanics.hintGateGlow}
-            strokeWidth={2.5}
-            strokeDasharray="6 4"
-          />
-        ))}
-        <line
-          className="hint-arrow-dash"
-          x1={fromCx}
-          y1={fromCy}
-          x2={toCx}
-          y2={toCy}
-          stroke={theme.mechanics.hintArrowColor}
-          strokeWidth={4}
-          strokeDasharray="8 4"
-          strokeLinecap="round"
-          markerEnd="url(#hint-arrowhead)"
-          style={{ filter: 'drop-shadow(0 2px 4px rgba(240,93,35,0.45))' }}
-        />
-      </svg>
-    );
-  };
-
   const showHoldSlot =
     Boolean(heldPiece) || boosterMode === 'hold_pick' || boosterMode === 'hold_place';
 
@@ -1059,62 +787,8 @@ export function GameBoard({
         overflow: 'hidden',
       }}
     >
-      {/* Magnetic Hold Slot (appears cleanly above the board when active) */}
       {showHoldSlot && (
-        <button
-          type="button"
-          className="hold-slot-in tactile-btn"
-          data-testid="hold-slot"
-          data-hold-occupied={heldPiece ? 'true' : 'false'}
-          onClick={() => {
-            if (heldPiece) {
-              soundEngine.playLatchClick();
-              onHoldDrop?.();
-            }
-          }}
-          style={{
-            height: 44,
-            minWidth: 168,
-            paddingInline: 14,
-            borderRadius: 14,
-            backgroundColor: theme.mechanics.holdSlotBg,
-            border: `2px dashed ${
-              heldPiece ? theme.mechanics.holdSlotBorder : theme.surface.panelBorder
-            }`,
-            boxShadow: 'inset 0 2px 5px rgba(35,38,43,0.1)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 9,
-            flexShrink: 0,
-            cursor: heldPiece ? 'pointer' : 'default',
-          }}
-        >
-          <span style={{ fontSize: 13 }}>🧲</span>
-          {heldPiece ? (
-            <>
-              <MiniPolyominoIcon
-                shapeId={heldPiece.shapeId}
-                size={24}
-                fill={theme.blocks[heldPiece.colorKey].iconFill}
-                axisLock={heldPiece.axisLock}
-              />
-              <span
-                style={{
-                  fontSize: 11.5,
-                  fontWeight: 900,
-                  color: theme.blocks.cobalt.face,
-                }}
-              >
-                {t('hold.drop')}
-              </span>
-            </>
-          ) : (
-            <span style={{ fontSize: 11.5, fontWeight: 700, color: theme.text.secondary }}>
-              {t('hold.empty')}
-            </span>
-          )}
-        </button>
+        <BoardHoldSlot heldPiece={heldPiece} theme={theme} onHoldDrop={onHoldDrop} />
       )}
 
       <div
@@ -1130,265 +804,26 @@ export function GameBoard({
           flexShrink: 0,
         }}
       >
-        {/* 4-Wall Industrial Cartridge Drawer Gates */}
-        {gates.map((gate) => {
-          const isOpen = gate.queue.length > 0;
-          const nextBlock = isOpen ? gate.queue[0] : null;
-          const tokens = nextBlock ? theme.blocks[nextBlock.colorKey] : null;
-          const isHorizontalWall = gate.wall === 'top' || gate.wall === 'bottom';
-          const isHovered = hoveredGateId === gate.id && isOpen;
-          const isLockedByPlate = isGateLockedByPlate(gate, placedPieces, pressurePlates);
-          const counterVal = gate.counterLock ?? 0;
-          const isCounterLocked = counterVal > 0 && isOpen;
-          const isLocked = isLockedByPlate || isCounterLocked;
-          const isRedLed = redLedGateId === gate.id;
-          const isOverrideTarget = boosterMode === 'override_pick' && isLocked && isOpen;
-          const isHinted =
-            activeHint?.kind === 'pull' && activeHint.gateId === gate.id && isOpen;
-          const isShakingLock = lockShakeGateId === gate.id;
-          const gateStyle = getGateStyle(gate);
-          const iconSize = Math.max(
-            16,
-            Math.min(24, layout.gateThickness - 18, layout.cellSize * 0.4)
-          );
+        <BoardGates
+          gates={gates}
+          gridSize={gridSize}
+          placedPieces={placedPieces}
+          pillars={pillars}
+          pressurePlates={pressurePlates}
+          layout={layout}
+          theme={theme}
+          status={status}
+          boosterMode={boosterMode}
+          activeHint={activeHint}
+          hoveredGateId={hoveredGateId}
+          redLedGateId={redLedGateId}
+          lockShakeGateId={lockShakeGateId}
+          isDraggingRef={Boolean(dragRef.current)}
+          onHoverGate={(id) => setHoveredGateId(id)}
+          onLeaveGate={(id) => setHoveredGateId((cur) => (cur === id ? null : cur))}
+          onGatePointerDown={handleGatePointerDown}
+        />
 
-          const isEntryClear = isHovered
-            ? checkGateEntry(gridSize, gate, placedPieces, pillars, pressurePlates)
-                .canEnter
-            : true;
-
-          // Micro-LED color: red when locked or blocked-alert, emerald when open/unlocked
-          const ledColor = isRedLed || isLocked
-            ? theme.mechanics.ledAlert
-            : isOpen
-              ? isHovered && !isEntryClear
-                ? theme.mechanics.ledAlert
-                : theme.mechanics.ledActive
-              : theme.gate.closedLatchColor;
-
-          const accentBarStyle: CSSProperties = {
-            position: 'absolute',
-            backgroundColor: isOpen && tokens ? tokens.face : theme.gate.closedLatchColor,
-            borderRadius: 999,
-            pointerEvents: 'none',
-          };
-          if (gate.wall === 'top') {
-            Object.assign(accentBarStyle, { bottom: 3, left: 10, right: 10, height: 3.5 });
-          } else if (gate.wall === 'bottom') {
-            Object.assign(accentBarStyle, { top: 3, left: 10, right: 10, height: 3.5 });
-          } else if (gate.wall === 'left') {
-            Object.assign(accentBarStyle, { right: 3, top: 10, bottom: 10, width: 3.5 });
-          } else {
-            Object.assign(accentBarStyle, { left: 3, top: 10, bottom: 10, width: 3.5 });
-          }
-
-          return (
-            <div
-              key={gate.id}
-              data-gate-id={gate.id}
-              data-gate-wall={gate.wall}
-              data-gate-locked={isLocked ? 'true' : 'false'}
-              data-gate-counter={isCounterLocked ? counterVal : undefined}
-              data-gate-red-led={isRedLed ? 'true' : 'false'}
-              data-hint-active={isHinted ? 'pull' : undefined}
-              className={isHinted || isOverrideTarget ? 'hint-gate-pulse' : undefined}
-              onPointerEnter={() => {
-                if (isOpen && !dragRef.current && !isLocked) setHoveredGateId(gate.id);
-              }}
-              onPointerLeave={() => {
-                if (!dragRef.current) {
-                  setHoveredGateId((cur) => (cur === gate.id ? null : cur));
-                }
-              }}
-              onPointerDown={(e) => handleGatePointerDown(e, gate)}
-              role={isOpen ? 'button' : undefined}
-              aria-label={
-                !isOpen
-                  ? `${gate.wall} kapısı kapalı`
-                  : isLocked
-                    ? `${gate.wall} kapısı basınç düğmesiyle kilitli`
-                    : `${gate.wall} kapısı, ${gate.queue.length} blok bekliyor`
-              }
-              style={{
-                position: 'absolute',
-                ...gateStyle,
-                display: 'flex',
-                flexDirection: isHorizontalWall ? 'row' : 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 4,
-                borderRadius:
-                  gate.wall === 'top'
-                    ? '12px 12px 5px 5px'
-                    : gate.wall === 'bottom'
-                      ? '5px 5px 12px 12px'
-                      : gate.wall === 'left'
-                        ? '12px 5px 5px 12px'
-                        : '5px 12px 12px 5px',
-                cursor:
-                  isOpen && status === 'playing' ? (isLocked ? 'pointer' : 'grab') : 'default',
-                touchAction: 'none',
-                transition: 'transform 130ms ease, box-shadow 130ms ease',
-                transform: isHovered ? 'scale(1.03)' : 'scale(1)',
-                zIndex: isHinted ? 28 : isHovered ? 20 : 10,
-                background: isOpen
-                  ? `linear-gradient(180deg, ${theme.gate.handleTop}, ${theme.gate.handleBg})`
-                  : `linear-gradient(180deg, ${theme.gate.closedMetalLight}, ${theme.gate.closedMetalBg})`,
-                border: isHinted
-                  ? `2px solid ${theme.mechanics.hintGateGlow}`
-                  : isOpen
-                    ? `1.5px solid ${
-                        isRedLed
-                          ? theme.mechanics.ledAlert
-                          : isLocked
-                            ? theme.gate.closedMetalBorder
-                            : theme.gate.handleBorder
-                      }`
-                    : `1px solid ${theme.gate.closedMetalBorder}`,
-                boxShadow: isOpen
-                  ? `0 3px 0 ${theme.gate.handleLip}, 0 6px 12px rgba(35,38,43,0.12)`
-                  : 'inset 0 2px 3px rgba(35,38,43,0.14)',
-              }}
-            >
-              {isOpen && nextBlock ? (
-                <>
-                  {/* Color status bar along inner edge */}
-                  <div style={accentBarStyle} />
-
-                  {/* Micro LED indicator dot */}
-                  <span
-                    style={{
-                      position: 'absolute',
-                      top: gate.wall === 'bottom' ? 9 : 5,
-                      left: gate.wall === 'right' ? 9 : 5,
-                      width: 6,
-                      height: 6,
-                      borderRadius: '50%',
-                      backgroundColor: ledColor,
-                      boxShadow: `0 0 6px ${ledColor}`,
-                      pointerEvents: 'none',
-                    }}
-                  />
-
-                  {/* 3 tactile grip ridges (only when gate span >= 2 so 1-cell gates stay airy) */}
-                  {!isLocked && gate.spanLength >= 2 && (
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexDirection: isHorizontalWall ? 'column' : 'row',
-                        gap: 2,
-                        opacity: 0.72,
-                        pointerEvents: 'none',
-                      }}
-                      aria-hidden="true"
-                    >
-                      {[0, 1, 2].map((ri) => (
-                        <span
-                          key={ri}
-                          style={{
-                            width: isHorizontalWall ? 9 : 2,
-                            height: isHorizontalWall ? 2 : 9,
-                            borderRadius: 99,
-                            backgroundColor: theme.gate.gripRidge,
-                          }}
-                        />
-                      ))}
-                    </div>
-                  )}
-
-                  {isCounterLocked ? (
-                    <div
-                      className={isShakingLock ? 'lock-shake' : undefined}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 2,
-                        fontSize: 11,
-                        fontWeight: 900,
-                        color: theme.text.primary,
-                        pointerEvents: 'none',
-                      }}
-                    >
-                      <span>🔒</span>
-                      <span>{counterVal}</span>
-                    </div>
-                  ) : isLocked ? (
-                    <div
-                      className={isShakingLock ? 'lock-shake' : undefined}
-                      style={{ display: 'flex', alignItems: 'center', pointerEvents: 'none' }}
-                    >
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                        <rect
-                          x="5"
-                          y="11"
-                          width="14"
-                          height="10"
-                          rx="2.2"
-                          fill={theme.mechanics.ledAlert}
-                          fillOpacity="0.18"
-                          stroke={theme.mechanics.ledAlert}
-                          strokeWidth="2.2"
-                        />
-                        <path
-                          d="M8 11V7C8 4.79 9.79 3 12 3C14.21 3 16 4.79 16 7V11"
-                          stroke={theme.mechanics.ledAlert}
-                          strokeWidth="2.2"
-                          strokeLinecap="round"
-                        />
-                      </svg>
-                    </div>
-                  ) : (
-                    <MiniPolyominoIcon
-                      shapeId={nextBlock.shapeId}
-                      size={iconSize}
-                      fill={tokens!.iconFill}
-                      axisLock={nextBlock.axisLock}
-                    />
-                  )}
-
-                  {gate.queue.length > 1 && (
-                    <span
-                      style={{
-                        position: 'absolute',
-                        top: -7,
-                        right: -7,
-                        minWidth: 21,
-                        height: 19,
-                        paddingInline: 5,
-                        borderRadius: 999,
-                        backgroundColor: theme.gate.queueBadgeBg,
-                        color: theme.gate.queueBadgeText,
-                        border: `1.5px solid ${theme.gate.queueBadgeBorder}`,
-                        fontSize: 10,
-                        fontWeight: 800,
-                        lineHeight: '16px',
-                        textAlign: 'center',
-                        boxShadow: '0 2px 6px rgba(35,38,43,0.28)',
-                        pointerEvents: 'none',
-                      }}
-                    >
-                      x{gate.queue.length}
-                    </span>
-                  )}
-                </>
-              ) : (
-                /* Closed Matte Metallic Slider (#C8C3B8) */
-                <div
-                  style={{
-                    width: isHorizontalWall ? Math.min(28, gateStyle.width * 0.45) : 4,
-                    height: isHorizontalWall ? 4 : Math.min(28, gateStyle.height * 0.45),
-                    borderRadius: 999,
-                    backgroundColor: theme.gate.closedLatchColor,
-                    opacity: 0.55,
-                  }}
-                />
-              )}
-            </div>
-          );
-        })}
-
-        {/* Physical Handheld Device Outer Chassis (#F4F2EC) */}
         <div
           style={{
             position: 'absolute',
@@ -1402,34 +837,20 @@ export function GameBoard({
               winWaveActive ? theme.mechanics.ledActive : theme.board.frameBorder
             }`,
             boxShadow: winWaveActive
-              ? `0 6px 0 ${theme.board.frameLip}, 0 0 28px rgba(24,178,107,0.45), 0 18px 34px ${theme.board.frameShadow}`
-              : `0 6px 0 ${theme.board.frameLip}, 0 18px 34px ${theme.board.frameShadow}, inset 0 1.5px 0 ${theme.board.frameBevelLight}`,
+              ? `0 6px 0 ${theme.board.frameLip}, 0 0 28px rgba(24,178,107,0.45), 0 18px 34px ${theme.board.frameShadow}, inset 0 1.5px 0 ${theme.board.frameBevelLight}`
+              : `0 6px 0 ${theme.board.frameLip}, 0 18px 34px ${theme.board.frameShadow}, inset 0 1.5px 0 ${theme.board.frameBevelLight}, inset 0 -2px 0 rgba(0,0,0,0.16)`,
             padding: FRAME_PAD,
             transition: 'border-color 220ms ease, box-shadow 220ms ease',
           }}
         >
-          {/* Subtle Wood Grain Lines (artisan-wood theme) */}
-          {theme.surfaceStyle === 'wood' && (
-            <svg
-              width={layout.framePx}
-              height={layout.framePx}
-              viewBox={`0 0 ${layout.framePx} ${layout.framePx}`}
-              style={{ position: 'absolute', inset: 0, pointerEvents: 'none', opacity: 0.22 }}
-              aria-hidden="true"
-            >
-              {Array.from({ length: 14 }).map((_, i) => (
-                <path
-                  key={i}
-                  d={`M0,${i * 26 + 8} Q${layout.framePx * 0.4},${i * 26 + (i % 2 === 0 ? 12 : 4)} ${layout.framePx},${i * 26 + 9}`}
-                  fill="none"
-                  stroke="#2C1E14"
-                  strokeWidth={1.2}
-                />
-              ))}
-            </svg>
-          )}
+          <BoardSurfaceTexture
+            surfaceStyle={theme.surfaceStyle}
+            width={layout.framePx}
+            height={layout.framePx}
+            radius={theme.metrics.frameBorderRadius}
+            isDark={theme.isDark}
+          />
 
-          {/* Corner recessed precision screws */}
           {[
             { top: 5, left: 5 },
             { top: 5, right: 5 },
@@ -1440,18 +861,18 @@ export function GameBoard({
               key={`bolt-${i}`}
               style={{
                 position: 'absolute',
-                width: 5,
-                height: 5,
+                width: 6,
+                height: 6,
                 borderRadius: '50%',
-                backgroundColor: theme.board.cornerBoltInner,
+                background: `radial-gradient(circle at 35% 30%, ${theme.board.cornerBoltOuter}, ${theme.board.cornerBoltInner})`,
                 border: `1px solid ${theme.board.cornerBoltOuter}`,
+                boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.28), 0 1px 2px rgba(0,0,0,0.28)',
                 ...pos,
                 pointerEvents: 'none',
               }}
             />
           ))}
 
-          {/* Recessed Inner Grid Pool (#DDD9CF) */}
           <div
             onClick={(e) => {
               if (heldPiece && boosterMode === 'hold_place') {
@@ -1472,263 +893,22 @@ export function GameBoard({
               overflow: 'hidden',
             }}
           >
-            {/* Carved Cell Grooves (#CFCAC0) + Micro Guide Dots */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: `repeat(${gridSize}, ${layout.cellSize}px)`,
-                gridTemplateRows: `repeat(${gridSize}, ${layout.cellSize}px)`,
-                width: '100%',
-                height: '100%',
-              }}
-            >
-              {Array.from({ length: gridSize * gridSize }).map((_, idx) => (
-                <div
-                  key={`cell-${idx}`}
-                  style={{
-                    width: layout.cellSize,
-                    height: layout.cellSize,
-                    padding: 2,
-                  }}
-                >
-                  <div
-                    style={{
-                      width: '100%',
-                      height: '100%',
-                      borderRadius: 8,
-                      backgroundColor: theme.board.cellSocketBg,
-                      border: `1px solid ${theme.board.cellSocketBorder}`,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      boxShadow: 'inset 0 1px 2px rgba(35,38,43,0.06)',
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: 4,
-                        height: 4,
-                        borderRadius: '50%',
-                        backgroundColor: theme.board.cellSocketDot,
-                      }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
+            <BoardFloorLayers
+              gridSize={gridSize}
+              gridPx={layout.gridPx}
+              cellSize={layout.cellSize}
+              theme={theme}
+              gates={gates}
+              pressurePlates={pressurePlates}
+              plateActiveMap={plateActiveMap}
+              flashingPlateId={flashingPlateId}
+              targetCells={targetCells}
+              targetMatchedKeys={targetCheck.matchedKeys}
+              mismatchKeySet={mismatchKeySet}
+              targetMismatchNonce={targetMismatchNonce}
+              pillars={pillars}
+            />
 
-            {/* Subtle Blueprint Crosshair Grid (obsidian-vault theme) */}
-            {theme.surfaceStyle === 'obsidian' && (
-              <svg
-                width={layout.gridPx}
-                height={layout.gridPx}
-                viewBox={`0 0 ${layout.gridPx} ${layout.gridPx}`}
-                style={{ position: 'absolute', inset: 0, pointerEvents: 'none', opacity: 0.24 }}
-                aria-hidden="true"
-              >
-                {Array.from({ length: gridSize - 1 }).map((_, r) =>
-                  Array.from({ length: gridSize - 1 }).map((__, c) => {
-                    const cx = (c + 1) * layout.cellSize;
-                    const cy = (r + 1) * layout.cellSize;
-                    return (
-                      <g key={`${r}-${c}`} stroke="#9CA3AF" strokeWidth={0.9}>
-                        <line x1={cx - 4} y1={cy} x2={cx + 4} y2={cy} />
-                        <line x1={cx} y1={cy - 4} x2={cx} y2={cy + 4} />
-                      </g>
-                    );
-                  })
-                )}
-              </svg>
-            )}
-
-            {/* Under-Floor Circuit Traces (Pressure Plate -> Locked Gate) */}
-            {renderCircuitTraces()}
-
-            {/* Target Cells Floor Overlay */}
-            {targetCells.map((tc) => {
-              const key = `${tc.row},${tc.col}`;
-              const colorToken = theme.blocks[tc.color];
-              const isMatched = targetCheck.matchedKeys.has(key);
-              const isMismatched = mismatchKeySet.has(key);
-              return (
-                <div
-                  key={`tc-${key}`}
-                  data-target-cell={key}
-                  data-target-matched={isMatched ? 'true' : 'false'}
-                  style={{
-                    position: 'absolute',
-                    left: tc.col * layout.cellSize + 4,
-                    top: tc.row * layout.cellSize + 4,
-                    width: layout.cellSize - 8,
-                    height: layout.cellSize - 8,
-                    borderRadius: 8,
-                    border: `2px dashed ${colorToken.face}`,
-                    backgroundColor: `${colorToken.face}28`,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    zIndex: isMatched ? 16 : 5,
-                    pointerEvents: 'none',
-                  }}
-                >
-                  {!isMatched ? (
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                      <circle cx="12" cy="12" r="7" stroke={colorToken.face} strokeWidth="2.2" />
-                      <circle cx="12" cy="12" r="2.8" fill={colorToken.face} />
-                    </svg>
-                  ) : (
-                    <div
-                      className="target-match-shimmer"
-                      style={{
-                        position: 'absolute',
-                        inset: -2,
-                        borderRadius: 9,
-                        border: '2.5px solid #FFFFFF',
-                        boxShadow: '0 0 12px rgba(255,255,255,0.85)',
-                      }}
-                    />
-                  )}
-                  {isMismatched && (
-                    <div
-                      key={`mm-${targetMismatchNonce}`}
-                      className="target-mismatch-pulse"
-                      style={{
-                        position: 'absolute',
-                        inset: -3,
-                        borderRadius: 9,
-                        border: `3px solid ${theme.mechanics.targetMismatchPulse}`,
-                        backgroundColor: 'rgba(229, 72, 77, 0.28)',
-                      }}
-                    />
-                  )}
-                </div>
-              );
-            })}
-
-            {/* Pressure Plates (Tactile Mechanical Switches with LED) */}
-            {pressurePlates.map((plate) => {
-              const isActive = Boolean(plateActiveMap[plate.id]);
-              const isFlashing = flashingPlateId === plate.id;
-              const ledColor = isActive
-                ? theme.mechanics.ledActive
-                : theme.mechanics.ledIdle;
-              return (
-                <div
-                  key={plate.id}
-                  data-plate-id={plate.id}
-                  data-plate-active={isActive ? 'true' : 'false'}
-                  data-plate-flash={isFlashing ? 'true' : 'false'}
-                  className={isFlashing ? 'plate-guide-flash' : undefined}
-                  style={{
-                    position: 'absolute',
-                    left: plate.col * layout.cellSize + 5,
-                    top: plate.row * layout.cellSize + 5,
-                    width: layout.cellSize - 10,
-                    height: layout.cellSize - 10,
-                    borderRadius: '50%',
-                    backgroundColor: theme.mechanics.plateCollar,
-                    padding: 4,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    zIndex: isFlashing ? 38 : 6,
-                    pointerEvents: 'none',
-                    boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.4)',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: '100%',
-                      height: '100%',
-                      borderRadius: '50%',
-                      background: isActive
-                        ? theme.mechanics.platePressedBg
-                        : `linear-gradient(160deg, #FFFFFF, ${theme.mechanics.plateBg})`,
-                      border: `1.5px solid ${
-                        isActive ? theme.mechanics.ledActive : theme.mechanics.plateBorder
-                      }`,
-                      transform: isActive ? 'scale(0.88)' : 'scale(1)',
-                      boxShadow: isActive
-                        ? 'inset 0 2px 4px rgba(35,38,43,0.3)'
-                        : '0 2px 0 rgba(35,38,43,0.28)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      transition: 'transform 140ms ease, background 140ms ease',
-                    }}
-                  >
-                    {/* Embedded Micro LED */}
-                    <span
-                      style={{
-                        width: Math.max(7, layout.cellSize * 0.16),
-                        height: Math.max(7, layout.cellSize * 0.16),
-                        borderRadius: '50%',
-                        backgroundColor: ledColor,
-                        boxShadow: `0 0 8px ${ledColor}`,
-                        transition: 'background-color 180ms ease, box-shadow 180ms ease',
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* Fixed Pillars (Brushed Dark Titanium #3C414A with 4 corner screws) */}
-            {pillars.map((pil, idx) => (
-              <div
-                key={`pil-${pil.row}-${pil.col}-${idx}`}
-                data-pillar-pos={`${pil.row},${pil.col}`}
-                style={{
-                  position: 'absolute',
-                  left: pil.col * layout.cellSize + 3,
-                  top: pil.row * layout.cellSize + 3,
-                  width: layout.cellSize - 6,
-                  height: layout.cellSize - 6,
-                  borderRadius: 10,
-                  background: `linear-gradient(145deg, ${theme.mechanics.pillarTop}, ${theme.mechanics.pillarBg})`,
-                  border: `1.5px solid ${theme.mechanics.pillarBorder}`,
-                  boxShadow:
-                    'inset 0 1.5px 0 rgba(255,255,255,0.16), 0 4px 0 #23262B, 0 6px 10px rgba(35,38,43,0.25)',
-                  zIndex: 14,
-                  pointerEvents: 'none',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <svg
-                  width={Math.max(22, layout.cellSize - 14)}
-                  height={Math.max(22, layout.cellSize - 14)}
-                  viewBox="0 0 24 24"
-                  fill="none"
-                >
-                  {/* Brushed titanium diagonal hatch */}
-                  <line x1="6" y1="18" x2="18" y2="6" stroke="rgba(255,255,255,0.08)" strokeWidth="2" />
-                  <line x1="4" y1="12" x2="12" y2="4" stroke="rgba(255,255,255,0.06)" strokeWidth="1.5" />
-                  {/* 4 corner recessed screws */}
-                  {[
-                    [4.5, 4.5],
-                    [19.5, 4.5],
-                    [4.5, 19.5],
-                    [19.5, 19.5],
-                  ].map(([cx, cy], si) => (
-                    <g key={si}>
-                      <circle cx={cx} cy={cy} r="2.2" fill={theme.mechanics.pillarBolt} />
-                      <line
-                        x1={cx - 1.2}
-                        y1={cy - 1.2}
-                        x2={cx + 1.2}
-                        y2={cy + 1.2}
-                        stroke="rgba(255,255,255,0.28)"
-                        strokeWidth="0.9"
-                      />
-                    </g>
-                  ))}
-                </svg>
-              </div>
-            ))}
-
-            {/* Ghost Footprint Preview */}
             {activeGhost && (
               <svg
                 width={layout.gridPx}
@@ -1778,13 +958,13 @@ export function GameBoard({
               </svg>
             )}
 
-            {/* Placed 2.5D Polished Acrylic Polyomino Pieces */}
             {placedPieces.map((piece) => {
               const shape = getShape(piece.shapeId);
               const isDragging = draggingPieceId === piece.id;
               const isFlashing = Boolean(bumpFlashMap[piece.id]);
               const isAxisBumping = axisBump?.pieceId === piece.id;
               const isSquashing = squashAnim?.pieceId === piece.id;
+              const isLanding = landAnim?.pieceId === piece.id;
               const isIceShaking = iceShakePieceId === piece.id;
               const isOverrideTarget =
                 boosterMode === 'override_pick' &&
@@ -1801,7 +981,9 @@ export function GameBoard({
                     ? squashAnim!.axis === 'x'
                       ? 'squash-x'
                       : 'squash-y'
-                    : undefined;
+                    : isLanding
+                      ? 'piece-land-spring'
+                      : undefined;
 
               return (
                 <div
@@ -1860,10 +1042,24 @@ export function GameBoard({
               );
             })}
 
-            {renderHintSlideArrow()}
-            {renderBumpPeek()}
+            <HintSlideArrow
+              activeHint={activeHint}
+              placedPieces={placedPieces}
+              gridPx={layout.gridPx}
+              cellSize={layout.cellSize}
+              theme={theme}
+            />
+            <BoardBumpPeek
+              bumpAnim={bumpAnim}
+              gates={gates}
+              gridSize={gridSize}
+              placedPieces={placedPieces}
+              pillars={pillars}
+              pressurePlates={pressurePlates}
+              layout={layout}
+              theme={theme}
+            />
 
-            {/* Override Breaker Burst Ring */}
             {overrideBurst && (
               <div
                 key={overrideBurst.nonce}
@@ -1883,7 +1079,6 @@ export function GameBoard({
               />
             )}
 
-            {/* Win Diagonal Sheen Sweep across full packed acrylic grid */}
             {winWaveActive && (
               <div
                 className="win-sheen-sweep"
@@ -1903,38 +1098,7 @@ export function GameBoard({
           </div>
         </div>
 
-        {/* Clean Geometric Win Celebration Particles (themed by active ClearEffect) */}
-        {winWaveActive && (() => {
-          const ef = getClearEffectSpec(effectId);
-          return WIN_PARTICLES.map((p, i) => (
-            <span
-              key={`wp-${i}`}
-              className="win-particle"
-              style={
-                {
-                  position: 'absolute',
-                  left: '50%',
-                  top: '50%',
-                  width: effectId === 'digital-glitch' ? p.size + 3 : p.size,
-                  height: effectId === 'gold-confetti' ? p.size + 4 : p.size,
-                  borderRadius:
-                    effectId === 'digital-glitch' || effectId === 'gold-confetti'
-                      ? 2
-                      : p.round
-                        ? '50%'
-                        : 3,
-                  backgroundColor: ef.colors[i % ef.colors.length],
-                  animationDelay: p.delay,
-                  pointerEvents: 'none',
-                  zIndex: 50,
-                  '--px': p.px,
-                  '--py': p.py,
-                  '--pr': p.pr,
-                } as CSSProperties
-              }
-            />
-          ));
-        })()}
+        <WinParticlesOverlay active={winWaveActive} effectId={effectId} />
       </div>
     </div>
   );

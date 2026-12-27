@@ -1,0 +1,343 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Block In Jam
+// ===============================================================
+//
+// Collection: admins
+// Document ID: {email} (lowercase email address, <= 254 chars)
+// Fields:
+//   - email: string (required, immutable, valid email, lowercase, matches doc ID)
+//   - active: bool (required) - whether this delegated admin account is active
+//   - addedBy: string (required, immutable, 1..254 chars) - creator identifier
+//   - createdAt: timestamp (required, immutable)
+//
+// Collection: announcements
+// Document ID: {id}
+// Fields:
+//   - title: string (required, 1..120 chars)
+//   - message: string (required, 1..1000 chars)
+//   - rewardCoins: int (required, 0..1000000)
+//   - rewardGems: int (required, 0..100000)
+//   - active: bool (required)
+//   - createdBy: string (required, immutable, 1..254 chars) - prefer non-PII label/UID
+//   - createdAt: timestamp (required, immutable)
+//
+// Collection: leaderboard
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - uid: string (required, immutable, matches path {uid} and request.auth.uid)
+//   - name: string (required, 1..16 chars)
+//   - country: string (required, exact 2 uppercase ASCII letters, ISO 3166-1 alpha-2)
+//   - score: int (required, 0..10000000)
+//   - frameId: string (required, 1..32 chars)
+//   - updatedAt: timestamp (required, must equal request.time)
+//
+// Collection: gift_keys
+// Document ID: {code} (uppercase alphanumeric + '_' / '-', 3..40 chars)
+// Fields:
+//   - code: string (required, immutable, matches path {code} and format ^[A-Z0-9_-]+$)
+//   - active: bool (required)
+//   - maxUses: int (required, 0..10000000; 0 means unlimited)
+//   - usedCount: int (required, 0 on create; 0..10000000; players may only increment by +1 atomically)
+//   - rewardCoins: int (required, 0..1000000)
+//   - rewardGems: int (required, 0..100000)
+//   - rewardBoosters: map (required, keys subset of ['undo', 'hold', 'override', 'hint'], each int 0..1000)
+//   - rewardThemeId: string|null (required, null or string <= 40 chars)
+//   - createdBy: string (required, immutable, 1..254 chars)
+//   - createdAt: timestamp (required, immutable)
+//
+// Subcollection: gift_keys/{code}/redemptions
+// Document ID: {uid} (Firebase Auth UID of redeeming player)
+// Fields:
+//   - uid: string (required, immutable, matches path {uid} and request.auth.uid)
+//   - code: string (required, immutable, matches parent {code})
+//   - redeemedAt: timestamp (required, immutable, must equal request.time)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Authentication & Authority Helpers
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Safely checks for email/password sign-in without throwing on anonymous tokens.
+    function isEmailPassword() {
+      return isSignedIn() &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        'firebase' in request.auth.token &&
+        request.auth.token.firebase.sign_in_provider == 'password';
+    }
+
+    // NOTE: Deliberately does NOT require email_verified == true because admin
+    // accounts are provisioned manually in the Firebase Console.
+    function isFounderAdmin() {
+      return isEmailPassword() &&
+        request.auth.token.email.lower() == 'yunuscelix6@gmail.com';
+    }
+
+    function isAdmin() {
+      return isFounderAdmin() || (
+        isEmailPassword() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())).data.active == true
+      );
+    }
+
+    // ===============================================================
+    // Generic Validation Helpers
+    // ===============================================================
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 5 &&
+        email.size() <= 254 &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidIntRange(val, minVal, maxVal) {
+      return val is int && val >= minVal && val <= maxVal;
+    }
+
+    function isValidGiftCode(code) {
+      return code is string &&
+        code.size() >= 3 &&
+        code.size() <= 40 &&
+        code.matches('^[A-Z0-9_-]+$');
+    }
+
+    function isValidBoosterCount(boosters, key) {
+      return !(key in boosters) || isValidIntRange(boosters[key], 0, 1000);
+    }
+
+    function isValidRewardBoosters(boosters) {
+      return boosters is map &&
+        boosters.keys().hasOnly(['undo', 'hold', 'override', 'hint']) &&
+        isValidBoosterCount(boosters, 'undo') &&
+        isValidBoosterCount(boosters, 'hold') &&
+        isValidBoosterCount(boosters, 'override') &&
+        isValidBoosterCount(boosters, 'hint');
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidAdmin(data, docEmail) {
+      let allowedFields = ['email', 'active', 'addedBy', 'createdAt'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        docEmail == docEmail.lower() &&
+        isValidEmail(data.email) &&
+        data.email == data.email.lower() &&
+        data.email == docEmail &&
+        data.active is bool &&
+        isValidString(data.addedBy, 1, 254) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      let allowedFields = [
+        'title',
+        'message',
+        'rewardCoins',
+        'rewardGems',
+        'active',
+        'createdBy',
+        'createdAt'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        isValidString(data.title, 1, 120) &&
+        isValidString(data.message, 1, 1000) &&
+        isValidIntRange(data.rewardCoins, 0, 1000000) &&
+        isValidIntRange(data.rewardGems, 0, 100000) &&
+        data.active is bool &&
+        isValidString(data.createdBy, 1, 254) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, pathUid) {
+      let allowedFields = ['uid', 'name', 'country', 'score', 'frameId', 'updatedAt'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        data.uid == pathUid &&
+        isValidString(data.name, 1, 16) &&
+        data.country is string &&
+        data.country.size() == 2 &&
+        data.country.matches('^[A-Z]{2}$') &&
+        isValidIntRange(data.score, 0, 10000000) &&
+        isValidString(data.frameId, 1, 32) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidGiftKey(data, pathCode) {
+      let allowedFields = [
+        'code',
+        'active',
+        'maxUses',
+        'usedCount',
+        'rewardCoins',
+        'rewardGems',
+        'rewardBoosters',
+        'rewardThemeId',
+        'createdBy',
+        'createdAt'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        isValidGiftCode(pathCode) &&
+        isValidGiftCode(data.code) &&
+        data.code == pathCode &&
+        data.active is bool &&
+        isValidIntRange(data.maxUses, 0, 10000000) &&
+        isValidIntRange(data.usedCount, 0, 10000000) &&
+        isValidIntRange(data.rewardCoins, 0, 1000000) &&
+        isValidIntRange(data.rewardGems, 0, 100000) &&
+        isValidRewardBoosters(data.rewardBoosters) &&
+        (data.rewardThemeId == null || isValidString(data.rewardThemeId, 0, 40)) &&
+        isValidString(data.createdBy, 1, 254) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGiftKeyPlayerRedemption(code) {
+      return isSignedIn() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedCount']) &&
+        resource.data.active == true &&
+        resource.data.maxUses is int &&
+        resource.data.usedCount is int &&
+        (resource.data.maxUses == 0 || resource.data.usedCount < resource.data.maxUses) &&
+        request.resource.data.usedCount is int &&
+        request.resource.data.usedCount == resource.data.usedCount + 1 &&
+        !exists(/databases/$(database)/documents/gift_keys/$(code)/redemptions/$(request.auth.uid)) &&
+        existsAfter(/databases/$(database)/documents/gift_keys/$(code)/redemptions/$(request.auth.uid));
+    }
+
+    function isValidRedemption(data, pathCode, pathUid) {
+      let allowedFields = ['uid', 'code', 'redeemedAt'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        data.uid is string &&
+        data.uid == pathUid &&
+        data.code is string &&
+        data.code == pathCode &&
+        data.redeemedAt == request.time;
+    }
+
+    function isValidRedemptionAtomicParent(code, uid) {
+      let redemptionPath = /databases/$(database)/documents/gift_keys/$(code)/redemptions/$(uid);
+      let parentPath = /databases/$(database)/documents/gift_keys/$(code);
+      let parentBefore = get(parentPath);
+      let parentAfter = getAfter(parentPath);
+      return !exists(redemptionPath) &&
+        parentBefore != null &&
+        parentAfter != null &&
+        parentBefore.data.active == true &&
+        parentBefore.data.maxUses is int &&
+        parentBefore.data.usedCount is int &&
+        parentAfter.data.usedCount is int &&
+        (parentBefore.data.maxUses == 0 || parentBefore.data.usedCount < parentBefore.data.maxUses) &&
+        parentAfter.data.usedCount == parentBefore.data.usedCount + 1;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /admins/{email} {
+      // Only the founder admin can enumerate/manage admins; an email/password user
+      // may read only their own document to check active admin status.
+      allow get: if isFounderAdmin() ||
+        (isEmailPassword() && request.auth.token.email.lower() == email);
+      allow list: if isFounderAdmin();
+      allow create: if isFounderAdmin() &&
+        isValidAdmin(request.resource.data, email);
+      allow update: if isFounderAdmin() &&
+        isValidAdmin(request.resource.data, email) &&
+        request.resource.data.email == resource.data.email &&
+        request.resource.data.addedBy == resource.data.addedBy &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isFounderAdmin();
+    }
+
+    match /announcements/{id} {
+      // Supports queries filtering active == true and ordering by createdAt desc.
+      allow read: if isSignedIn();
+      allow create: if isAdmin() &&
+        isValidAnnouncement(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidAnnouncement(request.resource.data) &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /leaderboard/{uid} {
+      // Supports global (orderBy score desc) and country (where country == X, orderBy score desc) queries.
+      allow read: if isSignedIn();
+      allow create: if isOwner(uid) &&
+        isValidLeaderboardEntry(request.resource.data, uid);
+      allow update: if isOwner(uid) &&
+        isValidLeaderboardEntry(request.resource.data, uid) &&
+        request.resource.data.uid == resource.data.uid;
+      allow delete: if isAdmin();
+    }
+
+    match /gift_keys/{code} {
+      // Players may fetch a specific code to redeem it, but cannot list all codes.
+      allow get: if isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidGiftKey(request.resource.data, code) &&
+        request.resource.data.usedCount == 0;
+      allow update: if isValidGiftKeyPlayerRedemption(code) || (
+        isAdmin() &&
+        isValidGiftKey(request.resource.data, code) &&
+        request.resource.data.code == resource.data.code &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        request.resource.data.createdAt == resource.data.createdAt
+      );
+      allow delete: if isAdmin();
+
+      match /redemptions/{uid} {
+        allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+        allow list: if isAdmin();
+        allow create: if isOwner(uid) &&
+          isValidRedemption(request.resource.data, code, uid) &&
+          isValidRedemptionAtomicParent(code, uid);
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
+    }
+
+    // Default deny catch-all.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

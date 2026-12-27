@@ -1,5 +1,5 @@
 /**
- * Procedural Web Audio API synthesizer tuned for PACK IN Tactile Acrylic material feel.
+ * Procedural Web Audio API synthesizer tuned for BLOCK IN JAM Tactile Acrylic material feel.
  * Warm wood/resin clacks, smooth cartridge glides, crisp mechanical switch clicks.
  */
 class SoundEngine {

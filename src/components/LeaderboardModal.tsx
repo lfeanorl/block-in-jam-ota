@@ -85,6 +85,7 @@ export function LeaderboardModal({
   const { t, lang } = useI18n();
   const [scope, setScope] = useState<LeaderboardScope>('global');
   const [data, setData] = useState<LeaderboardResult | null>(null);
+  const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(profile.nickname);
   const [draftCountry, setDraftCountry] = useState(profile.countryCode);
@@ -92,8 +93,12 @@ export function LeaderboardModal({
 
   useEffect(() => {
     let alive = true;
+    setLoading(true);
     fetchLeaderboard(scope, profile, activeFrameId, endlessHighScore).then((res) => {
-      if (alive) setData(res);
+      if (alive) {
+        setData(res);
+        setLoading(false);
+      }
     });
     return () => {
       alive = false;
@@ -127,8 +132,9 @@ export function LeaderboardModal({
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: theme.surface.modalBackdrop,
-        backdropFilter: 'blur(4px)',
+        backgroundColor: theme.isDark ? 'rgba(4, 8, 18, 0.78)' : 'rgba(22, 26, 34, 0.6)',
+        backdropFilter: 'blur(8px)',
+        WebkitBackdropFilter: 'blur(8px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -149,7 +155,8 @@ export function LeaderboardModal({
           borderRadius: 24,
           backgroundColor: theme.surface.modalCard,
           border: `1.5px solid ${theme.surface.modalBorder}`,
-          boxShadow: `0 6px 0 ${theme.surface.modalLip}, 0 24px 50px rgba(0,0,0,0.34)`,
+          boxShadow: `0 6px 0 ${theme.surface.modalLip}, 0 24px 50px rgba(0,0,0,0.42)`,
+          isolation: 'isolate',
           padding: 15,
           display: 'flex',
           flexDirection: 'column',
@@ -408,14 +415,54 @@ export function LeaderboardModal({
             paddingRight: 2,
           }}
         >
-          {data?.entries.map((entry) => {
+          {loading ? (
+            <div style={{ padding: '32px 14px', textAlign: 'center', fontSize: 12.5, fontWeight: 700, color: theme.text.secondary }}>
+              {t('lb.loading')}
+            </div>
+          ) : data?.error ? (
+            <div
+              data-testid="leaderboard-empty"
+              style={{
+                padding: '30px 14px',
+                borderRadius: 16,
+                backgroundColor: theme.shell.cardTop,
+                border: `1px solid ${theme.surface.panelBorder}`,
+                textAlign: 'center',
+                fontSize: 12,
+                fontWeight: 700,
+                color: theme.text.secondary,
+              }}
+            >
+              <div style={{ fontSize: 28, marginBottom: 8 }}>🌐</div>
+              {t('lb.error')}
+            </div>
+          ) : !data || data.entries.length === 0 ? (
+            <div
+              data-testid="leaderboard-empty"
+              style={{
+                padding: '32px 16px',
+                borderRadius: 16,
+                backgroundColor: theme.shell.cardTop,
+                border: `1px solid ${theme.surface.panelBorder}`,
+                textAlign: 'center',
+                fontSize: 12.5,
+                fontWeight: 700,
+                color: theme.text.secondary,
+                lineHeight: 1.45,
+              }}
+            >
+              <div style={{ fontSize: 30, marginBottom: 8 }}>🏆</div>
+              {t('lb.empty')}
+            </div>
+          ) : (
+            data.entries.map((entry) => {
             const medal =
               entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : entry.rank === 3 ? '🥉' : null;
             const isTop3 = entry.rank <= 3;
 
             return (
               <div
-                key={`${scope}-${entry.rank}-${entry.nickname}`}
+                key={`${scope}-${entry.uid ?? entry.rank}`}
                 data-lb-row={entry.rank}
                 style={{
                   display: 'flex',
@@ -477,15 +524,16 @@ export function LeaderboardModal({
                     flexShrink: 0,
                   }}
                 >
-                  {entry.score.toLocaleString('tr-TR')}
+                  {entry.score.toLocaleString(lang)}
                 </div>
               </div>
             );
-          })}
+          })
+          )}
         </div>
 
         {/* Sticky Bottom "Your Rank" Bar when outside Top 100 */}
-        {data && !data.isInTop100 && (
+        {data && !loading && !data.isInTop100 && (
           <div
             data-testid="leaderboard-sticky-me"
             style={{
@@ -512,7 +560,9 @@ export function LeaderboardModal({
                   whiteSpace: 'nowrap',
                 }}
               >
-                #{data.playerEntry.rank.toLocaleString('tr-TR')}
+                {data.playerEntry.rank > 0
+                  ? `#${data.playerEntry.rank.toLocaleString(lang)}`
+                  : t('lb.unranked')}
               </span>
               <AvatarBadge nickname={profile.nickname} frameId={activeFrameId} size={30} />
               <div style={{ minWidth: 0 }}>
@@ -528,12 +578,14 @@ export function LeaderboardModal({
                 >
                   {country.flag} {profile.nickname}
                 </div>
-                <div
-                  data-testid="leaderboard-points-to-100"
-                  style={{ fontSize: 9.5, fontWeight: 800, color: theme.text.secondary }}
-                >
-                  {t('lb.toTop100', { pts: data.pointsToTop100.toLocaleString(lang) })}
-                </div>
+                {data.pointsToTop100 > 0 && (
+                  <div
+                    data-testid="leaderboard-points-to-100"
+                    style={{ fontSize: 9.5, fontWeight: 800, color: theme.text.secondary }}
+                  >
+                    {t('lb.toTop100', { pts: data.pointsToTop100.toLocaleString(lang) })}
+                  </div>
+                )}
               </div>
             </div>
             <div
@@ -544,7 +596,7 @@ export function LeaderboardModal({
                 flexShrink: 0,
               }}
             >
-              {endlessHighScore.toLocaleString('tr-TR')}
+              {endlessHighScore.toLocaleString(lang)}
             </div>
           </div>
         )}
