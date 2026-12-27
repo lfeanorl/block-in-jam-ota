@@ -5,6 +5,7 @@ import { DE } from './locales/de';
 import { ES } from './locales/es';
 import { FR } from './locales/fr';
 import { PT } from './locales/pt';
+import { notifyLocalSaveWrite } from '../services/persistenceService';
 
 export type LangCode = 'tr' | 'en' | 'de' | 'es' | 'fr' | 'pt';
 
@@ -57,12 +58,24 @@ export function getLang(): LangCode {
   return currentLang;
 }
 
+export function reloadLanguageFromStorage(): void {
+  const next = detectInitialLang();
+  currentLang = next;
+  try {
+    if (typeof document !== 'undefined') document.documentElement.lang = next;
+  } catch {
+    // Ignore
+  }
+  for (const fn of listeners) fn(currentLang);
+}
+
 export function setLang(next: LangCode): void {
   if (!(next in DICTS)) return;
   currentLang = next;
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem(LANG_STORAGE_KEY, next);
+      notifyLocalSaveWrite();
     }
     if (typeof document !== 'undefined') {
       document.documentElement.lang = next;

@@ -33,7 +33,7 @@ import {
   getValidExtractionWalls,
 } from './GateSystem';
 
-export const TOTAL_LEVELS = 100;
+export const TOTAL_LEVELS = 200;
 
 function createRng(seed: number): () => number {
   let a = seed >>> 0;
@@ -100,7 +100,7 @@ export function getCoinRewardForDifficulty(difficulty: DifficultyTier): number {
 }
 
 export interface GeneratorOptions {
-  gridSize: 3 | 4 | 5 | 6;
+  gridSize: 3 | 4 | 5 | 6 | 7 | 8;
   seed: number;
   minRequiredSlides: number;
   maxQueueDepth?: number;
@@ -710,15 +710,21 @@ export function generateLevelFromSeed(
         ? SHAPE_POOL_WITH_L
         : SHAPE_POOL_FULL;
 
-  const maxQueue = opts.maxQueueDepth ?? (opts.gridSize >= 5 ? 3 : 2);
-  const maxAttempts = opts.gridSize === 6 ? 700 : 500;
+  const maxQueue = opts.maxQueueDepth ?? (opts.gridSize >= 8 ? 4 : opts.gridSize >= 5 ? 3 : 2);
+  const maxAttempts = opts.gridSize >= 8 ? 900 : opts.gridSize >= 6 ? 700 : 500;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const attemptRng = createRng(opts.seed + attempt * 7919);
     const pillars = pickPillarPositions(opts.gridSize, opts.pillarCount ?? 0, attemptRng);
     if ((opts.pillarCount ?? 0) > 0 && pillars.length < (opts.pillarCount ?? 0)) continue;
 
-    const tiling = generateFullTiling(opts.gridSize, attemptRng, pool, pillars);
+    const tiling = generateFullTiling(
+      opts.gridSize,
+      attemptRng,
+      pool,
+      pillars,
+      opts.gridSize >= 8 ? 320 : 160
+    );
     if (!tiling) continue;
 
     if (opts.preferredPiecesMin && tiling.length < opts.preferredPiecesMin) continue;
@@ -1086,7 +1092,7 @@ export function buildTutorialLevel1(): LevelConfig {
 interface CampaignBlueprint {
   id: number;
   name: string;
-  gridSize: 4 | 5 | 6;
+  gridSize: 4 | 5 | 6 | 7 | 8;
   mode: RuleMode;
   difficulty: DifficultyTier;
   coinReward: number;
@@ -1115,6 +1121,9 @@ const GROUP_TITLES: Record<number, string[]> = {
   6: ['Sayaçlı Kapı', 'Zamanlı Kilit', 'Geri Sayım', 'Kilit Sırası'],
   7: ['Buzlu Bloklar', 'Soğuk Hamle', 'Buz Çözücü', 'Kristal Kutu'],
   8: ['Ustalık Kasası', 'Hibrit Zekâ', 'Çelik Akış', 'Büyük Sınav'],
+  9: ['Raylı Sütunlar', 'Çelik Raylar', 'Akıcı Labirent', 'Kombine Hat'],
+  10: ['Buzul Kilitleri', 'Çift Renk Taktik', 'Soğuk Sayaç', 'Donmuş Kasa'],
+  11: ['Usta Kasa Serisi', 'Büyük Mimari', 'Zirve Sınavı', 'Efsane Kasa'],
 };
 
 /**
@@ -1297,34 +1306,117 @@ function getBlueprint(id: number): CampaignBlueprint {
   }
 
   // Chapter 8: 65–100 Mastery & Hybrids (5x5 relief breathers, 6x6 tactical & boss vaults)
-  const gridSize: 4 | 5 | 6 = isBoss ? 6 : isRelief ? 5 : id >= 80 || id % 2 === 0 ? 6 : 5;
-  const combo = id % 4;
+  if (id <= 100) {
+    const gridSize: 4 | 5 | 6 = isBoss ? 6 : isRelief ? 5 : id >= 80 || id % 2 === 0 ? 6 : 5;
+    const combo = id % 4;
+    return {
+      id,
+      name: isBoss ? `Boss Kasa ${id}` : GROUP_TITLES[8][(id - 65) % GROUP_TITLES[8].length],
+      gridSize,
+      mode,
+      difficulty,
+      coinReward,
+      seed,
+      minRequiredSlides: 2,
+      moveBuffer,
+      shapePool: id >= 85 && !isRelief ? 'full' : 'withL',
+      targetCount: isBoss || (!isRelief && combo === 0) ? 2 : 0,
+      railCount: isBoss || (!isRelief && combo === 1) ? 2 : 0,
+      plateCount: isBoss || (!isRelief && combo === 2) ? 1 : 0,
+      pillarCount: isBoss || (!isRelief && id >= 75) ? 2 : combo === 3 ? 1 : 0,
+      counterCount: isBoss || (!isRelief && (combo === 0 || combo === 2)) ? 1 : 0,
+      iceCount: isBoss || combo === 1 || combo === 3 ? 1 : 0,
+      mechanics: isBoss
+        ? ['pillar', 'counter', 'ice', 'plate']
+        : combo === 0
+          ? ['target', 'counter']
+          : combo === 1
+            ? ['rail', 'ice']
+            : combo === 2
+              ? ['plate', 'counter']
+              : ['pillar', 'ice'],
+    };
+  }
+
+  // Chapter 9: 101–130 Combined Rail + Fixed Pillar Vaults (6x6 & 7x7)
+  if (id <= 130) {
+    const gridSize: 6 | 7 = isBoss || (id >= 115 && !isRelief) ? 7 : 6;
+    const railCount = isBoss ? 3 : isRelief ? 1 : 2;
+    const pillarCount = gridSize === 7 ? 3 : 2;
+    const targetCount = !isRelief && id % 3 === 0 ? 2 : 0;
+    return {
+      id,
+      name: isBoss ? `Boss Kasa ${id}` : GROUP_TITLES[9][(id - 101) % GROUP_TITLES[9].length],
+      gridSize,
+      mode,
+      difficulty,
+      coinReward,
+      seed,
+      minRequiredSlides: 2,
+      moveBuffer: isBoss ? 5 : isHard ? 4 : 6,
+      shapePool: isRelief ? 'withL' : 'full',
+      railCount,
+      pillarCount,
+      targetCount,
+      mechanics: targetCount > 0 ? ['rail', 'pillar', 'target'] : ['rail', 'pillar'],
+    };
+  }
+
+  // Chapter 10: 131–170 Ice + Counter-Lock + Dual-Color Tactical Vaults (7x7)
+  if (id <= 170) {
+    const gridSize: 6 | 7 = isRelief ? 6 : 7;
+    const iceCount = isBoss ? 2 : 1;
+    const counterCount = isBoss || id % 2 === 0 ? 2 : 1;
+    const targetCount = isBoss || !isRelief ? 2 : 0;
+    const pillarCount = gridSize === 7 ? 2 : 1;
+    return {
+      id,
+      name: isBoss ? `Boss Kasa ${id}` : GROUP_TITLES[10][(id - 131) % GROUP_TITLES[10].length],
+      gridSize,
+      mode,
+      difficulty,
+      coinReward,
+      seed,
+      minRequiredSlides: 2,
+      moveBuffer: isBoss ? 5 : isHard ? 4 : 6,
+      shapePool: 'withL',
+      iceCount,
+      counterCount,
+      targetCount,
+      pillarCount,
+      mechanics: targetCount > 0 ? ['ice', 'counter', 'target'] : ['ice', 'counter', 'pillar'],
+    };
+  }
+
+  // Chapter 11: 171–200 Master Vault Series (7x7 & 8x8, high-reward Bosses)
+  const gridSize: 7 | 8 = isBoss || (!isRelief && id >= 182 && id % 2 === 0) ? 8 : 7;
+  const masterReward = isBoss ? 150 : isHard ? 75 : 35;
+  const railCount = isBoss || id % 3 === 0 ? 2 : 1;
+  const counterCount = isBoss || id % 2 === 1 ? 1 : 0;
+  const iceCount = isBoss || id % 2 === 0 ? 1 : 0;
+  const targetCount = isBoss || id % 4 === 0 ? 2 : 0;
+  const plateCount = isBoss ? 1 : 0;
+  const mechanics: MechanicTag[] = isBoss
+    ? ['pillar', 'rail', 'counter', 'ice']
+    : ['pillar', 'rail', iceCount > 0 ? 'ice' : 'counter'];
   return {
     id,
-    name: isBoss ? `Boss Kasa ${id}` : GROUP_TITLES[8][(id - 65) % GROUP_TITLES[8].length],
+    name: isBoss ? `Usta Boss ${id}` : GROUP_TITLES[11][(id - 171) % GROUP_TITLES[11].length],
     gridSize,
     mode,
     difficulty,
-    coinReward,
+    coinReward: masterReward,
     seed,
     minRequiredSlides: 2,
-    moveBuffer,
-    shapePool: id >= 85 && !isRelief ? 'full' : 'withL',
-    targetCount: isBoss || (!isRelief && combo === 0) ? 2 : 0,
-    railCount: isBoss || (!isRelief && combo === 1) ? 2 : 0,
-    plateCount: isBoss || (!isRelief && combo === 2) ? 1 : 0,
-    pillarCount: isBoss || (!isRelief && id >= 75) ? 2 : combo === 3 ? 1 : 0,
-    counterCount: isBoss || (!isRelief && (combo === 0 || combo === 2)) ? 1 : 0,
-    iceCount: isBoss || combo === 1 || combo === 3 ? 1 : 0,
-    mechanics: isBoss
-      ? ['pillar', 'counter', 'ice', 'plate']
-      : combo === 0
-        ? ['target', 'counter']
-        : combo === 1
-          ? ['rail', 'ice']
-          : combo === 2
-            ? ['plate', 'counter']
-            : ['pillar', 'ice'],
+    moveBuffer: gridSize === 8 ? 6 : isBoss ? 5 : isHard ? 4 : 5,
+    shapePool: gridSize === 8 ? 'withL' : 'full',
+    pillarCount: gridSize === 8 ? 4 : 3,
+    railCount,
+    counterCount,
+    iceCount,
+    targetCount,
+    plateCount,
+    mechanics,
   };
 }
 

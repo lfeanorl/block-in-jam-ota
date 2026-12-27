@@ -1,5 +1,6 @@
 import type { LevelConfig, WinRewardSummary } from '../core/types';
 import type { ThemeDefinition } from '../core/ThemeConfig';
+import { TOTAL_LEVELS } from '../core/LevelGenerator';
 import { useI18n } from '../i18n';
 
 interface WinModalProps {
@@ -24,7 +25,7 @@ export function WinModal({
   onReplay,
 }: WinModalProps) {
   const { t } = useI18n();
-  const isFinalLevel = level.id >= 100;
+  const isFinalLevel = level.id >= TOTAL_LEVELS;
 
   return (
     <div

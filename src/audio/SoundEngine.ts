@@ -295,6 +295,63 @@ class SoundEngine {
       osc.stop(start + 0.36);
     });
   }
+
+  /**
+   * 7) Short airy whoosh when flicking a block quickly across the board.
+   */
+  playFlickWhoosh(): void {
+    const ctx = this.ensureReady();
+    if (!ctx || !this.noiseBuffer) return;
+
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.setValueAtTime(2.6, now);
+    filter.frequency.setValueAtTime(520, now);
+    filter.frequency.exponentialRampToValueAtTime(1650, now + 0.09);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.11, now + 0.018);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.115);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.getOutputNode(ctx));
+    src.start(now);
+    src.stop(now + 0.125);
+  }
+
+  /**
+   * 8) Energetic harmonic burst for Color Vacuum, Overdrive, Lightning, Prism & Golden Vault.
+   */
+  playSpecialBlast(): void {
+    const ctx = this.ensureReady();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const notes = [440, 554.37, 659.25, 880, 1108.73];
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.036;
+      const osc = ctx.createOscillator();
+      osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.06, start + 0.24);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.17, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.34);
+
+      osc.connect(gain);
+      gain.connect(this.getOutputNode(ctx));
+      osc.start(start);
+      osc.stop(start + 0.36);
+    });
+  }
 }
 
 export const soundEngine = new SoundEngine();

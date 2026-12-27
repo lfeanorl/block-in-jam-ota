@@ -1,3 +1,5 @@
+import { notifyLocalSaveWrite } from '../services/persistenceService';
+
 export interface GameSettings {
   sfxEnabled: boolean;
   sfxVolume: number; // 0..100
@@ -66,6 +68,7 @@ export function saveSettings(settings: GameSettings): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
     window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    notifyLocalSaveWrite();
   } catch {
     // Ignore storage quota or privacy mode errors
   }
@@ -117,6 +120,13 @@ export class SettingsStore {
       }
     } catch {
       // Ignore unsupported environments
+    }
+  }
+
+  reloadFromStorage(): void {
+    this.settings = loadSettings();
+    for (const listener of this.listeners) {
+      listener(this.settings);
     }
   }
 }

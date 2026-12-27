@@ -54,6 +54,15 @@ rules_version = '2';
 //   - code: string (required, immutable, matches parent {code})
 //   - redeemedAt: timestamp (required, immutable, must equal request.time)
 //
+// Collection: playerSaves
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - uid: string (required, immutable, matches path {uid} and request.auth.uid)
+//   - schemaVersion: int (required, 1..100)
+//   - updatedAtMs: int (required, >= 0)
+//   - payload: string (required, 2..200000 chars) - JSON backup bundle string
+//   - updatedAt: timestamp (required, must equal request.time)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -279,6 +288,20 @@ service cloud.firestore {
         parentAfter.data.usedCount == parentBefore.data.usedCount + 1;
     }
 
+    function isValidPlayerSave(data, pathUid) {
+      let allowedFields = ['uid', 'schemaVersion', 'updatedAtMs', 'payload', 'updatedAt'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        data.uid == pathUid &&
+        isValidIntRange(data.schemaVersion, 1, 100) &&
+        data.updatedAtMs is int &&
+        data.updatedAtMs >= 0 &&
+        isValidString(data.payload, 2, 200000) &&
+        data.updatedAt == request.time;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -349,6 +372,18 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isAdmin();
       }
+    }
+
+    match /playerSaves/{uid} {
+      // Owner-only cloud backup bundle; no enumeration or cross-user access.
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create: if isOwner(uid) &&
+        isValidPlayerSave(request.resource.data, uid);
+      allow update: if isOwner(uid) &&
+        isValidPlayerSave(request.resource.data, uid) &&
+        request.resource.data.uid == resource.data.uid;
+      allow delete: if isOwner(uid);
     }
 
     // Default deny catch-all.

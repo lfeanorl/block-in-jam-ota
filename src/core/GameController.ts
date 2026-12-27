@@ -24,6 +24,7 @@ import {
 } from './GateSystem';
 import { TOTAL_LEVELS, computeNextHint, getLevelById } from './LevelGenerator';
 import { economyStore, getStreakBonus, type EconomyStore } from './EconomyStore';
+import { notifyLocalSaveWrite } from '../services/persistenceService';
 
 const STORAGE_KEY = 'pack_in_progress_v1';
 
@@ -31,9 +32,30 @@ export const TOTAL_CAMPAIGN_LEVELS = TOTAL_LEVELS;
 
 const DEFAULT_PROGRESS: SavedProgress = {
   lastLevelId: 1,
+  unlockedCampaignLevel: 1,
   muted: false,
   levels: {},
 };
+
+/**
+ * Computes the highest sequentially unlocked campaign level (1..TOTAL_CAMPAIGN_LEVELS).
+ * Derived additively from `max(stored, maxCompleted + 1)` so existing saves stay intact.
+ */
+export function computeUnlockedCampaignLevel(progress: SavedProgress): number {
+  let maxCompleted = 0;
+  for (const [idStr, rec] of Object.entries(progress.levels ?? {})) {
+    if (rec?.completed) {
+      const id = Number(idStr);
+      if (Number.isFinite(id) && id > maxCompleted) maxCompleted = Math.floor(id);
+    }
+  }
+  const derived = Math.min(TOTAL_CAMPAIGN_LEVELS, maxCompleted + 1);
+  const stored =
+    typeof progress.unlockedCampaignLevel === 'number' && Number.isFinite(progress.unlockedCampaignLevel)
+      ? Math.max(1, Math.min(TOTAL_CAMPAIGN_LEVELS, Math.floor(progress.unlockedCampaignLevel)))
+      : 1;
+  return Math.max(1, stored, derived);
+}
 
 export function loadProgress(): SavedProgress {
   try {
@@ -43,10 +65,16 @@ export function loadProgress(): SavedProgress {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_PROGRESS, levels: {} };
     const parsed = JSON.parse(raw) as Partial<SavedProgress>;
-    return {
+    const base: SavedProgress = {
       lastLevelId: typeof parsed.lastLevelId === 'number' ? parsed.lastLevelId : 1,
+      unlockedCampaignLevel:
+        typeof parsed.unlockedCampaignLevel === 'number' ? parsed.unlockedCampaignLevel : undefined,
       muted: Boolean(parsed.muted),
       levels: parsed.levels && typeof parsed.levels === 'object' ? parsed.levels : {},
+    };
+    return {
+      ...base,
+      unlockedCampaignLevel: computeUnlockedCampaignLevel(base),
     };
   } catch {
     return { ...DEFAULT_PROGRESS, levels: {} };
@@ -57,6 +85,7 @@ export function saveProgress(progress: SavedProgress): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+    notifyLocalSaveWrite();
   } catch {
     // Ignore storage errors
   }
@@ -227,9 +256,14 @@ export class GameController {
               : nextState.movesUsed;
           const bestStars = Math.max(prevStars, earnedStars) as 1 | 2 | 3;
 
+          const nextUnlocked = Math.min(
+            TOTAL_CAMPAIGN_LEVELS,
+            Math.max(computeUnlockedCampaignLevel(nextState.progress), nextState.level.id + 1)
+          );
           updatedProgress = {
             ...nextState.progress,
             lastLevelId: Math.min(TOTAL_CAMPAIGN_LEVELS, nextState.level.id + 1),
+            unlockedCampaignLevel: nextUnlocked,
             levels: {
               ...nextState.progress.levels,
               [nextState.level.id]: {
@@ -720,15 +754,24 @@ export class GameController {
     }
   }
 
-  selectLevel(levelId: number): void {
-    const level = getLevelById(levelId);
+  selectLevel(levelId: number, bypassLock = false): boolean {
+    const safeId = Math.floor(levelId);
+    const maxAllowed = bypassLock
+      ? TOTAL_CAMPAIGN_LEVELS
+      : computeUnlockedCampaignLevel(this.state.progress);
+    if (safeId < 1 || safeId > TOTAL_CAMPAIGN_LEVELS || safeId > maxAllowed) {
+      return false;
+    }
+    const level = getLevelById(safeId);
     const updatedProgress: SavedProgress = {
       ...this.state.progress,
       lastLevelId: level.id,
+      unlockedCampaignLevel: computeUnlockedCampaignLevel(this.state.progress),
     };
     saveProgress(updatedProgress);
     this.state = this.createInitialState(level, updatedProgress);
     this.emit();
+    return true;
   }
 
   selectCustomLevel(level: LevelConfig): void {
@@ -752,6 +795,7 @@ export class GameController {
     this.economy.resetEconomy();
     const freshProgress: SavedProgress = {
       lastLevelId: 1,
+      unlockedCampaignLevel: 1,
       muted: this.state.muted,
       levels: {},
     };
@@ -770,5 +814,15 @@ export class GameController {
     this.state = { ...this.state, muted: nextMuted, progress: updatedProgress };
     this.emit();
     return nextMuted;
+  }
+
+  reloadFromStorage(): void {
+    const progress = loadProgress();
+    this.state = {
+      ...this.state,
+      muted: progress.muted,
+      progress,
+    };
+    this.emit();
   }
 }

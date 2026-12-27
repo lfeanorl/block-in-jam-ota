@@ -14,6 +14,8 @@ import {
 } from '../core/EconomyStore';
 import { dailyStore } from '../core/DailyChallenge';
 import { defaultEconomyService, type ShopSku } from '../core/EconomyHook';
+import { wipeAllSavedData } from '../services/persistenceService';
+import { loadPlayerProfile } from '../core/LeaderboardService';
 import { settingsStore, type GameSettings } from '../core/SettingsStore';
 import { savePlayerProfile, syncPlayerLeaderboard, type PlayerProfile } from '../core/LeaderboardService';
 import { soundEngine } from '../audio/SoundEngine';
@@ -36,7 +38,7 @@ import { FailRescueModal, OutOfLivesModal, StarChestModal } from './EconomyModal
 import { WinModal } from './Modals';
 
 interface AppModalsProps {
-  screen: 'splash' | 'home' | 'levels' | 'game' | 'endless' | 'daily';
+  screen: 'splash' | 'home' | 'levels' | 'game' | 'endless' | 'color_exit' | 'color_clash' | 'vault_marathon' | 'color_tiles' | 'daily';
   controller: GameController;
   state: GameState;
   economy: EconomyState;
@@ -57,6 +59,8 @@ interface AppModalsProps {
   showAnnouncements: boolean;
   showRedeemKey: boolean;
   showAdminPanel: boolean;
+  adminUnlockAllLevels: boolean;
+  onToggleAdminUnlockAllLevels: (next: boolean) => void;
   pendingOtaUpdate: OtaUpdateInfo | null;
   announcements: AnnouncementRecord[];
   seenAnnouncementIds: string[];
@@ -86,10 +90,11 @@ interface AppModalsProps {
   setShowWinModal: (v: boolean) => void;
   setStarChestReward: (v: StarChestReward | null) => void;
   setProfile: (p: PlayerProfile) => void;
+  onColorTilesReset?: () => void;
   showNicknameModal: boolean;
   onSaveNickname: (p: PlayerProfile) => void;
   setActiveDailyDateKey: (k: string | null) => void;
-  setScreen: (s: 'splash' | 'home' | 'levels' | 'game' | 'endless' | 'daily') => void;
+  setScreen: (s: 'splash' | 'home' | 'levels' | 'game' | 'endless' | 'color_exit' | 'color_clash' | 'vault_marathon' | 'color_tiles' | 'daily') => void;
   tryStartLevel: (levelId: number) => void;
   handleAbandonOrGiveUp: (after: 'restart' | 'levels' | 'home') => void;
   handlePurchaseSku: (sku: ShopSku) => Promise<void>;
@@ -116,8 +121,12 @@ export function AppModals(p: AppModalsProps) {
           theme={p.theme}
           onUpdate={(partial) => settingsStore.updateSettings(partial)}
           onResetProgress={() => {
-            dailyStore.reset();
-            p.controller.resetProgress();
+            void wipeAllSavedData().finally(() => {
+              dailyStore.reset();
+              p.controller.resetProgress();
+              p.setProfile(loadPlayerProfile());
+              p.onColorTilesReset?.();
+            });
           }}
           onOpenRedeemKey={() => p.setShowRedeemKey(true)}
           onUpdateAvailable={p.onManualOtaFound}
@@ -195,6 +204,8 @@ export function AppModals(p: AppModalsProps) {
       {p.showAdminPanel && (
         <AdminPanelModal
           theme={p.theme}
+          unlockAllLevels={p.adminUnlockAllLevels}
+          onToggleUnlockAllLevels={p.onToggleAdminUnlockAllLevels}
           onClose={() => p.setShowAdminPanel(false)}
         />
       )}

@@ -8,9 +8,9 @@ import {
 } from 'firebase/auth';
 import {
   collection,
+  getDocs,
   getFirestore,
   limit,
-  onSnapshot,
   orderBy,
   query,
   where,
@@ -101,6 +101,54 @@ export function toMillis(value: unknown): number {
   return Date.now();
 }
 
+const ANNOUNCEMENTS_TTL_MS = 3 * 60 * 1000; // 3-minute in-memory cache
+let announcementsCache: { items: AnnouncementRecord[]; fetchedAtMs: number } | null = null;
+let announcementsInFlight: Promise<AnnouncementRecord[]> | null = null;
+
+async function fetchAnnouncementsOnce(db: Firestore): Promise<AnnouncementRecord[]> {
+  if (announcementsCache && Date.now() - announcementsCache.fetchedAtMs < ANNOUNCEMENTS_TTL_MS) {
+    return announcementsCache.items;
+  }
+  if (announcementsInFlight) return announcementsInFlight;
+
+  announcementsInFlight = (async () => {
+    const user = await ensureAnonymousAuth();
+    if (!user) return announcementsCache?.items ?? [];
+    const q = query(
+      collection(db, 'announcements'),
+      where('active', '==', true),
+      orderBy('createdAt', 'desc'),
+      limit(25)
+    );
+    const snap = await getDocs(q);
+    const items: AnnouncementRecord[] = snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        title: String(data.title ?? ''),
+        message: String(data.message ?? ''),
+        rewardCoins: Math.max(0, Math.floor(Number(data.rewardCoins ?? 0))),
+        rewardGems: Math.max(0, Math.floor(Number(data.rewardGems ?? 0))),
+        active: data.active !== false,
+        createdBy: String(data.createdBy ?? ''),
+        createdAtMs: toMillis(data.createdAt),
+      };
+    });
+    announcementsCache = { items, fetchedAtMs: Date.now() };
+    return items;
+  })()
+    .catch(() => announcementsCache?.items ?? [])
+    .finally(() => {
+      announcementsInFlight = null;
+    });
+
+  return announcementsInFlight;
+}
+
+/**
+ * Quota-safe announcements loader: uses one-shot `getDocs` + 3-minute TTL cache
+ * instead of keeping a persistent `onSnapshot` listener open per player.
+ */
 export function subscribeAnnouncements(
   onUpdate: (list: AnnouncementRecord[]) => void
 ): () => void {
@@ -111,43 +159,19 @@ export function subscribeAnnouncements(
   }
 
   let disposed = false;
-  let unsubSnap: (() => void) | null = null;
+  if (announcementsCache && Date.now() - announcementsCache.fetchedAtMs < ANNOUNCEMENTS_TTL_MS) {
+    onUpdate(announcementsCache.items);
+    return () => {
+      disposed = true;
+    };
+  }
 
-  void ensureAnonymousAuth().then((user) => {
-    if (disposed || !user) return;
-    const q = query(
-      collection(db, 'announcements'),
-      where('active', '==', true),
-      orderBy('createdAt', 'desc'),
-      limit(25)
-    );
-    unsubSnap = onSnapshot(
-      q,
-      (snap) => {
-        const items: AnnouncementRecord[] = snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            title: String(data.title ?? ''),
-            message: String(data.message ?? ''),
-            rewardCoins: Math.max(0, Math.floor(Number(data.rewardCoins ?? 0))),
-            rewardGems: Math.max(0, Math.floor(Number(data.rewardGems ?? 0))),
-            active: data.active !== false,
-            createdBy: String(data.createdBy ?? ''),
-            createdAtMs: toMillis(data.createdAt),
-          };
-        });
-        onUpdate(items);
-      },
-      () => {
-        // Keep last state silently on transient network/rules errors
-      }
-    );
+  void fetchAnnouncementsOnce(db).then((items) => {
+    if (!disposed) onUpdate(items);
   });
 
   return () => {
     disposed = true;
-    unsubSnap?.();
   };
 }
 
@@ -172,6 +196,7 @@ export function markAnnouncementSeen(id: string): string[] {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem(SEEN_ANNOUNCEMENTS_KEY, JSON.stringify(next));
+      void import('./persistenceService').then((m) => m.notifyLocalSaveWrite());
     }
   } catch {
     // Ignore storage errors

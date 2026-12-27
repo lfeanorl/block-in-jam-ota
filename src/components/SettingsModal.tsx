@@ -120,7 +120,7 @@ export function SettingsModal({
   onSecretAdminTrigger,
   onClose,
 }: SettingsModalProps) {
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetStep, setResetStep] = useState<0 | 1 | 2>(0);
   const [otaStatus, setOtaStatus] = useState<'idle' | 'checking' | 'up-to-date' | 'offline'>('idle');
   const { lang, setLang, t } = useI18n();
   const secretTrigger = useEasySecretAdminTrigger(onSecretAdminTrigger);
@@ -406,14 +406,14 @@ export function SettingsModal({
           </button>
         </div>
 
-        {/* 2-Step Reset Progress */}
+        {/* Double-Confirmed Reset Progress */}
         <div style={{ paddingTop: 10 }}>
-          {!confirmReset ? (
+          {resetStep === 0 && (
             <button
               type="button"
               className="tactile-btn"
               data-testid="setting-reset-btn"
-              onClick={() => setConfirmReset(true)}
+              onClick={() => setResetStep(1)}
               style={{
                 width: '100%',
                 height: 44,
@@ -428,9 +428,74 @@ export function SettingsModal({
             >
               {t('settings.reset')}
             </button>
-          ) : (
+          )}
+          {resetStep === 1 && (
             <div
               data-testid="setting-reset-confirm"
+              style={{
+                padding: 12,
+                borderRadius: 13,
+                backgroundColor: '#FEF3C7',
+                border: '1.5px solid #F59E0B',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              <p
+                style={{
+                  fontSize: 12.5,
+                  color: '#92400E',
+                  textAlign: 'center',
+                  lineHeight: 1.4,
+                  fontWeight: 700,
+                }}
+              >
+                {t('settings.resetConfirm')}
+              </p>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="tactile-btn"
+                  onClick={() => setResetStep(0)}
+                  style={{
+                    flex: 1,
+                    height: 36,
+                    borderRadius: 10,
+                    backgroundColor: theme.shell.cardBg,
+                    border: `1px solid ${theme.surface.panelBorder}`,
+                    boxShadow: `0 2px 0 ${theme.shell.cardLip}`,
+                    color: theme.text.primary,
+                    fontSize: 13,
+                    fontWeight: 800,
+                  }}
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  className="tactile-btn"
+                  data-testid="setting-reset-next-btn"
+                  onClick={() => setResetStep(2)}
+                  style={{
+                    flex: 1,
+                    height: 36,
+                    borderRadius: 10,
+                    backgroundColor: '#D97706',
+                    boxShadow: '0 2px 0 #92400E',
+                    color: '#FFFFFF',
+                    fontSize: 13,
+                    fontWeight: 800,
+                  }}
+                >
+                  {t('settings.resetContinue')}
+                </button>
+              </div>
+            </div>
+          )}
+          {resetStep === 2 && (
+            <div
+              data-testid="setting-reset-confirm-final"
               style={{
                 padding: 12,
                 borderRadius: 13,
@@ -447,16 +512,16 @@ export function SettingsModal({
                   color: '#8E1D21',
                   textAlign: 'center',
                   lineHeight: 1.4,
-                  fontWeight: 700,
+                  fontWeight: 800,
                 }}
               >
-                {t('settings.resetConfirm')}
+                {t('settings.resetFinalConfirm')}
               </p>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   type="button"
                   className="tactile-btn"
-                  onClick={() => setConfirmReset(false)}
+                  onClick={() => setResetStep(0)}
                   style={{
                     flex: 1,
                     height: 36,
@@ -477,7 +542,7 @@ export function SettingsModal({
                   data-testid="setting-reset-yes-btn"
                   onClick={() => {
                     onResetProgress();
-                    setConfirmReset(false);
+                    setResetStep(0);
                     onClose();
                   }}
                   style={{

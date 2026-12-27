@@ -1,5 +1,6 @@
 import type { LevelConfig } from '../core/types';
 import type { ThemeDefinition } from '../core/ThemeConfig';
+import { TOTAL_LEVELS } from '../core/LevelGenerator';
 import { useI18n } from '../i18n';
 
 interface TopBarProps {
@@ -84,7 +85,7 @@ export function TopBar({
                 whiteSpace: 'nowrap',
               }}
             >
-              {level.id > 100 ? t('topbar.dailyVault') : t('topbar.level', { id: level.id })}
+              {level.id > TOTAL_LEVELS ? t('topbar.dailyVault') : t('topbar.level', { id: level.id })}
             </span>
             {level.difficulty === 'hard' && (
               <span

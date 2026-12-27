@@ -146,7 +146,7 @@ export type SolutionStep =
 export interface LevelMeta {
   id: number;
   name: string;
-  gridSize: 3 | 4 | 5 | 6;
+  gridSize: 3 | 4 | 5 | 6 | 7 | 8;
   mode: RuleMode;
   difficulty: DifficultyTier;
   coinReward: number;
@@ -156,7 +156,7 @@ export interface LevelMeta {
 export interface LevelConfig {
   id: number;
   name: string;
-  gridSize: 3 | 4 | 5 | 6;
+  gridSize: 3 | 4 | 5 | 6 | 7 | 8;
   mode: RuleMode;
   difficulty: DifficultyTier;
   coinReward: number;
@@ -196,6 +196,7 @@ export interface LevelBestRecord {
 
 export interface SavedProgress {
   lastLevelId: number;
+  unlockedCampaignLevel?: number;
   muted: boolean;
   levels: Record<number, LevelBestRecord>;
 }

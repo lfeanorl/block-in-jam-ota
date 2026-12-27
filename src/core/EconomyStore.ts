@@ -1,6 +1,7 @@
 import type { BoosterType } from './types';
 import type { ThemeId } from './ThemeConfig';
 import type { BlockSkinId, ClearEffectId, ProfileFrameId } from './CosmeticRegistry';
+import { notifyLocalSaveWrite } from '../services/persistenceService';
 
 export const ECONOMY_STORAGE_KEY = 'pack_in_economy_v1';
 
@@ -460,6 +461,7 @@ function saveEconomyState(state: EconomyState): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
     window.localStorage.setItem(ECONOMY_STORAGE_KEY, JSON.stringify(state));
+    notifyLocalSaveWrite();
   } catch {
     // Ignore storage errors
   }
@@ -1038,6 +1040,14 @@ export class EconomyStore {
       ...DEFAULT_ECONOMY_STATE,
       lastLifeRegenTimestamp: Date.now(),
     }));
+  }
+
+  reloadFromStorage(): void {
+    this.state = loadEconomyState();
+    this.syncLifeRegen();
+    for (const listener of this.listeners) {
+      listener(this.state);
+    }
   }
 }
 

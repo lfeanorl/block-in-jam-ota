@@ -19,11 +19,24 @@ import type {
   Wall,
 } from '../core/types';
 import {
+  buildOccupancyGrid,
+  canPlaceAtInt,
   checkTargetCells,
   getShape,
   snapToNearestValidCell,
   stepContinuousDrag,
 } from '../core/GridEngine';
+import {
+  detectFlickDirection,
+  recordVelocitySample,
+  type VelocitySample,
+} from '../core/endlessModes/slidePhysics';
+import {
+  clearBoardInteractions,
+  markBoardInteractionEnd,
+  markBoardInteractionStart,
+  markBoardTouch,
+} from '../utils/backButtonGuard';
 import {
   checkGateEntry,
   getGateInwardVector,
@@ -59,6 +72,8 @@ interface GameBoardProps {
   winWaveActive: boolean;
   showGhostFootprint?: boolean;
   tapToEnter?: boolean;
+  enableFlick?: boolean;
+  goldenFrame?: boolean;
   onHaptic?: (pattern?: number | number[]) => void;
   onPullGate: (gateId: string) => {
     ok: boolean;
@@ -91,6 +106,7 @@ interface ActivePieceDrag {
   currentFx: number;
   currentFy: number;
   movedEnough: boolean;
+  samples?: VelocitySample[];
 }
 
 interface ActiveGateDrag {
@@ -137,6 +153,8 @@ export function GameBoard({
   winWaveActive,
   showGhostFootprint = true,
   tapToEnter = true,
+  enableFlick = false,
+  goldenFrame = false,
   onHaptic,
   onPullGate,
   onCommitSlide,
@@ -180,6 +198,7 @@ export function GameBoard({
 
   useEffect(() => {
     return () => {
+      clearBoardInteractions();
       timersRef.current.forEach((id) => window.clearTimeout(id));
       timersRef.current = [];
     };
@@ -200,15 +219,22 @@ export function GameBoard({
     return () => ro.disconnect();
   }, []);
 
+  const hasSideGates = useMemo(
+    () => gates.some((g) => g.wall === 'left' || g.wall === 'right'),
+    [gates]
+  );
+
   const layout = useMemo(() => {
-    const framePad = containerSize.w <= 420 ? 9 : 12;
+    const framePad = containerSize.w <= 420 ? (gridSize >= 8 ? 7 : 9) : 12;
     const gateGap = GATE_GAP_FROM_FRAME;
-    const availW = Math.max(220, containerSize.w - 12);
+    const sideSafeMargin = hasSideGates ? 28 : 8;
+    const availW = Math.max(200, containerSize.w - sideSafeMargin * 2);
     const availH = Math.max(220, containerSize.h - 8);
     const maxSquare = Math.min(availW, availH, 540);
 
+    const minGate = gridSize >= 8 ? 26 : GATE_THICKNESS_MIN;
     const gateThickness = Math.max(
-      GATE_THICKNESS_MIN,
+      minGate,
       Math.min(GATE_THICKNESS_MAX, Math.round(maxSquare * 0.088))
     );
     const totalOuterBorder = (framePad + gateGap + gateThickness) * 2;
@@ -220,7 +246,7 @@ export function GameBoard({
     const gridOffset = gateGap + gateThickness + framePad;
 
     return { cellSize, gridPx, framePx, stagePx, gridOffset, gateThickness, gateGap, framePad };
-  }, [containerSize.w, containerSize.h, gridSize]);
+  }, [containerSize.w, containerSize.h, gridSize, hasSideGates]);
 
   const plateActiveMap = useMemo(
     () => getPlateActivationMap(placedPieces, pressurePlates),
@@ -352,6 +378,7 @@ export function GameBoard({
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       e.stopPropagation();
       soundEngine.unlock();
+      markBoardInteractionStart(e.pointerId);
 
       // Handle Booster Targeting: Hold Pick
       if (boosterMode === 'hold_pick') {
@@ -418,6 +445,7 @@ export function GameBoard({
         currentFx: piece.x,
         currentFy: piece.y,
         movedEnough: false,
+        samples: enableFlick ? [{ x: e.clientX, y: e.clientY, t: performance.now() }] : undefined,
       };
       setDraggingPieceId(piece.id);
       setHoveredGateId(null);
@@ -482,6 +510,7 @@ export function GameBoard({
         }
       }
 
+      markBoardInteractionStart(e.pointerId);
       dragRef.current = {
         mode: 'gate',
         pointerId: e.pointerId,
@@ -500,6 +529,7 @@ export function GameBoard({
       const drag = dragRef.current;
       if (!drag || drag.pointerId !== e.pointerId) return;
       if (status !== 'playing') return;
+      markBoardTouch();
 
       const cell = layout.cellSize;
       if (cell <= 0) return;
@@ -580,6 +610,9 @@ export function GameBoard({
         return;
       }
 
+      if (drag.samples && enableFlick) {
+        recordVelocitySample(drag.samples, e.clientX, e.clientY, performance.now());
+      }
       const targetFx = drag.originFx + (e.clientX - drag.startClientX) / cell;
       const targetFy = drag.originFy + (e.clientY - drag.startClientY) / cell;
 
@@ -643,6 +676,7 @@ export function GameBoard({
 
   const handleStagePointerUp = useCallback(
     (e: ReactPointerEvent<HTMLDivElement>) => {
+      markBoardInteractionEnd(e.pointerId);
       const drag = dragRef.current;
       if (!drag || drag.pointerId !== e.pointerId) return;
 
@@ -663,7 +697,7 @@ export function GameBoard({
         );
         if (
           tapToEnter &&
-          dist <= Math.max(18, layout.cellSize * 0.42) &&
+          dist <= Math.max(22, layout.cellSize * 0.48) &&
           status === 'playing'
         ) {
           const gate = gatesRef.current.find((g) => g.id === drag.gateId);
@@ -708,7 +742,7 @@ export function GameBoard({
       const piece = placedRef.current.find((p) => p.id === drag.pieceId);
       if (!piece) return;
 
-      const snapped = snapToNearestValidCell(
+      let snapped = snapToNearestValidCell(
         gridSize,
         piece,
         drag.currentFx,
@@ -717,15 +751,51 @@ export function GameBoard({
         pillarsRef.current
       );
 
+      let flickAxis: 'x' | 'y' | null = null;
+      if (enableFlick && drag.samples) {
+        const flick = detectFlickDirection(drag.samples, layout.cellSize, performance.now());
+        if (flick) {
+          const allowed =
+            !piece.axisLock ||
+            (piece.axisLock === 'horizontal' && flick.axis === 'x') ||
+            (piece.axisLock === 'vertical' && flick.axis === 'y');
+          if (allowed) {
+            const occ = buildOccupancyGrid(gridSize, placedRef.current, piece.id, pillarsRef.current);
+            const sh = getShape(piece.shapeId);
+            let cx = snapped.x;
+            let cy = snapped.y;
+            let steps = 0;
+            while (canPlaceAtInt(gridSize, sh, cx + flick.dx, cy + flick.dy, occ)) {
+              cx += flick.dx;
+              cy += flick.dy;
+              steps += 1;
+            }
+            if (steps > 0) {
+              snapped = { x: cx, y: cy };
+              flickAxis = flick.axis;
+              soundEngine.playFlickWhoosh();
+            }
+          }
+        }
+      }
+
       applyPieceTransform(piece.id, snapped.x, snapped.y, false);
       if (snapped.x !== piece.x || snapped.y !== piece.y) {
         soundEngine.playBlockClack();
         const ln = Date.now() + Math.random();
-        setLandAnim({ pieceId: piece.id, nonce: ln });
-        const lt = window.setTimeout(() => {
-          setLandAnim((cur) => (cur && cur.nonce === ln ? null : cur));
-        }, 250);
-        timersRef.current.push(lt);
+        if (flickAxis) {
+          setSquashAnim({ pieceId: piece.id, axis: flickAxis, nonce: ln });
+          const st = window.setTimeout(() => {
+            setSquashAnim((cur) => (cur && cur.nonce === ln ? null : cur));
+          }, 190);
+          timersRef.current.push(st);
+        } else {
+          setLandAnim({ pieceId: piece.id, nonce: ln });
+          const lt = window.setTimeout(() => {
+            setLandAnim((cur) => (cur && cur.nonce === ln ? null : cur));
+          }, 250);
+          timersRef.current.push(lt);
+        }
         const slideRes = onCommitSlide(piece.id, snapped.x, snapped.y);
         if (slideRes.plateActivated) {
           window.setTimeout(() => soundEngine.playLatchClick(), 70);
@@ -780,8 +850,12 @@ export function GameBoard({
         alignItems: 'center',
         justifyContent: 'center',
         gap: 6,
-        paddingLeft: 'max(6px, env(safe-area-inset-left))',
-        paddingRight: 'max(6px, env(safe-area-inset-right))',
+        paddingLeft: hasSideGates
+          ? 'max(28px, env(safe-area-inset-left))'
+          : 'max(6px, env(safe-area-inset-left))',
+        paddingRight: hasSideGates
+          ? 'max(28px, env(safe-area-inset-right))'
+          : 'max(6px, env(safe-area-inset-right))',
         paddingTop: 2,
         paddingBottom: 2,
         overflow: 'hidden',
@@ -793,6 +867,7 @@ export function GameBoard({
 
       <div
         ref={stageRef}
+        onPointerDown={() => markBoardTouch()}
         onPointerMove={handleStagePointerMove}
         onPointerUp={handleStagePointerUp}
         onPointerCancel={handleStagePointerUp}
@@ -833,12 +908,14 @@ export function GameBoard({
             height: layout.framePx,
             borderRadius: theme.metrics.frameBorderRadius,
             background: `linear-gradient(175deg, ${theme.board.frameOuter}, ${theme.board.frameInner})`,
-            border: `1.5px solid ${
-              winWaveActive ? theme.mechanics.ledActive : theme.board.frameBorder
+            border: `${goldenFrame ? 2.5 : 1.5}px solid ${
+              winWaveActive ? theme.mechanics.ledActive : goldenFrame ? '#F5A623' : theme.board.frameBorder
             }`,
             boxShadow: winWaveActive
               ? `0 6px 0 ${theme.board.frameLip}, 0 0 28px rgba(24,178,107,0.45), 0 18px 34px ${theme.board.frameShadow}, inset 0 1.5px 0 ${theme.board.frameBevelLight}`
-              : `0 6px 0 ${theme.board.frameLip}, 0 18px 34px ${theme.board.frameShadow}, inset 0 1.5px 0 ${theme.board.frameBevelLight}, inset 0 -2px 0 rgba(0,0,0,0.16)`,
+              : goldenFrame
+                ? `0 6px 0 #B45309, 0 0 26px rgba(245,166,35,0.48), 0 18px 34px ${theme.board.frameShadow}, inset 0 1.5px 0 rgba(254,240,138,0.85)`
+                : `0 6px 0 ${theme.board.frameLip}, 0 18px 34px ${theme.board.frameShadow}, inset 0 1.5px 0 ${theme.board.frameBevelLight}, inset 0 -2px 0 rgba(0,0,0,0.16)`,
             padding: layout.framePad,
             transition: 'border-color 220ms ease, box-shadow 220ms ease',
           }}

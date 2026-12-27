@@ -7,6 +7,8 @@ interface EndlessTopBarProps {
   economy: EconomyState;
   score: number;
   wave: number;
+  bestScoreOverride?: number;
+  metaLabelOverride?: string;
   onFinishClick: () => void;
 }
 
@@ -15,6 +17,8 @@ export function EndlessTopBar({
   economy,
   score,
   wave,
+  bestScoreOverride,
+  metaLabelOverride,
   onFinishClick,
 }: EndlessTopBarProps) {
   const { t } = useI18n();
@@ -63,7 +67,7 @@ export function EndlessTopBar({
           {score}
         </div>
         <div style={{ fontSize: 9.5, fontWeight: 700, color: theme.text.secondary, whiteSpace: 'nowrap' }}>
-          {t('endless.meta', { best: Math.max(economy.endlessHighScore, score), wave })}
+          {metaLabelOverride ?? t('endless.meta', { best: Math.max(bestScoreOverride ?? economy.endlessHighScore, score), wave })}
         </div>
       </div>
 

@@ -8,6 +8,9 @@ interface EndlessGameOverModalProps {
   coinReward: number;
   isNewRecord: boolean;
   rescueUsed: boolean;
+  titleOverride?: string;
+  rescueLabelOverride?: string;
+  rescueAdLabelOverride?: string;
   onRescueCoins: () => void;
   onRescueAd: () => Promise<void>;
   onOpenLeaderboard: () => void;
@@ -20,6 +23,9 @@ export function EndlessGameOverModal({
   coinReward,
   isNewRecord,
   rescueUsed,
+  titleOverride,
+  rescueLabelOverride,
+  rescueAdLabelOverride,
   onRescueCoins,
   onRescueAd,
   onOpenLeaderboard,
@@ -59,7 +65,7 @@ export function EndlessGameOverModal({
         }}
       >
         <h2 style={{ fontSize: 22, fontWeight: 900, color: theme.text.primary }}>
-          {t('endless.gameOver')}
+          {titleOverride ?? t('endless.gameOver')}
         </h2>
         {isNewRecord && (
           <span
@@ -107,7 +113,7 @@ export function EndlessGameOverModal({
                 fontWeight: 900,
               }}
             >
-              {t('endless.rescue', { cost: ENDLESS_RESCUE_COST })}
+              {rescueLabelOverride ?? t('endless.rescue', { cost: ENDLESS_RESCUE_COST })}
             </button>
             <button
               type="button"
@@ -123,7 +129,7 @@ export function EndlessGameOverModal({
                 fontWeight: 800,
               }}
             >
-              {t('endless.rescueAd')}
+              {rescueAdLabelOverride ?? t('endless.rescueAd')}
             </button>
           </>
         )}

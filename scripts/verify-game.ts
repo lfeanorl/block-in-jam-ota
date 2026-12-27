@@ -38,6 +38,9 @@ import {
   generateDailyLevel,
 } from '../src/core/DailyChallenge';
 import { THEME_CATALOG, THEME_REGISTRY } from '../src/core/ThemeConfig';
+import { getAllColorTilesLevels } from '../src/core/colorTiles/colorTilesLevels';
+import { clearMergedColorsInGrid } from '../src/core/colorTiles/colorTilesEngine';
+import { solveColorTilesBFS } from '../src/core/colorTiles/colorTilesSolver';
 import {
   BLOCK_SKIN_CATALOG,
   CLEAR_EFFECT_CATALOG,
@@ -47,11 +50,11 @@ import type { GateState, PlacedPiece } from '../src/core/types';
 
 console.log('=== BLOCK IN JAM v1.0.1 Verification Suite ===\n');
 
-// 1. 100 Levels: strictly `moves` mode (zero timers!) + sawtooth curve
+// 1. 200 Levels: strictly `moves` mode (zero timers!) + sawtooth curve
 const metaList = getCampaignMetaList();
-assert.equal(metaList.length, 100, 'Must expose 100 level meta entries');
-assert.equal(metaList.filter((m) => m.difficulty === 'boss').length, 10, '10 Boss levels');
-assert.equal(metaList.filter((m) => m.difficulty === 'hard').length, 10, '10 Hard levels');
+assert.equal(metaList.length, 200, 'Must expose 200 level meta entries');
+assert.equal(metaList.filter((m) => m.difficulty === 'boss').length, 20, '20 Boss levels');
+assert.equal(metaList.filter((m) => m.difficulty === 'hard').length, 20, '20 Hard levels');
 assert(metaList.every((m) => m.mode === 'moves'), 'Every meta level must be moves mode');
 
 const t0 = performance.now();
@@ -65,13 +68,13 @@ for (const lvl of levels) {
 
   if (lvl.id % 10 === 0) {
     assert.equal(lvl.difficulty, 'boss');
-    assert.equal(lvl.coinReward, 100);
+    assert.equal(lvl.coinReward, lvl.id >= 171 ? 150 : 100);
   } else if (lvl.id % 10 === 5) {
     assert.equal(lvl.difficulty, 'hard');
-    assert.equal(lvl.coinReward, 50);
+    assert.equal(lvl.coinReward, lvl.id >= 171 ? 75 : 50);
   } else {
     assert.equal(lvl.difficulty, 'normal');
-    assert.equal(lvl.coinReward, 25);
+    assert.equal(lvl.coinReward, lvl.id >= 171 ? 35 : 25);
   }
 
   let blockCells = 0;
@@ -119,7 +122,7 @@ for (const lvl of levels) {
     `L${lvl.id} forward solutionSteps replay FAILED`
   );
 }
-console.log('[2] All 100/100 levels are moves-only, sawtooth-curved, and pass full forward replay!');
+console.log('[2] All 200/200 levels are moves-only, sawtooth-curved, and pass full forward replay!');
 
 // 2. Narrow-corridor drag physics (Campaign + Endless)
 // Valid non-overlapping start right outside a 1-row corridor between x=2..4 (y=0 & y=2 blocked)
@@ -251,5 +254,23 @@ const bronze = ds.claimMilestone('2026-12', 3);
 assert(bronze && bronze.coins === 100 && bronze.gems === 10);
 assert.equal(buildTutorialLevel1().moveLimit, 10);
 console.log('[6] Theme/Skin/Effect/Frame catalogs & Daily Vault passed');
+
+// 7. Color Tiles: 100/100 BFS-verified solvable levels
+const ctLevels = getAllColorTilesLevels();
+assert.equal(ctLevels.length, 100, 'Must expose 100 Color Tiles levels');
+for (const ctl of ctLevels) {
+  assert.equal(
+    clearMergedColorsInGrid(ctl.grid, ctl.size).clearedColors.length,
+    0,
+    `CT #${ctl.id} must not start pre-merged`
+  );
+  const sol = solveColorTilesBFS(ctl.grid, ctl.size, 14000);
+  assert(sol.solvable, `CT #${ctl.id} must be solvable by BFS`);
+  assert(
+    sol.minMovesNeeded <= ctl.moveBudget,
+    `CT #${ctl.id} budget ${ctl.moveBudget} < minMoves ${sol.minMovesNeeded}`
+  );
+}
+console.log('[7] 100/100 Color Tiles levels BFS-verified solvable within move budget!');
 
 console.log('\nALL BLOCK IN JAM v1.0.1 CHECKS PASSED SUCCESSFULLY!');

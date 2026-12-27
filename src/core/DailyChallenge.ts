@@ -1,5 +1,6 @@
 import type { BoosterType, LevelConfig, MechanicTag } from './types';
 import { generateLevelFromSeed } from './LevelGenerator';
+import { notifyLocalSaveWrite } from '../services/persistenceService';
 
 export const DAILY_STORAGE_KEY = 'pack_in_daily_v1';
 export const DAILY_UNLOCK_PAST_COST = 50;
@@ -78,6 +79,7 @@ function saveDailyState(s: DailySaveState): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
     window.localStorage.setItem(DAILY_STORAGE_KEY, JSON.stringify(s));
+    notifyLocalSaveWrite();
   } catch {
     // Ignore storage errors
   }
@@ -264,6 +266,11 @@ export class DailyStore {
       unlockedPastDates: [],
       claimedMilestones: {},
     });
+  }
+
+  reloadFromStorage(): void {
+    this.state = loadDailyState();
+    for (const fn of this.listeners) fn(this.state);
   }
 }
 

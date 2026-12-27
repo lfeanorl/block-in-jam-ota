@@ -441,7 +441,77 @@ button:focus-visible {
 
 .line-blast-flash { animation: lineBlastFlash 0.36s ease-out forwards; }
 .crumb-pop-burst { animation: crumbPopBurst 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+@keyframes spawnWarnPulse {
+  0%, 100% { opacity: 0.32; transform: scale(0.94); }
+  50% { opacity: 0.78; transform: scale(1); }
+}
+
+@keyframes clashGlowPulse {
+  0%, 100% { filter: brightness(1.05) drop-shadow(0 0 6px rgba(255,255,255,0.6)); }
+  50% { filter: brightness(1.32) drop-shadow(0 0 14px rgba(255,255,255,0.95)); }
+}
+
+@keyframes exitSlideBurst {
+  0% { opacity: 1; transform: translate3d(var(--ex0), var(--ey0), 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(var(--ex1), var(--ey1), 0) scale(0.84); }
+}
+
+.spawn-warn-pulse { animation: spawnWarnPulse 1.15s ease-in-out infinite; }
+.clash-glow-pulse { animation: clashGlowPulse 0.7s ease-in-out infinite; }
+.exit-slide-burst { animation: exitSlideBurst 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+@keyframes marathonVaultEnter {
+  0% { opacity: 0; transform: translateX(26px) scale(0.97); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+.marathon-vault-enter { animation: marathonVaultEnter 0.28s cubic-bezier(0.22, 1.18, 0.36, 1) forwards; }
 .combo-float-up { animation: comboFloatUp 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+/* Endless Mode Polish & Special VFX */
+@keyframes boardMicroShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-2.5px, 1.5px, 0); }
+  45% { transform: translate3d(2.5px, -1.5px, 0); }
+  70% { transform: translate3d(-1.5px, -1px, 0); }
+  85% { transform: translate3d(1.5px, 1px, 0); }
+}
+
+@keyframes gateArrowFlow {
+  0%, 100% { opacity: 0.42; transform: translate3d(var(--ax0, 0px), var(--ay0, 0px), 0); }
+  50% { opacity: 1; transform: translate3d(var(--ax1, 0px), var(--ay1, 0px), 0); }
+}
+
+@keyframes overdriveRainbow {
+  0% { filter: hue-rotate(0deg) brightness(1.12); }
+  50% { filter: hue-rotate(180deg) brightness(1.26); }
+  100% { filter: hue-rotate(360deg) brightness(1.12); }
+}
+
+@keyframes nearMatchPulse {
+  0%, 100% { transform: translate(-50%, -50%) scale(0.96); opacity: 0.88; }
+  50% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+}
+
+@keyframes lightningBeamFlash {
+  0% { opacity: 0; transform: scale(0.92); }
+  18% { opacity: 1; transform: scale(1); }
+  60% { opacity: 0.85; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.03); }
+}
+
+@keyframes riskRingPulse {
+  0%, 100% { opacity: 0.55; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+
+.board-micro-shake { animation: boardMicroShake 0.17s ease-out; }
+.gate-arrow-flow { animation: gateArrowFlow 0.72s ease-in-out infinite; }
+.overdrive-rainbow { animation: overdriveRainbow 1.8s linear infinite; }
+.near-match-pulse { animation: nearMatchPulse 0.85s ease-in-out infinite; }
+.lightning-beam-flash { animation: lightningBeamFlash 0.36s ease-out forwards; }
+.risk-ring-pulse { animation: riskRingPulse 0.85s ease-in-out infinite; }
 
 .level-grid-scroll::-webkit-scrollbar { width: 5px; }
 .level-grid-scroll::-webkit-scrollbar-track { background: transparent; }

@@ -30,10 +30,17 @@ export function useSecretTapTrigger(
 
 interface AdminPanelModalProps {
   theme: ThemeDefinition;
+  unlockAllLevels?: boolean;
+  onToggleUnlockAllLevels?: (next: boolean) => void;
   onClose: () => void;
 }
 
-export function AdminPanelModal({ theme, onClose }: AdminPanelModalProps) {
+export function AdminPanelModal({
+  theme,
+  unlockAllLevels = false,
+  onToggleUnlockAllLevels,
+  onClose,
+}: AdminPanelModalProps) {
   const { t } = useI18n();
   const [session, setSession] = useState<AdminSession | null>(null);
   const [checking, setChecking] = useState(true);
@@ -255,6 +262,57 @@ export function AdminPanelModal({ theme, onClose }: AdminPanelModalProps) {
           </form>
         ) : (
           <>
+            {/* Admin-Only Local Test Switch (never visible to normal players, defaults false) */}
+            {onToggleUnlockAllLevels && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  padding: '8px 11px',
+                  borderRadius: 11,
+                  backgroundColor: unlockAllLevels
+                    ? theme.isDark ? 'rgba(245,158,11,0.2)' : '#FEF3C7'
+                    : theme.surface.button,
+                  border: `1.5px solid ${unlockAllLevels ? '#F59E0B' : theme.surface.panelBorder}`,
+                  flexShrink: 0,
+                }}
+              >
+                <span style={{ fontSize: 11.5, fontWeight: 900, color: theme.text.primary }}>
+                  🔓 {t('admin.unlockAllLevels')}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={unlockAllLevels}
+                  data-testid="admin-unlock-all-toggle"
+                  onClick={() => onToggleUnlockAllLevels(!unlockAllLevels)}
+                  style={{
+                    width: 44,
+                    height: 24,
+                    borderRadius: 999,
+                    backgroundColor: unlockAllLevels ? '#10B981' : theme.board.cavityBg,
+                    padding: 2,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: unlockAllLevels ? 'flex-end' : 'flex-start',
+                    flexShrink: 0,
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 20,
+                      height: 20,
+                      borderRadius: '50%',
+                      backgroundColor: '#FFFFFF',
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.25)',
+                    }}
+                  />
+                </button>
+              </div>
+            )}
+
             <div
               style={{
                 display: 'flex',

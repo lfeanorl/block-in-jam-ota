@@ -56,16 +56,33 @@ function buildMergedCells(
   return rects;
 }
 
+export interface EndlessPieceRenderOpts {
+  distinctOutline?: boolean;
+  riskCountdown?: number;
+  petrifiedTurns?: number;
+  specialKind?: 'lightning' | 'prism';
+}
+
 export function renderEndlessPieceSvg(
   piece: Pick<EndlessPiece, 'id' | 'cells' | 'width' | 'height' | 'colorKey' | 'axisLock' | 'iceCount'>,
   cellSize: number,
   theme: ThemeDefinition,
   skinId: BlockSkinId,
-  isDragging = false
+  isDragging = false,
+  opts?: EndlessPieceRenderOpts
 ) {
   const tokens = theme.blocks[piece.colorKey];
   const cellSet = new Set(piece.cells.map((c) => `${c.dx},${c.dy}`));
-  const inset = Math.max(1.5, cellSize * 0.055);
+  const distinctOutline = Boolean(opts?.distinctOutline);
+  const riskCountdown = opts?.riskCountdown ?? 0;
+  const petrifiedTurns = opts?.petrifiedTurns ?? 0;
+  const specialKind = opts?.specialKind;
+  const isPetrified = petrifiedTurns > 0;
+  const isPrism = specialKind === 'prism';
+  const isLightning = specialKind === 'lightning';
+  const inset = distinctOutline
+    ? Math.max(2.6, cellSize * 0.085)
+    : Math.max(1.5, cellSize * 0.055);
   const r = getSkinCornerRadius(skinId, cellSize, 0.2, 5);
   const depth = Math.max(4, Math.min(6, cellSize * 0.135));
   const w = piece.width * cellSize;
@@ -77,6 +94,8 @@ export function renderEndlessPieceSvg(
   const radId = `ep-rad-${uid}`;
   const glossId = `ep-gloss-${uid}`;
   const railId = `ep-rail-${uid}`;
+  const prismId = `ep-prism-${uid}`;
+  const stoneId = `ep-stone-${uid}`;
 
   const bodyRects = buildMergedCells(piece.cells, cellSize, inset, r, topOffsetY);
   const depthRects = buildMergedCells(piece.cells, cellSize, inset, r, depth * 0.58);
@@ -94,6 +113,20 @@ export function renderEndlessPieceSvg(
   }
   const ax = anchor.dx * cellSize + cellSize / 2;
   const ay = anchor.dy * cellSize + cellSize / 2 + topOffsetY;
+
+  const outerEdges: Array<{ key: string; x1: number; y1: number; x2: number; y2: number }> = [];
+  if (distinctOutline) {
+    for (const c of piece.cells) {
+      const xL = c.dx * cellSize + inset;
+      const xR = (c.dx + 1) * cellSize - inset;
+      const yT = c.dy * cellSize + inset + topOffsetY;
+      const yB = (c.dy + 1) * cellSize - inset + topOffsetY;
+      if (!cellSet.has(`${c.dx},${c.dy - 1}`)) outerEdges.push({ key: `t-${c.dx}-${c.dy}`, x1: xL, y1: yT, x2: xR, y2: yT });
+      if (!cellSet.has(`${c.dx},${c.dy + 1}`)) outerEdges.push({ key: `b-${c.dx}-${c.dy}`, x1: xL, y1: yB, x2: xR, y2: yB });
+      if (!cellSet.has(`${c.dx - 1},${c.dy}`)) outerEdges.push({ key: `l-${c.dx}-${c.dy}`, x1: xL, y1: yT, x2: xL, y2: yB });
+      if (!cellSet.has(`${c.dx + 1},${c.dy}`)) outerEdges.push({ key: `r-${c.dx}-${c.dy}`, x1: xR, y1: yT, x2: xR, y2: yB });
+    }
+  }
 
   return (
     <svg
@@ -139,19 +172,71 @@ export function renderEndlessPieceSvg(
             <stop offset="100%" stopColor="#475569" />
           </linearGradient>
         )}
+        {isPrism && (
+          <linearGradient id={prismId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={w} y2={h}>
+            <stop offset="0%" stopColor="#38BDF8" />
+            <stop offset="30%" stopColor="#A78BFA" />
+            <stop offset="60%" stopColor="#F472B6" />
+            <stop offset="85%" stopColor="#FBBF24" />
+            <stop offset="100%" stopColor="#34D399" />
+          </linearGradient>
+        )}
+        {isPetrified && (
+          <linearGradient id={stoneId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={w} y2={h}>
+            <stop offset="0%" stopColor="#94A3B8" />
+            <stop offset="55%" stopColor="#64748B" />
+            <stop offset="100%" stopColor="#475569" />
+          </linearGradient>
+        )}
         <BlockSkinDefs skinId={skinId} uniqueId={`e-${uid}`} width={w} height={h} />
       </defs>
 
       <g>
         {depthRects.map((rc) => (
-          <rect key={`d-${rc.key}`} x={rc.x} y={rc.y} width={rc.w} height={rc.h} rx={rc.r} ry={rc.r} fill={tokens.sideDepth} />
+          <rect
+            key={`d-${rc.key}`}
+            x={rc.x}
+            y={rc.y}
+            width={rc.w}
+            height={rc.h}
+            rx={rc.r}
+            ry={rc.r}
+            fill={isPetrified ? '#334155' : isPrism ? '#5B21B6' : tokens.sideDepth}
+          />
         ))}
       </g>
 
       <g clipPath={`url(#${clipId})`}>
-        <rect x={0} y={-depth} width={w} height={h + depth * 2} fill={`url(#${gradId})`} />
+        <rect
+          x={0}
+          y={-depth}
+          width={w}
+          height={h + depth * 2}
+          fill={isPetrified ? `url(#${stoneId})` : isPrism ? `url(#${prismId})` : `url(#${gradId})`}
+        />
         <rect x={0} y={-depth} width={w} height={h + depth * 2} fill={`url(#${radId})`} />
         <polygon points={`0,${-depth} ${w * 0.85},${-depth} ${w * 0.22},${h} 0,${h}`} fill={`url(#${glossId})`} />
+
+        {isLightning && (
+          <g>
+            <rect x={0} y={-depth} width={w} height={h + depth * 2} fill="rgba(56,189,248,0.22)" />
+            <line x1={0} y1={topOffsetY} x2={w} y2={h + topOffsetY} stroke="rgba(254,240,138,0.75)" strokeWidth={3} />
+            <line x1={w} y1={topOffsetY} x2={0} y2={h + topOffsetY} stroke="rgba(255,255,255,0.6)" strokeWidth={1.8} />
+          </g>
+        )}
+
+        {isPrism && (
+          <g opacity={0.78}>
+            <polygon points={`${w / 2},${topOffsetY + inset} ${w - inset},${h / 2 + topOffsetY} ${w / 2},${h - inset + topOffsetY} ${inset},${h / 2 + topOffsetY}`} fill="rgba(255,255,255,0.34)" stroke="rgba(255,255,255,0.9)" strokeWidth={1.2} />
+          </g>
+        )}
+
+        {isPetrified && (
+          <g stroke="rgba(15,23,42,0.55)" strokeWidth={1.4} fill="none" strokeLinecap="round">
+            <polyline points={`${w * 0.16},${h * 0.12} ${w * 0.44},${h * 0.42} ${w * 0.35},${h * 0.68} ${w * 0.66},${h * 0.88}`} />
+            <line x1={w * 0.44} y1={h * 0.42} x2={w * 0.82} y2={h * 0.26} />
+          </g>
+        )}
 
         {/* Crisp top acrylic catchlight strip on top-exposed cells */}
         {piece.cells.map((c) => {
@@ -203,7 +288,36 @@ export function renderEndlessPieceSvg(
         )}
       </g>
 
-      {!piece.axisLock &&
+      {distinctOutline && (
+        <g pointerEvents="none">
+          {outerEdges.map((ed) => (
+            <line
+              key={`od-${ed.key}`}
+              x1={ed.x1}
+              y1={ed.y1}
+              x2={ed.x2}
+              y2={ed.y2}
+              stroke={theme.isDark ? 'rgba(6,10,20,0.92)' : 'rgba(22,26,34,0.72)'}
+              strokeWidth={2.2}
+              strokeLinecap="round"
+            />
+          ))}
+          {outerEdges.map((ed) => (
+            <line
+              key={`oi-${ed.key}`}
+              x1={ed.x1}
+              y1={ed.y1}
+              x2={ed.x2}
+              y2={ed.y2}
+              stroke="rgba(255,255,255,0.42)"
+              strokeWidth={0.9}
+              strokeLinecap="round"
+            />
+          ))}
+        </g>
+      )}
+
+      {!piece.axisLock && !isPetrified && !isLightning && !isPrism && riskCountdown <= 0 &&
         piece.cells.map((c) => (
           <circle
             key={`dim-${c.dx}-${c.dy}`}
@@ -213,6 +327,66 @@ export function renderEndlessPieceSvg(
             fill={tokens.innerRecess}
           />
         ))}
+
+      {riskCountdown > 0 && !isPetrified && (
+        <g>
+          <circle
+            cx={ax}
+            cy={ay}
+            r={Math.max(10, cellSize * 0.34)}
+            fill={riskCountdown <= 2 ? '#DC2626' : '#0F172A'}
+            fillOpacity={0.86}
+            stroke={riskCountdown <= 2 ? '#FCA5A5' : '#FDE047'}
+            strokeWidth={2.2}
+          />
+          <text
+            x={ax}
+            y={ay + Math.max(4, cellSize * 0.12)}
+            textAnchor="middle"
+            fontSize={Math.max(11, cellSize * 0.36)}
+            fontWeight={900}
+            fill="#FFFFFF"
+          >
+            {riskCountdown}
+          </text>
+        </g>
+      )}
+
+      {isPetrified && (
+        <g>
+          <rect
+            x={ax - 14}
+            y={ay - 9}
+            width={28}
+            height={18}
+            rx={9}
+            fill="#1E293B"
+            stroke="#CBD5E1"
+            strokeWidth={1.3}
+          />
+          <text x={ax} y={ay + 4} textAnchor="middle" fontSize={10} fontWeight={900} fill="#F8FAFC">
+            ⛨{petrifiedTurns}
+          </text>
+        </g>
+      )}
+
+      {isLightning && (
+        <g>
+          <circle cx={ax} cy={ay} r={Math.max(10, cellSize * 0.33)} fill="#0284C7" stroke="#FEF08A" strokeWidth={2} />
+          <text x={ax} y={ay + Math.max(4, cellSize * 0.14)} textAnchor="middle" fontSize={Math.max(13, cellSize * 0.42)} fontWeight={900} fill="#FEF08A">
+            ⚡
+          </text>
+        </g>
+      )}
+
+      {isPrism && (
+        <g>
+          <circle cx={ax} cy={ay} r={Math.max(10, cellSize * 0.33)} fill="rgba(15,23,42,0.58)" stroke="#FFFFFF" strokeWidth={2} />
+          <text x={ax} y={ay + Math.max(4, cellSize * 0.14)} textAnchor="middle" fontSize={Math.max(13, cellSize * 0.42)} fontWeight={900} fill="#FFFFFF">
+            ✦
+          </text>
+        </g>
+      )}
 
       {piece.axisLock && (() => {
         const horiz = piece.axisLock === 'horizontal';

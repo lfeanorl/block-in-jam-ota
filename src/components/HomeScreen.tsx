@@ -24,6 +24,8 @@ interface HomeScreenProps {
   onOpenLevels: () => void;
   onOpenShop: () => void;
   onOpenEndless: () => void;
+  onOpenColorTiles: () => void;
+  colorTilesLevel: number;
   onOpenDaily: () => void;
   onOpenDailyLogin: () => void;
   onOpenSpin: () => void;
@@ -49,6 +51,8 @@ export function HomeScreen({
   onOpenLevels,
   onOpenShop,
   onOpenEndless,
+  onOpenColorTiles,
+  colorTilesLevel,
   onOpenDaily,
   onOpenDailyLogin,
   onOpenSpin,
@@ -301,7 +305,7 @@ export function HomeScreen({
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          gap: 14,
+          gap: 11,
           zIndex: 5,
         }}
       >
@@ -461,7 +465,7 @@ export function HomeScreen({
         </div>
 
         {/* Action Stack */}
-        <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 9 }}>
+        <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 7 }}>
           <button
             type="button"
             className="tactile-btn"
@@ -469,7 +473,7 @@ export function HomeScreen({
             onClick={() => onPlay(continueLevelId)}
             style={{
               width: '100%',
-              height: 54,
+              height: 50,
               paddingInline: 12,
               borderRadius: 16,
               background: `linear-gradient(180deg, ${theme.shell.primaryCtaStart}, ${theme.shell.primaryCtaEnd})`,
@@ -494,7 +498,7 @@ export function HomeScreen({
             onClick={onOpenDaily}
             style={{
               width: '100%',
-              height: 50,
+              height: 46,
               paddingInline: 14,
               borderRadius: 14,
               background: `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
@@ -540,7 +544,7 @@ export function HomeScreen({
             onClick={onOpenEndless}
             style={{
               width: '100%',
-              height: 50,
+              height: 46,
               paddingInline: 14,
               borderRadius: 14,
               background: `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
@@ -565,6 +569,69 @@ export function HomeScreen({
             </div>
             <span style={{ fontSize: 10.5, fontWeight: 900, color: theme.blocks.cobalt.face, whiteSpace: 'nowrap', flexShrink: 0 }}>
               {t('home.best', { score: economy.endlessHighScore })}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="tactile-btn"
+            data-testid="home-color-tiles-btn"
+            onClick={onOpenColorTiles}
+            style={{
+              width: '100%',
+              height: 46,
+              paddingInline: 14,
+              borderRadius: 14,
+              background: `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
+              border: '1.5px solid #10B981',
+              boxShadow: `0 3px 0 ${theme.shell.cardLip}`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+              <span
+                style={{
+                  width: 22,
+                  height: 22,
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 2,
+                  flexShrink: 0,
+                }}
+                aria-hidden="true"
+              >
+                <span style={{ borderRadius: 3, backgroundColor: '#F59E0B' }} />
+                <span style={{ borderRadius: 3, backgroundColor: '#2563EB' }} />
+                <span style={{ borderRadius: 3, backgroundColor: '#E11D48' }} />
+                <span style={{ borderRadius: 3, backgroundColor: '#10B981' }} />
+              </span>
+              <div style={{ textAlign: 'left', minWidth: 0 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 900, color: theme.text.primary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {t('home.colorTiles')}
+                </div>
+                <div style={{ fontSize: 10, fontWeight: 700, color: theme.text.secondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {t('home.colorTilesSub')}
+                </div>
+              </div>
+            </div>
+            <span
+              data-testid="home-color-tiles-badge"
+              style={{
+                padding: '3px 8px',
+                borderRadius: 999,
+                backgroundColor: theme.isDark ? 'rgba(16,185,129,0.22)' : '#ECFDF5',
+                border: '1px solid #10B981',
+                color: theme.isDark ? '#6EE7B7' : '#047857',
+                fontSize: 9.5,
+                fontWeight: 900,
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              {t('home.colorTilesBadge', { id: colorTilesLevel })}
             </span>
           </button>
 
