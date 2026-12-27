@@ -1,4 +1,5 @@
 import type { ThemeSurfaceStyle } from '../../core/ThemeConfig';
+import { PremiumSurfaceTextures } from './PremiumSurfaceTextures';
 
 interface BoardSurfaceTextureProps {
   surfaceStyle: ThemeSurfaceStyle;
@@ -255,6 +256,13 @@ export function BoardSurfaceTexture({
             <line x1={0} y1={height * 0.68} x2={width} y2={height * 0.68} stroke="#172A1F" strokeWidth={1.2} opacity={0.4} />
           </g>
         )}
+
+        <PremiumSurfaceTextures
+          surfaceStyle={surfaceStyle}
+          width={width}
+          height={height}
+          radius={radius}
+        />
 
         {/* Universal subtle corner chamfer inner ring */}
         <rect

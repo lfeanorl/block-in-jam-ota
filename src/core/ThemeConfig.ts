@@ -31,6 +31,21 @@ export {
   GOLDEN_MIRAGE_THEME,
 } from './themes/celestialLiveThemes';
 
+export {
+  OBSIDIAN_GOLD_THEME,
+  AURORA_BOREALIS_THEME,
+} from './themes/luxuryThemes';
+
+export {
+  GLACIER_CRYSTAL_THEME,
+  SAHARA_SUNSET_THEME,
+} from './themes/elementalThemes';
+
+export {
+  ABYSSAL_CORAL_THEME,
+  MINIMAL_STUDIO_THEME,
+} from './themes/atelierThemes';
+
 import type { ThemeCatalogEntry, ThemeDefinition, ThemeId } from './themes/types';
 import {
   ARTISAN_WOOD_THEME,
@@ -52,6 +67,18 @@ import {
   COSMIC_NEBULA_THEME,
   GOLDEN_MIRAGE_THEME,
 } from './themes/celestialLiveThemes';
+import {
+  AURORA_BOREALIS_THEME,
+  OBSIDIAN_GOLD_THEME,
+} from './themes/luxuryThemes';
+import {
+  GLACIER_CRYSTAL_THEME,
+  SAHARA_SUNSET_THEME,
+} from './themes/elementalThemes';
+import {
+  ABYSSAL_CORAL_THEME,
+  MINIMAL_STUDIO_THEME,
+} from './themes/atelierThemes';
 
 export const THEME_REGISTRY: Record<ThemeId, ThemeDefinition> = {
   'tactile-acrylic': TACTILE_ACRYLIC_THEME,
@@ -66,6 +93,12 @@ export const THEME_REGISTRY: Record<ThemeId, ThemeDefinition> = {
   'cosmic-nebula': COSMIC_NEBULA_THEME,
   'golden-mirage': GOLDEN_MIRAGE_THEME,
   'bamboo-zen': BAMBOO_ZEN_THEME,
+  'obsidian-gold': OBSIDIAN_GOLD_THEME,
+  'aurora-borealis': AURORA_BOREALIS_THEME,
+  'glacier-crystal': GLACIER_CRYSTAL_THEME,
+  'sahara-sunset': SAHARA_SUNSET_THEME,
+  'abyssal-coral': ABYSSAL_CORAL_THEME,
+  'minimal-studio': MINIMAL_STUDIO_THEME,
 };
 
 export const THEME_CATALOG: ReadonlyArray<ThemeCatalogEntry> = [
@@ -172,6 +205,59 @@ export const THEME_CATALOG: ReadonlyArray<ThemeCatalogEntry> = [
     isLive: true,
     description: 'Parlayan yıldızlar & mor bulutsu',
     swatches: ['#0A0618', '#1F1142', '#A855F7', '#F472B6'],
+  },
+  {
+    id: 'obsidian-gold',
+    name: 'Obsidyen Altın',
+    priceCoins: 175,
+    currency: 'gems',
+    isLive: true,
+    description: 'Mat obsidyen & şampanya altını',
+    swatches: ['#0C0B0A', '#241F18', '#E2BA63', '#F5C451'],
+  },
+  {
+    id: 'aurora-borealis',
+    name: 'Kuzey Işıkları',
+    priceCoins: 185,
+    currency: 'gems',
+    isLive: true,
+    description: 'Arktik lacivert & aurora dalgası',
+    swatches: ['#061121', '#122947', '#34D399', '#A78BFA'],
+  },
+  {
+    id: 'glacier-crystal',
+    name: 'Buzul Kristal',
+    priceCoins: 135,
+    currency: 'gems',
+    isLive: true,
+    description: 'Ferah buzul & keskin kristal',
+    swatches: ['#EBF5FC', '#FFFFFF', '#0284C7', '#06B6D4'],
+  },
+  {
+    id: 'sahara-sunset',
+    name: 'Sahra Gün Batımı',
+    priceCoins: 145,
+    currency: 'gems',
+    isLive: true,
+    description: 'Sıcak terakota & kehribar akşam',
+    swatches: ['#241411', '#4A281D', '#FB923C', '#FBBF24'],
+  },
+  {
+    id: 'abyssal-coral',
+    name: 'Derin Mercan',
+    priceCoins: 155,
+    currency: 'gems',
+    isLive: true,
+    description: 'Biyolüminesan turkuaz & mercan',
+    swatches: ['#041A21', '#0D3844', '#2DD4BF', '#FF7A6B'],
+  },
+  {
+    id: 'minimal-studio',
+    name: 'Minimal Stüdyo',
+    priceCoins: 700,
+    currency: 'coins',
+    description: 'Sıcak fildişi & Bauhaus netliği',
+    swatches: ['#F7F5F0', '#18181B', '#E03A26', '#1E56C5'],
   },
 ];
 

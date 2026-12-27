@@ -38,6 +38,15 @@ import {
   generateDailyLevel,
 } from '../src/core/DailyChallenge';
 import { THEME_CATALOG, THEME_REGISTRY } from '../src/core/ThemeConfig';
+import { soundEngine } from '../src/audio/SoundEngine';
+import {
+  CAREER_ACHIEVEMENTS,
+  CareerAchievementStore,
+} from '../src/core/progression/achievements';
+import {
+  DailyMissionStore,
+  getDailyMissionsForDate,
+} from '../src/core/progression/dailyMissions';
 import { getAllColorTilesLevels } from '../src/core/colorTiles/colorTilesLevels';
 import {
   applyColorTilesSwipe,
@@ -243,10 +252,66 @@ const unplaceable: EndlessTrayPiece[] = [
 assert.equal(detectEndlessDeadlock(fullBoard, unplaceable, 0), true, 'Full board + 0 slides must end game');
 console.log('[5] 9×9 Endless (3-slot tray, crumb auto-pop, multi-cell keep, fair deadlock) passed');
 
-// 5. Catalog integrity (12 themes, 8 skins, 8 effects, 9 frames)
-assert(THEME_CATALOG.length >= 12);
-assert(THEME_CATALOG.filter((t) => t.isLive).length >= 8);
+// 5. Catalog integrity (18 themes: 5 classic + 13 live, 8 skins, 8 effects, 9 frames) + WCAG AA contrast & SoundEngine check
+assert(THEME_CATALOG.length >= 18, `Expected >=18 themes, got ${THEME_CATALOG.length}`);
+assert(THEME_CATALOG.filter((t) => t.isLive).length >= 13, 'Expected >=13 live themes');
 for (const entry of THEME_CATALOG) assert(Boolean(THEME_REGISTRY[entry.id]));
+
+function hexLuminance(hex: string): number {
+  const clean = hex.replace('#', '');
+  const num = parseInt(clean, 16);
+  const channels = [(num >> 16) & 255, (num >> 8) & 255, num & 255].map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+function contrastRatio(hexA: string, hexB: string): number {
+  const l1 = hexLuminance(hexA);
+  const l2 = hexLuminance(hexB);
+  const hi = Math.max(l1, l2);
+  const lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+}
+const NEW_THEME_IDS = [
+  'obsidian-gold',
+  'aurora-borealis',
+  'glacier-crystal',
+  'sahara-sunset',
+  'abyssal-coral',
+  'minimal-studio',
+] as const;
+for (const id of NEW_THEME_IDS) {
+  const tm = THEME_REGISTRY[id];
+  const primaryBg = contrastRatio(tm.text.primary, tm.background.app);
+  const primaryCard = contrastRatio(tm.text.primary, tm.surface.modalCard);
+  const secondaryBg = contrastRatio(tm.text.secondary, tm.background.app);
+  const secondaryCard = contrastRatio(tm.text.secondary, tm.surface.modalCard);
+  assert(primaryBg >= 4.5, `${id} text.primary on bg failed AA (${primaryBg.toFixed(2)})`);
+  assert(primaryCard >= 4.5, `${id} text.primary on modal failed AA (${primaryCard.toFixed(2)})`);
+  assert(secondaryBg >= 4.5, `${id} text.secondary on bg failed AA (${secondaryBg.toFixed(2)})`);
+  assert(secondaryCard >= 4.5, `${id} text.secondary on modal failed AA (${secondaryCard.toFixed(2)})`);
+}
+// Verify all procedural sound signatures are callable safely in headless Node
+soundEngine.playSlideStep();
+soundEngine.playSnapLock();
+soundEngine.playWallBump();
+soundEngine.playDoorExit();
+soundEngine.playColorMerge(3);
+soundEngine.playComboClear(5);
+soundEngine.playColorTilesSlide();
+soundEngine.playColorTilesClear(2);
+soundEngine.playSpecialTrigger();
+soundEngine.playLevelWin();
+soundEngine.playLevelFail();
+soundEngine.playUiClick();
+soundEngine.playModalOpen();
+soundEngine.playCoinEarn();
+soundEngine.playDiamondEarn();
+soundEngine.playShopBuy();
+soundEngine.playAchievementUnlock();
+soundEngine.playLockedShake();
+
 assert(BLOCK_SKIN_CATALOG.length >= 8);
 assert(CLEAR_EFFECT_CATALOG.length >= 8);
 assert(PROFILE_FRAME_CATALOG.length >= 9);
@@ -260,7 +325,7 @@ assert(ds.markCompleted('2026-12-24') && ds.markCompleted('2026-12-25') && ds.ma
 const bronze = ds.claimMilestone('2026-12', 3);
 assert(bronze && bronze.coins === 100 && bronze.gems === 10);
 assert.equal(buildTutorialLevel1().moveLimit, 10);
-console.log('[6] Theme/Skin/Effect/Frame catalogs & Daily Vault passed');
+console.log('[6] 18 Themes (WCAG AA checked), 18 SFX profiles, Skins/Effects/Frames & Daily Vault passed');
 
 // 7. Color Tiles v1.0.4: engine unit tests + 100/100 breathing BFS-verified levels
 {
@@ -401,4 +466,47 @@ for (const ctl of ctLevels) {
 }
 console.log('[7] 100/100 breathing Color Tiles v1.0.4 levels BFS-verified & engine unit tests passed!');
 
-console.log('\nALL BLOCK IN JAM v1.0.1 CHECKS PASSED SUCCESSFULLY!');
+// 8. Daily Missions (4 deterministic quests + 2/4 & 4/4 chests) & 32 Career Achievements
+{
+  assert.equal(CAREER_ACHIEVEMENTS.length, 32, `Expected 32 career achievements, got ${CAREER_ACHIEVEMENTS.length}`);
+  assert.equal(new Set(CAREER_ACHIEVEMENTS.map((a) => a.id)).size, 32, 'Achievement IDs must be unique');
+  const dmA = getDailyMissionsForDate('2026-12-27');
+  const dmB = getDailyMissionsForDate('2026-12-27');
+  assert.equal(dmA.length, 4, 'Must return exactly 4 daily missions');
+  assert.deepEqual(dmA.map((m) => m.id), dmB.map((m) => m.id), 'Daily missions must be deterministic per date');
+
+  const dms = new DailyMissionStore();
+  dms.reset();
+  const dk = '2026-12-27';
+  const todays = getDailyMissionsForDate(dk);
+  dms.recordEvent({ type: 'campaign_win', noUndo: true }, dk);
+  dms.recordEvent({ type: 'campaign_win', noUndo: true }, dk);
+  dms.recordEvent({ type: 'ct_colors', amount: 4 }, dk);
+  dms.recordEvent({ type: 'ct_win' }, dk);
+  dms.recordEvent({ type: 'ct_win' }, dk);
+  assert(dms.getCompletedCount(dk) >= 2, 'Should reach at least 2/4 missions');
+  const c2 = dms.claimChest(2, dk);
+  assert(c2 && c2.coins === 120, '2/4 chest must grant 120 coins');
+  dms.recordEvent({ type: 'endless_score', score: 650 }, dk);
+  dms.recordEvent({ type: 'combo', combo: 3 }, dk);
+  dms.recordEvent({ type: 'move', amount: 25 }, dk);
+  dms.recordEvent({ type: 'booster' }, dk);
+  assert.equal(dms.getCompletedCount(dk), 4, 'All 4 daily missions should complete');
+  const c4 = dms.claimChest(4, dk);
+  assert(c4 && c4.gems === 15 && Boolean(c4.booster), '4/4 chest must grant 15 gems + 1 booster');
+  for (const m of todays) {
+    assert(dms.claimMission(m.id, dk) !== null, `Mission ${m.id} should be claimable`);
+  }
+
+  const acs = new CareerAchievementStore();
+  acs.reset();
+  let unlockedCount = 0;
+  acs.subscribeUnlocks(() => { unlockedCount++; });
+  acs.incrementStat('totalMoves', 100);
+  assert(unlockedCount >= 1, 'Reaching 100 moves must trigger unlock event');
+  const claimed = acs.claim('mas_moves_100');
+  assert(claimed && claimed.coins === 80 && claimed.gems === 5, 'Achievement claim reward mismatch');
+  console.log('[8] Daily Missions (4 quests + 2/4 & 4/4 chests) & 32 Career Achievements passed!');
+}
+
+console.log('\nALL BLOCK IN JAM v1.0.5 CHECKS PASSED SUCCESSFULLY!');

@@ -1,6 +1,8 @@
 import type { EconomyState } from '../../core/EconomyStore';
 import {
   THEME_CATALOG,
+  THEME_REGISTRY,
+  type ThemeCatalogEntry,
   type ThemeDefinition,
   type ThemeId,
 } from '../../core/ThemeConfig';
@@ -10,155 +12,262 @@ interface ShopThemesTabProps {
   economy: EconomyState;
   theme: ThemeDefinition;
   canAfford: (price: number, currency: 'coins' | 'gems') => boolean;
+  shakingId: string | null;
+  runLockedPurchase: (action: () => void | Promise<void>) => void;
   onBuyOrSelectTheme: (themeId: ThemeId, price: number, currency: 'coins' | 'gems') => boolean;
-  showToast: (msg: string) => void;
+  notifySuccess: (msg: string, playBuySound?: boolean) => void;
+  triggerShake: (id: string, warnMsg: string) => void;
+}
+
+function ThemeMiniPreview({ themeId, isLive }: { themeId: ThemeId; isLive?: boolean }) {
+  const def = THEME_REGISTRY[themeId];
+  return (
+    <div
+      aria-hidden="true"
+      style={{
+        width: 50,
+        height: 50,
+        borderRadius: 12,
+        padding: 4,
+        background: `linear-gradient(155deg, ${def.board.frameOuter}, ${def.board.frameInner})`,
+        border: `1.5px solid ${def.board.frameBorder}`,
+        boxShadow: `0 2px 0 ${def.board.frameLip}`,
+        display: 'flex',
+        flexDirection: 'column',
+        position: 'relative',
+        flexShrink: 0,
+      }}
+    >
+      <div
+        style={{
+          flex: 1,
+          borderRadius: 7,
+          backgroundColor: def.board.cavityBg,
+          padding: 3,
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gridTemplateRows: '1fr 1fr',
+          gap: 2.5,
+        }}
+      >
+        <span style={{ borderRadius: 3, backgroundColor: def.blocks.coral.face }} />
+        <span style={{ borderRadius: 3, backgroundColor: def.blocks.cobalt.face }} />
+        <span style={{ borderRadius: 3, backgroundColor: def.blocks.emerald.face, gridColumn: 'span 2' }} />
+      </div>
+      {isLive && (
+        <span
+          style={{
+            position: 'absolute',
+            top: -3,
+            right: -3,
+            width: 10,
+            height: 10,
+            borderRadius: '50%',
+            backgroundColor: '#E11D48',
+            border: '1.5px solid #FFFFFF',
+          }}
+        />
+      )}
+    </div>
+  );
 }
 
 export function ShopThemesTab({
   economy,
   theme,
   canAfford,
+  shakingId,
+  runLockedPurchase,
   onBuyOrSelectTheme,
-  showToast,
+  notifySuccess,
+  triggerShake,
 }: ShopThemesTabProps) {
   const { t } = useI18n();
-  const standardThemes = THEME_CATALOG.filter((tm) => !tm.isLive);
   const liveThemes = THEME_CATALOG.filter((tm) => tm.isLive);
+  const standardThemes = THEME_CATALOG.filter((tm) => !tm.isLive);
+
+  const renderCard = (tm: ThemeCatalogEntry) => {
+    const owned = economy.ownedThemes.includes(tm.id);
+    const active = economy.activeThemeId === tm.id;
+    const afford = canAfford(tm.priceCoins, tm.currency);
+    const isShaking = shakingId === tm.id;
+    const isGems = tm.currency === 'gems';
+
+    return (
+      <div
+        key={tm.id}
+        data-theme-card={tm.id}
+        style={{
+          padding: 10,
+          borderRadius: 15,
+          backgroundColor: theme.shell.cardTop,
+          border: `1.5px solid ${active ? theme.mechanics.ledActive : tm.isLive ? '#0EA5B7' : theme.surface.panelBorder}`,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 8,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <ThemeMiniPreview themeId={tm.id} isLive={tm.isLive} />
+
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+              <span
+                style={{
+                  fontSize: 13.5,
+                  fontWeight: 900,
+                  color: theme.text.primary,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {t(`theme.${tm.id}.name`)}
+              </span>
+              {tm.isLive && (
+                <span
+                  style={{
+                    fontSize: 8,
+                    fontWeight: 900,
+                    padding: '1.5px 5px',
+                    borderRadius: 5,
+                    backgroundColor: '#E11D48',
+                    color: '#FFFFFF',
+                    flexShrink: 0,
+                  }}
+                >
+                  {t('shop.liveBadge')}
+                </span>
+              )}
+              {owned && !active && (
+                <span
+                  style={{
+                    fontSize: 8,
+                    fontWeight: 900,
+                    padding: '1.5px 5px',
+                    borderRadius: 5,
+                    backgroundColor: theme.isDark ? 'rgba(16,185,129,0.2)' : '#ECFDF5',
+                    color: theme.isDark ? '#6EE7B7' : '#047857',
+                    flexShrink: 0,
+                  }}
+                >
+                  {t('common.owned')}
+                </span>
+              )}
+            </div>
+            <div
+              style={{
+                fontSize: 10.2,
+                color: theme.text.secondary,
+                marginTop: 2,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {t(`theme.${tm.id}.desc`)}
+            </div>
+            <div style={{ display: 'flex', gap: 3, marginTop: 5 }}>
+              {tm.swatches.map((hex, i) => (
+                <span
+                  key={i}
+                  style={{
+                    width: 16,
+                    height: 6,
+                    borderRadius: 99,
+                    backgroundColor: hex,
+                    border: '1px solid rgba(128,128,128,0.28)',
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className={isShaking ? 'tactile-btn shop-btn-shake' : 'tactile-btn'}
+          data-theme-action={tm.id}
+          onClick={() => {
+            if (active) return;
+            runLockedPurchase(() => {
+              if (!owned && !afford) {
+                triggerShake(tm.id, isGems ? t('common.lowGems') : t('common.lowCoins'));
+                return;
+              }
+              const ok = onBuyOrSelectTheme(tm.id, tm.priceCoins, tm.currency);
+              if (!ok) {
+                triggerShake(tm.id, isGems ? t('common.lowGems') : t('common.lowCoins'));
+                return;
+              }
+              notifySuccess(t('shop.equipped', { name: t(`theme.${tm.id}.name`) }), !owned);
+            });
+          }}
+          style={{
+            width: '100%',
+            height: 34,
+            borderRadius: 10,
+            background: active
+              ? theme.mechanics.ledActive
+              : owned
+                ? `linear-gradient(180deg, ${theme.shell.primaryCtaStart}, ${theme.shell.primaryCtaEnd})`
+                : afford
+                  ? isGems
+                    ? 'linear-gradient(180deg, #22D3EE, #0891B2)'
+                    : `linear-gradient(180deg, #FBC04E, ${theme.mechanics.coinGold})`
+                  : theme.surface.buttonDisabled,
+            color: active
+              ? '#FFFFFF'
+              : owned
+                ? theme.shell.primaryCtaText
+                : afford
+                  ? isGems
+                    ? '#FFFFFF'
+                    : '#23262B'
+                  : theme.text.muted,
+            fontSize: 11.5,
+            fontWeight: 900,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {active
+            ? t('common.active')
+            : owned
+              ? t('common.use')
+              : t('common.buyPrice', { price: `${tm.priceCoins} ${isGems ? '💎' : '●'}` })}
+        </button>
+      </div>
+    );
+  };
 
   return (
     <>
-      <h3 style={{ fontSize: 10.5, fontWeight: 900, letterSpacing: '0.07em', color: '#0EA5B7', textTransform: 'uppercase' }}>
-        {t('shop.liveThemes')}
+      <h3
+        style={{
+          fontSize: 10.2,
+          fontWeight: 900,
+          letterSpacing: '0.07em',
+          color: '#0EA5B7',
+          textTransform: 'uppercase',
+        }}
+      >
+        {t('shop.liveThemes')} ({liveThemes.length})
       </h3>
-      {liveThemes.map((tm) => {
-        const owned = economy.ownedThemes.includes(tm.id);
-        const active = economy.activeThemeId === tm.id;
-        const afford = canAfford(tm.priceCoins, tm.currency);
-        return (
-          <div
-            key={tm.id}
-            data-theme-card={tm.id}
-            style={{
-              padding: 11,
-              borderRadius: 15,
-              backgroundColor: theme.shell.cardTop,
-              border: `2px solid ${active ? theme.text.accent : '#0EA5B7'}`,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <span style={{ fontSize: 14, fontWeight: 900, color: theme.text.primary }}>{t(`theme.${tm.id}.name`)}</span>
-                  <span style={{ fontSize: 8.5, fontWeight: 900, padding: '2px 5px', borderRadius: 5, backgroundColor: '#E11D48', color: '#FFFFFF' }}>
-                    {t('shop.liveBadge')}
-                  </span>
-                </div>
-                <div style={{ fontSize: 10.5, color: theme.text.secondary }}>{t(`theme.${tm.id}.desc`)}</div>
-              </div>
-              <div style={{ display: 'flex', gap: 2.5, flexShrink: 0 }}>
-                {tm.swatches.map((hex, i) => (
-                  <span key={i} style={{ width: 14, height: 22, borderRadius: 4, backgroundColor: hex, border: '1px solid rgba(128,128,128,0.3)' }} />
-                ))}
-              </div>
-            </div>
-            <button
-              type="button"
-              className="tactile-btn"
-              data-theme-action={tm.id}
-              disabled={!owned && !afford}
-              onClick={() => {
-                if (active) return;
-                const ok = onBuyOrSelectTheme(tm.id, tm.priceCoins, tm.currency);
-                showToast(ok ? t('shop.equipped', { name: t(`theme.${tm.id}.name`) }) : t('common.lowGems'));
-              }}
-              style={{
-                width: '100%',
-                height: 36,
-                borderRadius: 10,
-                background: active
-                  ? theme.mechanics.ledActive
-                  : owned
-                    ? `linear-gradient(180deg, ${theme.shell.primaryCtaStart}, ${theme.shell.primaryCtaEnd})`
-                    : afford
-                      ? 'linear-gradient(180deg, #22D3EE, #0891B2)'
-                      : theme.surface.buttonDisabled,
-                color: active || owned || afford ? '#FFFFFF' : theme.text.muted,
-                fontSize: 12,
-                fontWeight: 900,
-              }}
-            >
-              {active ? t('common.active') : owned ? t('common.use') : t('common.buyPrice', { price: `${tm.priceCoins} 💎` })}
-            </button>
-          </div>
-        );
-      })}
+      {liveThemes.map(renderCard)}
 
-      <h3 style={{ fontSize: 10.5, fontWeight: 900, letterSpacing: '0.07em', color: theme.text.secondary, textTransform: 'uppercase', marginTop: 4 }}>
-        {t('shop.stdThemes')}
+      <h3
+        style={{
+          fontSize: 10.2,
+          fontWeight: 900,
+          letterSpacing: '0.07em',
+          color: theme.text.secondary,
+          textTransform: 'uppercase',
+          marginTop: 6,
+        }}
+      >
+        {t('shop.stdThemes')} ({standardThemes.length})
       </h3>
-      {standardThemes.map((tm) => {
-        const owned = economy.ownedThemes.includes(tm.id);
-        const active = economy.activeThemeId === tm.id;
-        const afford = canAfford(tm.priceCoins, tm.currency);
-        return (
-          <div
-            key={tm.id}
-            data-theme-card={tm.id}
-            style={{
-              padding: 11,
-              borderRadius: 15,
-              backgroundColor: theme.shell.cardTop,
-              border: `2px solid ${active ? theme.text.accent : theme.surface.panelBorder}`,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <div>
-                <div style={{ fontSize: 14, fontWeight: 900, color: theme.text.primary }}>{t(`theme.${tm.id}.name`)}</div>
-                <div style={{ fontSize: 10.5, color: theme.text.secondary }}>{t(`theme.${tm.id}.desc`)}</div>
-              </div>
-              <div style={{ display: 'flex', gap: 2.5, flexShrink: 0 }}>
-                {tm.swatches.map((hex, i) => (
-                  <span key={i} style={{ width: 14, height: 22, borderRadius: 4, backgroundColor: hex, border: '1px solid rgba(128,128,128,0.3)' }} />
-                ))}
-              </div>
-            </div>
-            <button
-              type="button"
-              className="tactile-btn"
-              data-theme-action={tm.id}
-              disabled={!owned && !afford}
-              onClick={() => {
-                if (active) return;
-                const ok = onBuyOrSelectTheme(tm.id, tm.priceCoins, tm.currency);
-                showToast(ok ? t('shop.equipped', { name: t(`theme.${tm.id}.name`) }) : t('common.lowCoins'));
-              }}
-              style={{
-                width: '100%',
-                height: 36,
-                borderRadius: 10,
-                background: active
-                  ? theme.mechanics.ledActive
-                  : owned
-                    ? `linear-gradient(180deg, ${theme.shell.primaryCtaStart}, ${theme.shell.primaryCtaEnd})`
-                    : afford
-                      ? `linear-gradient(180deg, #FBC04E, ${theme.mechanics.coinGold})`
-                      : theme.surface.buttonDisabled,
-                color: active ? '#FFFFFF' : owned ? theme.shell.primaryCtaText : afford ? '#23262B' : theme.text.muted,
-                fontSize: 12,
-                fontWeight: 900,
-              }}
-            >
-              {active ? t('common.active') : owned ? t('common.use') : t('common.buyPrice', { price: `${tm.priceCoins} ●` })}
-            </button>
-          </div>
-        );
-      })}
+      {standardThemes.map(renderCard)}
     </>
   );
 }

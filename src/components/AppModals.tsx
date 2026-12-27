@@ -25,10 +25,21 @@ import type { OtaApplyResult, OtaUpdateInfo } from '../services/otaUpdater';
 import { SettingsModal } from './SettingsModal';
 import { OtaUpdateModal } from './OtaUpdateModal';
 import { PauseModal } from './PauseModal';
-import { ShopModal } from './ShopModal';
+import { ShopModal, type ShopTab } from './ShopModal';
 import { DailyLoginModal } from './DailyLoginModal';
 import { SpinWheelModal } from './SpinWheelModal';
-import { AchievementsModal } from './AchievementsModal';
+import { AchievementsModal } from './progression/AchievementsModal';
+import { DailyMissionsModal } from './progression/DailyMissionsModal';
+import {
+  dailyMissionStore,
+  type DailyChestReward,
+  type DailyMissionsState,
+} from '../core/progression/dailyMissions';
+import {
+  achievementStore,
+  type CareerAchievementDef,
+  type CareerAchievementsState,
+} from '../core/progression/achievements';
 import { LeaderboardModal } from './LeaderboardModal';
 import { AnnouncementModal } from './AnnouncementModal';
 import { RedeemKeyModal } from './RedeemKeyModal';
@@ -52,9 +63,13 @@ interface AppModalsProps {
   isPaused: boolean;
   showSettings: boolean;
   showShop: boolean;
+  shopInitialTab: ShopTab;
   showDailyLogin: boolean;
+  showDailyMissions: boolean;
   showSpinWheel: boolean;
   showAchievements: boolean;
+  dailyMissionsState: DailyMissionsState;
+  careerAchievementsState: CareerAchievementsState;
   showLeaderboard: boolean;
   showAnnouncements: boolean;
   showRedeemKey: boolean;
@@ -75,8 +90,12 @@ interface AppModalsProps {
   setShowSettings: (v: boolean) => void;
   setShowShop: (v: boolean) => void;
   setShowDailyLogin: (v: boolean) => void;
+  setShowDailyMissions: (v: boolean) => void;
   setShowSpinWheel: (v: boolean) => void;
   setShowAchievements: (v: boolean) => void;
+  onClaimDailyMission: (missionId: string) => { coins: number; gems: number } | null;
+  onClaimDailyChest: (tier: 2 | 4) => DailyChestReward | null;
+  onClaimCareerAchievement: (id: string) => { def: CareerAchievementDef; coins: number; gems: number } | null;
   setShowLeaderboard: (v: boolean) => void;
   setShowAnnouncements: (v: boolean) => void;
   setShowRedeemKey: (v: boolean) => void;
@@ -123,6 +142,8 @@ export function AppModals(p: AppModalsProps) {
           onResetProgress={() => {
             void wipeAllSavedData().finally(() => {
               dailyStore.reset();
+              dailyMissionStore.reset();
+              achievementStore.reset();
               p.controller.resetProgress();
               p.setProfile(loadPlayerProfile());
               p.onColorTilesReset?.();
@@ -148,6 +169,7 @@ export function AppModals(p: AppModalsProps) {
         <ShopModal
           economy={p.economy}
           theme={p.theme}
+          initialTab={p.shopInitialTab}
           adTrackClaimedStep={p.adTrackClaimedStep}
           onAdvanceAdTrack={async () => {
             await defaultEconomyService.watchAd('ad_track');
@@ -156,6 +178,7 @@ export function AppModals(p: AppModalsProps) {
             return reward;
           }}
           onBuyCoinItem={(id) => economyStore.buyShopItem(id)}
+          onBuySpecialBundle={(id) => economyStore.buySpecialBundle(id)}
           onPurchaseSku={p.handlePurchaseSku}
           onBuyOrSelectTheme={(themeId, price, currency) => economyStore.buyTheme(themeId, price, currency)}
           onBuyOrSelectSkin={(skinId, price, currency) => economyStore.buyOrSelectSkin(skinId, price, currency)}
@@ -247,15 +270,25 @@ export function AppModals(p: AppModalsProps) {
         />
       )}
 
+      {p.showDailyMissions && (
+        <DailyMissionsModal
+          theme={p.theme}
+          state={p.dailyMissionsState}
+          onClaimMission={p.onClaimDailyMission}
+          onClaimChest={p.onClaimDailyChest}
+          onOpenDailyVault={() => {
+            p.setShowDailyMissions(false);
+            p.setScreen('daily');
+          }}
+          onClose={() => p.setShowDailyMissions(false)}
+        />
+      )}
+
       {p.showAchievements && (
         <AchievementsModal
           theme={p.theme}
-          achievements={p.economy.achievements}
-          onClaim={(id) => {
-            const res = economyStore.claimAchievement(id);
-            if (res) soundEngine.playWinChord();
-            return res;
-          }}
+          state={p.careerAchievementsState}
+          onClaim={p.onClaimCareerAchievement}
           onClose={() => p.setShowAchievements(false)}
         />
       )}

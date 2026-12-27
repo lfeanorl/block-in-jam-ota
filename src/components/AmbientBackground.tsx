@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { ThemeId } from '../core/ThemeConfig';
 import { ExtraAmbientScene } from './visuals/AmbientScenes';
+import { PremiumAmbientScenes } from './visuals/PremiumAmbientScenes';
 
 interface AmbientBackgroundProps {
   themeId: ThemeId;
@@ -305,6 +306,16 @@ export function AmbientBackground({ themeId, enabled }: AmbientBackgroundProps) 
         ))}
       </div>
     );
+  }
+
+  if (
+    themeId === 'obsidian-gold' ||
+    themeId === 'aurora-borealis' ||
+    themeId === 'glacier-crystal' ||
+    themeId === 'sahara-sunset' ||
+    themeId === 'abyssal-coral'
+  ) {
+    return <PremiumAmbientScenes themeId={themeId} />;
   }
 
   return <ExtraAmbientScene themeId={themeId} />;

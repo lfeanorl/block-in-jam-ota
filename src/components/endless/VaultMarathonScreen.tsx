@@ -3,6 +3,8 @@ import type { ThemeDefinition } from '../../core/ThemeConfig';
 import type { BlockSkinId, ClearEffectId } from '../../core/CosmeticRegistry';
 import type { BoosterInventory, EconomyState } from '../../core/EconomyStore';
 import type { GameSettings } from '../../core/SettingsStore';
+import { achievementStore } from '../../core/progression/achievements';
+import { dailyMissionStore } from '../../core/progression/dailyMissions';
 import { calculateEndlessCoinReward } from '../../core/EndlessEngine';
 import { getModeBestScore, recordModeBestScore } from '../../core/endlessModes/modeCommon';
 import {
@@ -84,6 +86,10 @@ export function VaultMarathonScreen({
         }
         const isNew = recordModeBestScore('vault_marathon', adv.next.score);
         if (isNew) setBestScore(adv.next.score);
+        achievementStore.setStatMax('marathonBestVaults', Math.max(0, adv.next.vaultIndex - 1));
+        achievementStore.setStatMax('maxCombo', Math.floor(adv.next.maxMultiplier));
+        dailyMissionStore.recordEvent({ type: 'endless_score', score: adv.next.score });
+        dailyMissionStore.recordEvent({ type: 'combo', combo: Math.floor(adv.next.maxMultiplier) });
         onRecordEndlessProgress(adv.next.score, 1, Math.floor(adv.next.maxMultiplier));
         return { ...adv.next, isNewRecord: isNew || adv.next.isNewRecord };
       });
@@ -304,12 +310,22 @@ export function VaultMarathonScreen({
           onHaptic={onHaptic}
           onPullGate={(gateId) => {
             const res = pullMarathonGate(state, gateId);
-            if (res.ok) setState(res.next);
+            if (res.ok) {
+              achievementStore.incrementStat('totalMoves', 1);
+              dailyMissionStore.recordEvent({ type: 'move', amount: 1 });
+              setState(res.next);
+            }
             return { ok: res.ok, spawnedPieceId: res.spawnedPieceId, blockingPieceIds: res.blockingPieceIds, lockedByPlateId: res.lockedByPlateId, plateActivated: res.plateActivated, won: res.won };
           }}
           onCommitSlide={(pieceId, newX, newY) => {
             const res = commitMarathonSlide(state, pieceId, newX, newY);
-            if (res.ok) setState(res.next);
+            if (res.ok) {
+              if (res.moved) {
+                achievementStore.incrementStat('totalMoves', 1);
+                dailyMissionStore.recordEvent({ type: 'move', amount: 1 });
+              }
+              setState(res.next);
+            }
             return { ok: res.ok, moved: res.moved, plateActivated: res.plateActivated, won: res.won };
           }}
           onHoldPickup={(pieceId) => {

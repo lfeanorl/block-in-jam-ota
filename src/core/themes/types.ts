@@ -12,7 +12,13 @@ export type ThemeId =
   | 'deep-ocean'
   | 'cosmic-nebula'
   | 'golden-mirage'
-  | 'bamboo-zen';
+  | 'bamboo-zen'
+  | 'obsidian-gold'
+  | 'aurora-borealis'
+  | 'glacier-crystal'
+  | 'sahara-sunset'
+  | 'abyssal-coral'
+  | 'minimal-studio';
 
 export type ThemeSurfaceStyle =
   | 'stone'
@@ -26,7 +32,13 @@ export type ThemeSurfaceStyle =
   | 'ocean'
   | 'nebula'
   | 'mirage'
-  | 'bamboo';
+  | 'bamboo'
+  | 'obsidian-gold'
+  | 'aurora'
+  | 'glacier'
+  | 'sahara'
+  | 'abyssal-coral'
+  | 'studio';
 
 export interface ThemeCatalogEntry {
   readonly id: ThemeId;

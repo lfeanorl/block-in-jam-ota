@@ -25,6 +25,8 @@ import {
 import { TOTAL_LEVELS, computeNextHint, getLevelById } from './LevelGenerator';
 import { economyStore, getStreakBonus, type EconomyStore } from './EconomyStore';
 import { notifyLocalSaveWrite } from '../services/persistenceService';
+import { achievementStore } from './progression/achievements';
+import { dailyMissionStore } from './progression/dailyMissions';
 
 const STORAGE_KEY = 'pack_in_progress_v1';
 
@@ -279,6 +281,9 @@ export class GameController {
             (r) => r?.completed
           ).length;
           this.economy.syncLevelsCompleted(completedCount);
+          achievementStore.setStatMax('campaignCompleted', completedCount);
+          if (nextState.undosUsed === 0) achievementStore.incrementStat('noUndoWins', 1);
+          dailyMissionStore.recordEvent({ type: 'campaign_win', noUndo: nextState.undosUsed === 0 });
         }
 
         return {
@@ -403,6 +408,8 @@ export class GameController {
 
     nextState = this.evaluatePostMove(nextState);
     this.state = nextState;
+    achievementStore.incrementStat('totalMoves', 1);
+    dailyMissionStore.recordEvent({ type: 'move', amount: 1 });
     this.emit();
 
     return {
@@ -487,6 +494,8 @@ export class GameController {
 
     nextState = this.evaluatePostMove(nextState);
     this.state = nextState;
+    achievementStore.incrementStat('totalMoves', 1);
+    dailyMissionStore.recordEvent({ type: 'move', amount: 1 });
     this.emit();
 
     return {

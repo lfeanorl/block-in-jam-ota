@@ -2,6 +2,8 @@ import type { BoosterType } from './types';
 import type { ThemeId } from './ThemeConfig';
 import type { BlockSkinId, ClearEffectId, ProfileFrameId } from './CosmeticRegistry';
 import { notifyLocalSaveWrite } from '../services/persistenceService';
+import { achievementStore } from './progression/achievements';
+import { dailyMissionStore } from './progression/dailyMissions';
 
 export const ECONOMY_STORAGE_KEY = 'pack_in_economy_v1';
 
@@ -15,11 +17,16 @@ export const LIVES_REFILL_COST_COINS = 200;
 export const SPIN_MAX_AD_PER_DAY = 3;
 export const SPIN_GEM_COST = 25;
 
+export type ColorTilesBoosterType = 'ctExtraMoves' | 'ctSwap' | 'ctColorMagnet';
+
 export interface BoosterInventory {
   undo: number;
   hold: number;
   override: number;
   hint: number;
+  ctExtraMoves: number;
+  ctSwap: number;
+  ctColorMagnet: number;
 }
 
 export interface DailyLoginState {
@@ -188,14 +195,23 @@ export type CoinShopItemId =
   | 'hold_2'
   | 'override_2'
   | 'hint_2'
-  | 'lives_full';
+  | 'lives_full'
+  | 'ct_extra_1'
+  | 'ct_extra_3'
+  | 'ct_swap_1'
+  | 'ct_swap_3'
+  | 'ct_magnet_1'
+  | 'ct_magnet_3';
 
 export interface CoinShopItem {
   id: CoinShopItemId;
+  group: 'campaign' | 'colorTiles';
   title: string;
   subtitle: string;
   priceCoins: number;
+  badge?: string;
   boosterType?: BoosterType;
+  ctBoosterType?: ColorTilesBoosterType;
   amount?: number;
   isLivesRefill?: boolean;
 }
@@ -203,6 +219,7 @@ export interface CoinShopItem {
 export const COIN_SHOP_ITEMS: ReadonlyArray<CoinShopItem> = [
   {
     id: 'undo_3',
+    group: 'campaign',
     title: 'Geri Al ×3',
     subtitle: 'Son hamleyi hatasız geri sar',
     priceCoins: 100,
@@ -211,6 +228,7 @@ export const COIN_SHOP_ITEMS: ReadonlyArray<CoinShopItem> = [
   },
   {
     id: 'hold_2',
+    group: 'campaign',
     title: 'Askıya Al ×2',
     subtitle: 'Manyetik yedek yuva',
     priceCoins: 160,
@@ -219,6 +237,7 @@ export const COIN_SHOP_ITEMS: ReadonlyArray<CoinShopItem> = [
   },
   {
     id: 'override_2',
+    group: 'campaign',
     title: 'Kilit Bozucu ×2',
     subtitle: 'Kilit, ray veya buzu kır',
     priceCoins: 180,
@@ -227,6 +246,7 @@ export const COIN_SHOP_ITEMS: ReadonlyArray<CoinShopItem> = [
   },
   {
     id: 'hint_2',
+    group: 'campaign',
     title: 'İpucu ×2',
     subtitle: 'Çözümün sonraki hamlesi',
     priceCoins: 100,
@@ -235,10 +255,123 @@ export const COIN_SHOP_ITEMS: ReadonlyArray<CoinShopItem> = [
   },
   {
     id: 'lives_full',
+    group: 'campaign',
     title: 'Canları Doldur',
     subtitle: '5/5 Can anında yenilenir',
     priceCoins: LIVES_REFILL_COST_COINS,
     isLivesRefill: true,
+  },
+  {
+    id: 'ct_extra_1',
+    group: 'colorTiles',
+    title: '+3 Hamle ×1',
+    subtitle: 'Hamle sayacına +3 ekler',
+    priceCoins: 75,
+    ctBoosterType: 'ctExtraMoves',
+    amount: 1,
+  },
+  {
+    id: 'ct_extra_3',
+    group: 'colorTiles',
+    title: '+3 Hamle ×3',
+    subtitle: '3’lü avantajlı paket',
+    priceCoins: 190,
+    badge: '-16%',
+    ctBoosterType: 'ctExtraMoves',
+    amount: 3,
+  },
+  {
+    id: 'ct_swap_1',
+    group: 'colorTiles',
+    title: 'Karo Takas ×1',
+    subtitle: '2 karonun yerini hamlesiz değiştir',
+    priceCoins: 90,
+    ctBoosterType: 'ctSwap',
+    amount: 1,
+  },
+  {
+    id: 'ct_swap_3',
+    group: 'colorTiles',
+    title: 'Karo Takas ×3',
+    subtitle: '3’lü avantajlı paket',
+    priceCoins: 230,
+    badge: '-15%',
+    ctBoosterType: 'ctSwap',
+    amount: 3,
+  },
+  {
+    id: 'ct_magnet_1',
+    group: 'colorTiles',
+    title: 'Renk Mıknatısı ×1',
+    subtitle: 'Seçilen rengin tümünü temizle',
+    priceCoins: 130,
+    ctBoosterType: 'ctColorMagnet',
+    amount: 1,
+  },
+  {
+    id: 'ct_magnet_3',
+    group: 'colorTiles',
+    title: 'Renk Mıknatısı ×3',
+    subtitle: '3’lü avantajlı paket',
+    priceCoins: 330,
+    badge: '-15%',
+    ctBoosterType: 'ctColorMagnet',
+    amount: 3,
+  },
+];
+
+export type SpecialBundleId =
+  | 'ct_power_bundle'
+  | 'vault_master_bundle'
+  | 'theme_starter_bundle';
+
+export interface SpecialShopBundle {
+  id: SpecialBundleId;
+  icon: string;
+  price: number;
+  originalPrice: number;
+  currency: 'coins' | 'gems';
+  discountBadge: string;
+  accentHex: string;
+  boosters?: Partial<Record<BoosterType, number>>;
+  ctBoosters?: Partial<Record<ColorTilesBoosterType, number>>;
+  themeId?: ThemeId;
+  themeOwnedFallbackCoins?: number;
+}
+
+export const SPECIAL_SHOP_BUNDLES: ReadonlyArray<SpecialShopBundle> = [
+  {
+    id: 'ct_power_bundle',
+    icon: '🧲',
+    price: 550,
+    originalPrice: 750,
+    currency: 'coins',
+    discountBadge: '-27%',
+    accentHex: '#10B981',
+    ctBoosters: { ctExtraMoves: 3, ctSwap: 3, ctColorMagnet: 3 },
+  },
+  {
+    id: 'vault_master_bundle',
+    icon: '🧰',
+    price: 420,
+    originalPrice: 580,
+    currency: 'coins',
+    discountBadge: '-28%',
+    accentHex: '#2563EB',
+    boosters: { undo: 3, hold: 3, override: 3, hint: 3 },
+  },
+  {
+    id: 'theme_starter_bundle',
+    icon: '🎨',
+    price: 35,
+    originalPrice: 55,
+    currency: 'gems',
+    discountBadge: '-36%',
+    accentHex: '#8B5CF6',
+    themeId: 'night-prism',
+    themeOwnedFallbackCoins: 300,
+    boosters: { undo: 2, hint: 2 },
+    ctBoosters: { ctColorMagnet: 1 },
   },
 ];
 
@@ -253,6 +386,9 @@ export const DEFAULT_ECONOMY_STATE: EconomyState = {
     hold: 2,
     override: 2,
     hint: 3,
+    ctExtraMoves: 2,
+    ctSwap: 2,
+    ctColorMagnet: 2,
   },
   starChestProgress: 0,
   activeThemeId: 'tactile-acrylic',
@@ -379,6 +515,19 @@ function loadEconomyState(): EconomyState {
           typeof parsed.boosters?.hint === 'number'
             ? Math.max(0, Math.floor(parsed.boosters.hint))
             : DEFAULT_ECONOMY_STATE.boosters.hint,
+        // Additive non-destructive migration: existing saves receive 2 of each Color Tiles booster
+        ctExtraMoves:
+          typeof parsed.boosters?.ctExtraMoves === 'number'
+            ? Math.max(0, Math.floor(parsed.boosters.ctExtraMoves))
+            : DEFAULT_ECONOMY_STATE.boosters.ctExtraMoves,
+        ctSwap:
+          typeof parsed.boosters?.ctSwap === 'number'
+            ? Math.max(0, Math.floor(parsed.boosters.ctSwap))
+            : DEFAULT_ECONOMY_STATE.boosters.ctSwap,
+        ctColorMagnet:
+          typeof parsed.boosters?.ctColorMagnet === 'number'
+            ? Math.max(0, Math.floor(parsed.boosters.ctColorMagnet))
+            : DEFAULT_ECONOMY_STATE.boosters.ctColorMagnet,
       },
       starChestProgress:
         typeof parsed.starChestProgress === 'number'
@@ -492,6 +641,8 @@ export class EconomyStore {
   private commit(next: EconomyState): void {
     this.state = next;
     saveEconomyState(next);
+    achievementStore.setStatMax('maxCoinsHeld', next.coins);
+    achievementStore.setStatMax('themesOwnedExtra', Math.max(0, next.ownedThemes.length - 1));
     for (const listener of this.listeners) {
       listener(this.state);
     }
@@ -603,19 +754,46 @@ export class EconomyStore {
     this.commit({ ...this.state, streak: 0 });
   }
 
-  consumeBooster(type: BoosterType): boolean {
+  consumeBooster(type: keyof BoosterInventory): boolean {
     if (this.state.boosters[type] <= 0) return false;
     this.commit({
       ...this.state,
       boosters: {
         ...this.state.boosters,
-        [type]: this.state.boosters[type] - 1,
+        [type]: Math.max(0, this.state.boosters[type] - 1),
       },
     });
+    achievementStore.incrementStat('boostersUsed', 1);
+    dailyMissionStore.recordEvent({ type: 'booster' });
     return true;
   }
 
-  addBooster(type: BoosterType, count: number): void {
+  addBooster(type: keyof BoosterInventory, count: number): void {
+    if (count <= 0) return;
+    this.commit({
+      ...this.state,
+      boosters: {
+        ...this.state.boosters,
+        [type]: this.state.boosters[type] + Math.floor(count),
+      },
+    });
+  }
+
+  consumeColorTilesBooster(type: ColorTilesBoosterType): boolean {
+    if (this.state.boosters[type] <= 0) return false;
+    this.commit({
+      ...this.state,
+      boosters: {
+        ...this.state.boosters,
+        [type]: Math.max(0, this.state.boosters[type] - 1),
+      },
+    });
+    achievementStore.incrementStat('boostersUsed', 1);
+    dailyMissionStore.recordEvent({ type: 'booster' });
+    return true;
+  }
+
+  addColorTilesBooster(type: ColorTilesBoosterType, count: number): void {
     if (count <= 0) return;
     this.commit({
       ...this.state,
@@ -636,7 +814,7 @@ export class EconomyStore {
     const gemsAdd = Math.max(0, Math.floor(reward.gems ?? 0));
     const nextBoosters: BoosterInventory = { ...this.state.boosters };
     if (reward.boosters) {
-      for (const k of ['undo', 'hold', 'override', 'hint'] as const) {
+      for (const k of ['undo', 'hold', 'override', 'hint', 'ctExtraMoves', 'ctSwap', 'ctColorMagnet'] as const) {
         const val = Math.max(0, Math.floor(reward.boosters[k] ?? 0));
         if (val > 0) nextBoosters[k] += val;
       }
@@ -705,19 +883,21 @@ export class EconomyStore {
 
   buyShopItem(itemId: CoinShopItemId): boolean {
     const item = COIN_SHOP_ITEMS.find((i) => i.id === itemId);
-    if (!item) return false;
+    if (!item || item.priceCoins <= 0) return false;
     if (item.isLivesRefill && this.state.lives >= MAX_LIVES) return false;
     if (this.state.coins < item.priceCoins) return false;
 
     const next: EconomyState = {
       ...this.state,
-      coins: this.state.coins - item.priceCoins,
+      coins: Math.max(0, this.state.coins - item.priceCoins),
       boosters: { ...this.state.boosters },
     };
 
     if (item.isLivesRefill) {
       next.lives = MAX_LIVES;
       next.lastLifeRegenTimestamp = Date.now();
+    } else if (item.ctBoosterType && item.amount) {
+      next.boosters[item.ctBoosterType] += item.amount;
     } else if (item.boosterType && item.amount) {
       next.boosters[item.boosterType] += item.amount;
     }
@@ -726,11 +906,70 @@ export class EconomyStore {
     return true;
   }
 
+  buySpecialBundle(bundleId: SpecialBundleId): boolean {
+    const bundle = SPECIAL_SHOP_BUNDLES.find((b) => b.id === bundleId);
+    if (!bundle || bundle.price <= 0) return false;
+    if (bundle.currency === 'gems') {
+      if (this.state.gems < bundle.price) return false;
+    } else if (this.state.coins < bundle.price) {
+      return false;
+    }
+
+    const nextBoosters: BoosterInventory = { ...this.state.boosters };
+    if (bundle.boosters) {
+      for (const [k, v] of Object.entries(bundle.boosters)) {
+        if (v && v > 0) nextBoosters[k as BoosterType] += Math.floor(v);
+      }
+    }
+    if (bundle.ctBoosters) {
+      for (const [k, v] of Object.entries(bundle.ctBoosters)) {
+        if (v && v > 0) nextBoosters[k as ColorTilesBoosterType] += Math.floor(v);
+      }
+    }
+
+    let nextCoins = bundle.currency === 'coins' ? Math.max(0, this.state.coins - bundle.price) : this.state.coins;
+    const nextGems = bundle.currency === 'gems' ? Math.max(0, this.state.gems - bundle.price) : this.state.gems;
+    let nextOwnedThemes = this.state.ownedThemes;
+    let nextActiveThemeId = this.state.activeThemeId;
+    let themesBought = this.state.achievements.stats.themesBought;
+
+    if (bundle.themeId) {
+      if (this.state.ownedThemes.includes(bundle.themeId)) {
+        if (bundle.themeOwnedFallbackCoins && bundle.themeOwnedFallbackCoins > 0) {
+          nextCoins += Math.floor(bundle.themeOwnedFallbackCoins);
+        }
+      } else {
+        nextOwnedThemes = [...this.state.ownedThemes, bundle.themeId];
+        nextActiveThemeId = bundle.themeId;
+        themesBought = Math.max(themesBought + 1, nextOwnedThemes.length - 1);
+      }
+    }
+
+    this.commit({
+      ...this.state,
+      coins: nextCoins,
+      gems: nextGems,
+      boosters: nextBoosters,
+      ownedThemes: nextOwnedThemes,
+      activeThemeId: nextActiveThemeId,
+      achievements: {
+        ...this.state.achievements,
+        stats: {
+          ...this.state.achievements.stats,
+          themesBought,
+        },
+      },
+    });
+    achievementStore.incrementStat('shopBundlesBought', 1);
+    return true;
+  }
+
   buyTheme(themeId: ThemeId, price: number, currency: 'coins' | 'gems' = 'coins'): boolean {
     if (this.state.ownedThemes.includes(themeId)) {
       this.selectTheme(themeId);
       return true;
     }
+    if (price < 0) return false;
     if (currency === 'gems') {
       if (this.state.gems < price) return false;
     } else if (this.state.coins < price) {
@@ -739,8 +978,8 @@ export class EconomyStore {
     const nextOwned = [...this.state.ownedThemes, themeId];
     this.commit({
       ...this.state,
-      coins: currency === 'coins' ? this.state.coins - price : this.state.coins,
-      gems: currency === 'gems' ? this.state.gems - price : this.state.gems,
+      coins: currency === 'coins' ? Math.max(0, this.state.coins - price) : this.state.coins,
+      gems: currency === 'gems' ? Math.max(0, this.state.gems - price) : this.state.gems,
       ownedThemes: nextOwned,
       activeThemeId: themeId,
       achievements: {
@@ -759,11 +998,12 @@ export class EconomyStore {
       this.commit({ ...this.state, activeSkinId: skinId });
       return true;
     }
+    if (price < 0) return false;
     if (currency === 'gems' ? this.state.gems < price : this.state.coins < price) return false;
     this.commit({
       ...this.state,
-      coins: currency === 'coins' ? this.state.coins - price : this.state.coins,
-      gems: currency === 'gems' ? this.state.gems - price : this.state.gems,
+      coins: currency === 'coins' ? Math.max(0, this.state.coins - price) : this.state.coins,
+      gems: currency === 'gems' ? Math.max(0, this.state.gems - price) : this.state.gems,
       ownedSkins: [...this.state.ownedSkins, skinId],
       activeSkinId: skinId,
     });
@@ -775,11 +1015,12 @@ export class EconomyStore {
       this.commit({ ...this.state, activeEffectId: effectId });
       return true;
     }
+    if (price < 0) return false;
     if (currency === 'gems' ? this.state.gems < price : this.state.coins < price) return false;
     this.commit({
       ...this.state,
-      coins: currency === 'coins' ? this.state.coins - price : this.state.coins,
-      gems: currency === 'gems' ? this.state.gems - price : this.state.gems,
+      coins: currency === 'coins' ? Math.max(0, this.state.coins - price) : this.state.coins,
+      gems: currency === 'gems' ? Math.max(0, this.state.gems - price) : this.state.gems,
       ownedEffects: [...this.state.ownedEffects, effectId],
       activeEffectId: effectId,
     });
@@ -791,11 +1032,12 @@ export class EconomyStore {
       this.commit({ ...this.state, activeFrameId: frameId });
       return true;
     }
+    if (price < 0) return false;
     if (currency === 'gems' ? this.state.gems < price : this.state.coins < price) return false;
     this.commit({
       ...this.state,
-      coins: currency === 'coins' ? this.state.coins - price : this.state.coins,
-      gems: currency === 'gems' ? this.state.gems - price : this.state.gems,
+      coins: currency === 'coins' ? Math.max(0, this.state.coins - price) : this.state.coins,
+      gems: currency === 'gems' ? Math.max(0, this.state.gems - price) : this.state.gems,
       ownedFrames: [...this.state.ownedFrames, frameId],
       activeFrameId: frameId,
     });
@@ -945,6 +1187,7 @@ export class EconomyStore {
         ...this.state,
         spinWheel: { dateKey: todayKey, freeUsed: true, adSpinsUsed: curAdUsed },
       });
+      achievementStore.incrementStat('wheelSpins', 1);
       return true;
     }
     if (mode === 'ad') {
@@ -953,6 +1196,7 @@ export class EconomyStore {
         ...this.state,
         spinWheel: { dateKey: todayKey, freeUsed: curFreeUsed, adSpinsUsed: curAdUsed + 1 },
       });
+      achievementStore.incrementStat('wheelSpins', 1);
       return true;
     }
     if (this.state.gems < SPIN_GEM_COST) return false;
@@ -960,6 +1204,7 @@ export class EconomyStore {
       ...this.state,
       gems: this.state.gems - SPIN_GEM_COST,
     });
+    achievementStore.incrementStat('wheelSpins', 1);
     return true;
   }
 

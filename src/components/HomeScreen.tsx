@@ -1,17 +1,21 @@
 import {
-  MAX_LIVES,
   STAR_CHEST_TARGET,
   type EconomyState,
 } from '../core/EconomyStore';
-import { getTodayDateKey } from '../core/DailyChallenge';
+import { getProfileFrameMeta } from '../core/CosmeticRegistry';
+import type { PlayerProfile } from '../core/LeaderboardService';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import { useI18n } from '../i18n';
-import { BrandLogo } from './BrandLogo';
 import { APP_VERSION } from '../utils/appVersion';
+import { useEasySecretAdminTrigger } from '../utils/secretAdminTrigger';
+import { BrandLogo } from './BrandLogo';
+import type { ShopTab } from './ShopModal';
+import { HomeModeCards } from './home/HomeModeCards';
 
 interface HomeScreenProps {
   theme: ThemeDefinition;
   economy: EconomyState;
+  profile: PlayerProfile;
   lifeCountdownText: string;
   completedCount: number;
   continueLevelId: number;
@@ -19,14 +23,18 @@ interface HomeScreenProps {
   dailyLoginReady: boolean;
   spinFreeReady: boolean;
   achievementReady: boolean;
+  unclaimedMissionsCount: number;
+  unclaimedAchievementsCount: number;
   unreadAnnouncementsCount: number;
+  colorTilesLevel: number;
+  colorTilesCompletedCount: number;
   onPlay: (levelId: number) => void;
   onOpenLevels: () => void;
-  onOpenShop: () => void;
+  onOpenShop: (tab?: ShopTab) => void;
+  onOpenProfile: () => void;
   onOpenEndless: () => void;
   onOpenColorTiles: () => void;
   onOpenColorTilesMap: () => void;
-  colorTilesLevel: number;
   onOpenDaily: () => void;
   onOpenDailyLogin: () => void;
   onOpenSpin: () => void;
@@ -35,11 +43,13 @@ interface HomeScreenProps {
   onOpenAnnouncements: () => void;
   onClaimStarChest: () => void;
   onOpenSettings: () => void;
+  onSecretAdminTrigger: () => void;
 }
 
 export function HomeScreen({
   theme,
   economy,
+  profile,
   lifeCountdownText,
   completedCount,
   continueLevelId,
@@ -47,14 +57,18 @@ export function HomeScreen({
   dailyLoginReady,
   spinFreeReady,
   achievementReady,
+  unclaimedMissionsCount,
+  unclaimedAchievementsCount,
   unreadAnnouncementsCount,
+  colorTilesLevel,
+  colorTilesCompletedCount,
   onPlay,
   onOpenLevels,
   onOpenShop,
+  onOpenProfile,
   onOpenEndless,
   onOpenColorTiles,
   onOpenColorTilesMap,
-  colorTilesLevel,
   onOpenDaily,
   onOpenDailyLogin,
   onOpenSpin,
@@ -63,15 +77,49 @@ export function HomeScreen({
   onOpenAnnouncements,
   onClaimStarChest,
   onOpenSettings,
+  onSecretAdminTrigger,
 }: HomeScreenProps) {
-  const { t, formatDateShort } = useI18n();
-  const primaryLabel =
-    completedCount > 0 ? t('home.continue', { id: continueLevelId }) : t('common.play');
-
+  const { t } = useI18n();
+  const secretTrigger = useEasySecretAdminTrigger(onSecretAdminTrigger);
   const chestReady = economy.starChestProgress >= STAR_CHEST_TARGET;
-  const chestPct = Math.min(100, Math.round((economy.starChestProgress / STAR_CHEST_TARGET) * 100));
-  const streakLevel = Math.min(5, economy.streak);
-  const todayLabel = formatDateShort(getTodayDateKey());
+  const frameMeta = getProfileFrameMeta(economy.activeFrameId);
+  const displayNick = (profile.nickname || 'Oyuncu').trim();
+  const avatarChar = displayNick.charAt(0).toUpperCase() || 'P';
+
+  const dockItems: ReadonlyArray<{
+    id: string;
+    icon: string;
+    label: string;
+    dot: boolean;
+    badgeCount?: number;
+    badgeBg?: string;
+    badgeColor?: string;
+    onClick: () => void;
+  }> = [
+    { id: 'home-shop-btn', icon: '🛍', label: t('home.dockShop'), dot: false, onClick: () => onOpenShop('themes') },
+    {
+      id: 'home-daily-btn',
+      icon: '📋',
+      label: t('home.dockDaily'),
+      dot: !dailyCompletedToday && unclaimedMissionsCount === 0,
+      badgeCount: unclaimedMissionsCount,
+      badgeBg: '#E5484D',
+      badgeColor: '#FFFFFF',
+      onClick: onOpenDaily,
+    },
+    {
+      id: 'home-achievements-btn',
+      icon: '🏆',
+      label: t('home.dockAch'),
+      dot: achievementReady && unclaimedAchievementsCount === 0,
+      badgeCount: unclaimedAchievementsCount,
+      badgeBg: '#F59E0B',
+      badgeColor: '#23262B',
+      onClick: onOpenAchievements,
+    },
+    { id: 'home-leaderboard-btn', icon: '📊', label: t('home.dockRank'), dot: false, onClick: onOpenLeaderboard },
+    { id: 'home-spin-btn', icon: '🎡', label: t('home.dockSpin'), dot: spinFreeReady, onClick: onOpenSpin },
+  ];
 
   return (
     <div
@@ -85,10 +133,12 @@ export function HomeScreen({
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'space-between',
-        overflow: 'hidden',
-        paddingTop: `max(12px, env(safe-area-inset-top))`,
-        paddingBottom: `max(14px, env(safe-area-inset-bottom))`,
-        paddingInline: 16,
+        overflowY: 'auto',
+        overflowX: 'hidden',
+        paddingTop: 'max(10px, env(safe-area-inset-top))',
+        paddingBottom: 'max(10px, env(safe-area-inset-bottom))',
+        paddingInline: 12,
+        gap: 8,
       }}
     >
       {/* Floating translucent 2.5D acrylic silhouettes */}
@@ -97,43 +147,96 @@ export function HomeScreen({
         height="100%"
         viewBox="0 0 390 844"
         preserveAspectRatio="xMidYMid slice"
-        style={{ position: 'absolute', inset: 0, pointerEvents: 'none', opacity: theme.isDark ? 0.16 : 0.14 }}
+        style={{ position: 'absolute', inset: 0, pointerEvents: 'none', opacity: theme.isDark ? 0.14 : 0.12 }}
         aria-hidden="true"
       >
         <g className="home-float-slow">
-          <rect x="20" y="160" width="46" height="46" rx="10" fill={theme.blocks.coral.face} />
-          <rect x="20" y="210" width="46" height="46" rx="10" fill={theme.blocks.coral.face} />
-          <rect x="70" y="210" width="46" height="46" rx="10" fill={theme.blocks.coral.face} />
+          <rect x="18" y="150" width="44" height="44" rx="10" fill={theme.blocks.coral.face} />
+          <rect x="18" y="198" width="44" height="44" rx="10" fill={theme.blocks.coral.face} />
+          <rect x="66" y="198" width="44" height="44" rx="10" fill={theme.blocks.coral.face} />
         </g>
         <g className="home-float-alt">
-          <rect x="292" y="170" width="42" height="42" rx="9" fill={theme.blocks.cobalt.face} />
-          <rect x="338" y="170" width="42" height="42" rx="9" fill={theme.blocks.cobalt.face} />
-          <rect x="292" y="216" width="42" height="42" rx="9" fill={theme.blocks.cobalt.face} />
-          <rect x="338" y="216" width="42" height="42" rx="9" fill={theme.blocks.cobalt.face} />
+          <rect x="294" y="165" width="40" height="40" rx="9" fill={theme.blocks.cobalt.face} />
+          <rect x="338" y="165" width="40" height="40" rx="9" fill={theme.blocks.cobalt.face} />
+          <rect x="294" y="209" width="40" height="40" rx="9" fill={theme.blocks.cobalt.face} />
         </g>
       </svg>
 
-      {/* Top Economy Bar: Coins | Gems | Lives | Settings */}
+      {/* Top Bar: Profile Badge (Left) | Coins + Gems + Bell + Settings (Right) */}
       <header
         style={{
           width: '100%',
-          maxWidth: 420,
+          maxWidth: 400,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 5,
+          gap: 6,
           zIndex: 5,
+          flexShrink: 0,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+        <button
+          type="button"
+          className="tactile-btn"
+          data-testid="home-profile-btn"
+          onClick={onOpenProfile}
+          style={{
+            height: 36,
+            maxWidth: 132,
+            minWidth: 0,
+            padding: '0 9px 0 4px',
+            borderRadius: 999,
+            background: `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
+            border: `1.5px solid ${theme.shell.cardBorder}`,
+            boxShadow: `0 2.5px 0 ${theme.shell.cardLip}`,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+          }}
+        >
+          <span
+            className={frameMeta.animatedClass}
+            style={{
+              width: 26,
+              height: 26,
+              borderRadius: '50%',
+              border: frameMeta.border,
+              boxShadow: frameMeta.shadow,
+              backgroundColor: '#1E293B',
+              color: '#FFFFFF',
+              fontSize: 12,
+              fontWeight: 900,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            {avatarChar}
+          </span>
+          <span
+            style={{
+              fontSize: 11.5,
+              fontWeight: 900,
+              color: theme.text.primary,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {displayNick}
+          </span>
+        </button>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
           <button
             type="button"
             className="tactile-btn"
             data-testid="home-coins-btn"
-            onClick={onOpenShop}
+            onClick={() => onOpenShop('packs')}
             style={{
-              height: 33,
-              paddingInline: 8,
+              height: 32,
+              paddingInline: 7,
               borderRadius: 999,
               backgroundColor: theme.shell.cardBg,
               border: `1.5px solid ${theme.mechanics.coinGold}`,
@@ -141,7 +244,7 @@ export function HomeScreen({
               display: 'flex',
               alignItems: 'center',
               gap: 3,
-              fontSize: 11,
+              fontSize: 10.8,
               fontWeight: 900,
               color: theme.text.primary,
               whiteSpace: 'nowrap',
@@ -149,17 +252,16 @@ export function HomeScreen({
           >
             <span style={{ color: theme.mechanics.coinGold }}>●</span>
             <span data-testid="home-coins-val">{economy.coins}</span>
-            <span style={{ color: theme.text.accent, fontWeight: 900 }}>+</span>
           </button>
 
           <button
             type="button"
             className="tactile-btn"
             data-testid="home-gems-btn"
-            onClick={onOpenShop}
+            onClick={() => onOpenShop('packs')}
             style={{
-              height: 33,
-              paddingInline: 8,
+              height: 32,
+              paddingInline: 7,
               borderRadius: 999,
               backgroundColor: theme.shell.cardBg,
               border: '1.5px solid #0EA5B7',
@@ -167,7 +269,7 @@ export function HomeScreen({
               display: 'flex',
               alignItems: 'center',
               gap: 3,
-              fontSize: 11,
+              fontSize: 10.8,
               fontWeight: 900,
               color: theme.text.primary,
               whiteSpace: 'nowrap',
@@ -180,46 +282,12 @@ export function HomeScreen({
           <button
             type="button"
             className="tactile-btn"
-            data-testid="home-lives-btn"
-            onClick={onOpenShop}
-            style={{
-              height: 33,
-              paddingInline: 8,
-              borderRadius: 999,
-              backgroundColor: theme.shell.cardBg,
-              border: `1.5px solid ${theme.surface.panelBorder}`,
-              boxShadow: `0 2.5px 0 ${theme.shell.cardLip}`,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 3,
-              fontSize: 11,
-              fontWeight: 900,
-              color: theme.text.primary,
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <span style={{ color: theme.mechanics.lifeHeart }}>♥</span>
-            <span data-testid="home-lives-val">
-              {economy.lives}/{MAX_LIVES}
-            </span>
-            {economy.lives < MAX_LIVES && (
-              <span style={{ fontSize: 9, color: theme.text.secondary }}>
-                {lifeCountdownText}
-              </span>
-            )}
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-          <button
-            type="button"
-            className="tactile-btn"
             data-testid="home-announcements-btn"
             onClick={onOpenAnnouncements}
             aria-label={t('ann.title')}
             style={{
-              width: 36,
-              height: 36,
+              width: 32,
+              height: 32,
               borderRadius: '50%',
               background: `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
               border: `1px solid ${theme.shell.cardBorder}`,
@@ -232,7 +300,7 @@ export function HomeScreen({
               flexShrink: 0,
             }}
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path
                 d="M18 8A6 6 0 1 0 6 8C6 15 3 17 3 17H21S18 15 18 8Z"
                 stroke="currentColor"
@@ -253,10 +321,10 @@ export function HomeScreen({
                 data-testid="home-announcements-dot"
                 style={{
                   position: 'absolute',
-                  top: 5,
-                  right: 6,
-                  width: 8,
-                  height: 8,
+                  top: 4,
+                  right: 5,
+                  width: 7,
+                  height: 7,
                   borderRadius: '50%',
                   backgroundColor: '#E5484D',
                   border: '1.5px solid #FFFFFF',
@@ -272,8 +340,8 @@ export function HomeScreen({
             onClick={onOpenSettings}
             aria-label={t('settings.title')}
             style={{
-              width: 36,
-              height: 36,
+              width: 32,
+              height: 32,
               borderRadius: '50%',
               background: `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
               border: `1px solid ${theme.shell.cardBorder}`,
@@ -285,7 +353,7 @@ export function HomeScreen({
               flexShrink: 0,
             }}
           >
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <circle cx="12" cy="12" r="3.2" stroke="currentColor" strokeWidth="2.1" />
               <path
                 d="M19.4 15A1.65 1.65 0 0 0 19.73 16.82L19.79 16.88A2 2 0 1 1 16.96 19.71L16.9 19.65A1.65 1.65 0 0 0 15.08 19.32A1.65 1.65 0 0 0 14.08 20.83V21A2 2 0 1 1 10.08 21V20.91A1.65 1.65 0 0 0 9 19.4A1.65 1.65 0 0 0 7.18 19.73L7.12 19.79A2 2 0 1 1 4.29 16.96L4.35 16.9A1.65 1.65 0 0 0 4.68 15.08A1.65 1.65 0 0 0 3.17 14.08H3A2 2 0 1 1 3 10.08H3.09A1.65 1.65 0 0 0 4.6 9A1.65 1.65 0 0 0 4.27 7.18L4.21 7.12A2 2 0 1 1 7.04 4.29L7.1 4.35A1.65 1.65 0 0 0 8.92 4.68H9A1.65 1.65 0 0 0 10 3.17V3A2 2 0 1 1 14 3V3.09A1.65 1.65 0 0 0 15 4.6A1.65 1.65 0 0 0 16.82 4.27L16.88 4.21A2 2 0 1 1 19.71 7.04L19.65 7.1A1.65 1.65 0 0 0 19.32 8.92V9A1.65 1.65 0 0 0 20.83 10H21A2 2 0 1 1 21 14H20.91A1.65 1.65 0 0 0 19.4 15Z"
@@ -299,11 +367,11 @@ export function HomeScreen({
         </div>
       </header>
 
-      {/* Center Hero */}
+      {/* Center Section: Logo + Compact Utility Row + 3 Mode Cards */}
       <main
         style={{
           width: '100%',
-          maxWidth: 360,
+          maxWidth: 372,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -311,43 +379,40 @@ export function HomeScreen({
           zIndex: 5,
         }}
       >
-        <BrandLogo theme={theme} size="lg" />
+        <BrandLogo theme={theme} size="md" />
 
-        {/* Streak & Star Chest Row */}
-        <div style={{ display: 'flex', gap: 9, width: '100%' }}>
+        {/* Compact Utility Row: Streak | Star Chest | Daily Gift */}
+        <div
+          style={{
+            width: '100%',
+            display: 'grid',
+            gridTemplateColumns: '0.85fr 1.25fr 1fr',
+            gap: 7,
+          }}
+        >
           <div
             data-testid="home-streak-card"
             style={{
-              flex: 1,
-              padding: '8px 11px',
-              borderRadius: 14,
+              height: 36,
+              paddingInline: 8,
+              borderRadius: 12,
               backgroundColor: theme.shell.cardBg,
               border: `1px solid ${theme.shell.cardBorder}`,
-              boxShadow: `0 3px 0 ${theme.shell.cardLip}`,
+              boxShadow: `0 2.5px 0 ${theme.shell.cardLip}`,
               display: 'flex',
-              flexDirection: 'column',
-              gap: 5,
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 4,
+              fontSize: 11,
+              fontWeight: 900,
+              color: theme.text.primary,
+              whiteSpace: 'nowrap',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 10, fontWeight: 800, color: theme.text.secondary }}>{t('home.streak')}</span>
-              <span data-testid="home-streak-val" style={{ fontSize: 12, fontWeight: 900, color: theme.text.accent }}>
-                {economy.streak}
-              </span>
-            </div>
-            <div style={{ display: 'flex', gap: 3 }}>
-              {[1, 2, 3, 4, 5].map((i) => (
-                <span
-                  key={i}
-                  style={{
-                    flex: 1,
-                    height: 6,
-                    borderRadius: 99,
-                    backgroundColor: i <= streakLevel ? theme.mechanics.ledActive : theme.surface.button,
-                  }}
-                />
-              ))}
-            </div>
+            <span>🔥</span>
+            <span data-testid="home-streak-val" style={{ color: theme.text.accent }}>
+              {economy.streak}
+            </span>
           </div>
 
           <button
@@ -356,61 +421,119 @@ export function HomeScreen({
             data-testid="home-star-chest"
             onClick={() => chestReady && onClaimStarChest()}
             style={{
-              flex: 1.2,
-              padding: '8px 11px',
-              borderRadius: 14,
+              height: 36,
+              paddingInline: 8,
+              borderRadius: 12,
               backgroundColor: chestReady
                 ? theme.isDark
                   ? 'rgba(245,166,35,0.22)'
                   : '#FFF6E6'
                 : theme.shell.cardBg,
               border: `1.5px solid ${chestReady ? theme.mechanics.starFilled : theme.shell.cardBorder}`,
-              boxShadow: `0 3px 0 ${chestReady ? '#C78212' : theme.shell.cardLip}`,
+              boxShadow: `0 2.5px 0 ${chestReady ? '#C78212' : theme.shell.cardLip}`,
               display: 'flex',
-              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
               gap: 5,
+              fontSize: 10.2,
+              fontWeight: 900,
+              color: chestReady ? theme.mechanics.coinGold : theme.text.primary,
               cursor: chestReady ? 'pointer' : 'default',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+            <span>{chestReady ? '🎁' : '★'}</span>
+            <span>
+              {chestReady
+                ? t('home.chestReady')
+                : `${Math.min(economy.starChestProgress, STAR_CHEST_TARGET)}/${STAR_CHEST_TARGET}`}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="tactile-btn"
+            data-testid="home-daily-login-btn"
+            onClick={onOpenDailyLogin}
+            style={{
+              height: 36,
+              paddingInline: 8,
+              borderRadius: 12,
+              backgroundColor: theme.shell.cardBg,
+              border: `1.5px solid ${dailyLoginReady ? '#F59E0B' : theme.shell.cardBorder}`,
+              boxShadow: `0 2.5px 0 ${theme.shell.cardLip}`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 4,
+              fontSize: 10.5,
+              fontWeight: 900,
+              color: theme.text.primary,
+              position: 'relative',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {dailyLoginReady && (
               <span
+                data-testid="home-daily-login-btn-dot"
                 style={{
-                  fontSize: 9.5,
-                  fontWeight: 800,
-                  color: chestReady ? theme.mechanics.coinGold : theme.text.secondary,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
+                  position: 'absolute',
+                  top: -3,
+                  right: -2,
+                  width: 9,
+                  height: 9,
+                  borderRadius: '50%',
+                  backgroundColor: '#E5484D',
+                  border: '1.5px solid #FFFFFF',
                 }}
-              >
-                {chestReady ? t('home.chestReady') : t('home.starChest')}
-              </span>
-              <span style={{ fontSize: 10, fontWeight: 900, color: theme.text.primary, whiteSpace: 'nowrap' }}>
-                ★{Math.min(economy.starChestProgress, STAR_CHEST_TARGET)}/{STAR_CHEST_TARGET}
-              </span>
-            </div>
-            <div style={{ width: '100%', height: 6, borderRadius: 99, backgroundColor: theme.surface.button, overflow: 'hidden' }}>
-              <div style={{ width: `${chestPct}%`, height: '100%', backgroundColor: theme.mechanics.starFilled, borderRadius: 99 }} />
-            </div>
+              />
+            )}
+            <span>🎁</span>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{t('home.quickDaily')}</span>
           </button>
         </div>
 
-        {/* 4-Icon Compact Quick Access Bar */}
-        <div
-          data-testid="home-quick-bar"
+        <HomeModeCards
+          theme={theme}
+          economy={economy}
+          lifeCountdownText={lifeCountdownText}
+          completedCount={completedCount}
+          continueLevelId={continueLevelId}
+          colorTilesLevel={colorTilesLevel}
+          colorTilesCompletedCount={colorTilesCompletedCount}
+          onPlay={onPlay}
+          onOpenLevels={onOpenLevels}
+          onOpenEndless={onOpenEndless}
+          onOpenColorTiles={onOpenColorTiles}
+          onOpenColorTilesMap={onOpenColorTilesMap}
+          onOpenShopForLives={() => onOpenShop('boosters')}
+        />
+      </main>
+
+      {/* Bottom 5-Icon Action Dock + Hidden Admin Footer */}
+      <div
+        style={{
+          width: '100%',
+          maxWidth: 372,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 6,
+          zIndex: 5,
+          flexShrink: 0,
+        }}
+      >
+        <nav
+          data-testid="home-bottom-dock"
           style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
-            gap: 8,
             width: '100%',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(5, 1fr)',
+            gap: 6,
           }}
         >
-          {[
-            { id: 'home-daily-login-btn', icon: '🎁', label: t('home.quickDaily'), dot: dailyLoginReady, onClick: onOpenDailyLogin },
-            { id: 'home-spin-btn', icon: '🎡', label: t('home.quickSpin'), dot: spinFreeReady, onClick: onOpenSpin },
-            { id: 'home-achievements-btn', icon: '🏆', label: t('home.quickAch'), dot: achievementReady, onClick: onOpenAchievements },
-            { id: 'home-leaderboard-btn', icon: '📊', label: t('home.quickRank'), dot: false, onClick: onOpenLeaderboard },
-          ].map((btn) => (
+          {dockItems.map((btn) => (
             <button
               key={btn.id}
               type="button"
@@ -420,26 +543,60 @@ export function HomeScreen({
               style={{
                 height: 54,
                 paddingInline: 2,
-                borderRadius: 13,
-                background: `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
-                border: `1px solid ${theme.shell.cardBorder}`,
-                boxShadow: `0 3px 0 ${theme.shell.cardLip}`,
+                borderRadius: 14,
+                background:
+                  btn.id === 'home-shop-btn'
+                    ? `linear-gradient(180deg, #FBC04E, ${theme.mechanics.coinGold})`
+                    : `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
+                border:
+                  btn.id === 'home-shop-btn'
+                    ? '1px solid rgba(255,255,255,0.45)'
+                    : `1px solid ${theme.shell.cardBorder}`,
+                boxShadow:
+                  btn.id === 'home-shop-btn'
+                    ? '0 3px 0 #B87810'
+                    : `0 3px 0 ${theme.shell.cardLip}`,
+                color: btn.id === 'home-shop-btn' ? '#23262B' : theme.text.primary,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 2,
+                gap: 3,
                 position: 'relative',
                 minWidth: 0,
               }}
             >
-              {btn.dot && (
+              {btn.badgeCount && btn.badgeCount > 0 ? (
+                <span
+                  data-testid={`${btn.id}-badge`}
+                  style={{
+                    position: 'absolute',
+                    top: -4,
+                    right: -2,
+                    minWidth: 18,
+                    height: 18,
+                    paddingInline: 4,
+                    borderRadius: 999,
+                    backgroundColor: btn.badgeBg ?? '#E5484D',
+                    color: btn.badgeColor ?? '#FFFFFF',
+                    border: '1.5px solid #FFFFFF',
+                    fontSize: 9.5,
+                    fontWeight: 900,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 2px 6px rgba(0,0,0,0.28)',
+                  }}
+                >
+                  {btn.badgeCount > 99 ? '99+' : btn.badgeCount}
+                </span>
+              ) : btn.dot ? (
                 <span
                   data-testid={`${btn.id}-dot`}
                   style={{
                     position: 'absolute',
-                    top: 5,
-                    right: 7,
+                    top: 4,
+                    right: 5,
                     width: 8,
                     height: 8,
                     borderRadius: '50%',
@@ -447,302 +604,43 @@ export function HomeScreen({
                     border: '1.5px solid #FFFFFF',
                   }}
                 />
-              )}
+              ) : null}
               <span style={{ fontSize: 17, lineHeight: 1 }}>{btn.icon}</span>
               <span
                 style={{
-                  fontSize: 9.2,
-                  fontWeight: 800,
-                  color: theme.text.primary,
+                  fontSize: 9,
+                  fontWeight: 900,
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   maxWidth: '100%',
+                  paddingInline: 1,
                 }}
               >
                 {btn.label}
               </span>
             </button>
           ))}
-        </div>
+        </nav>
 
-        {/* Action Stack */}
-        <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 7 }}>
-          <button
-            type="button"
-            className="tactile-btn"
-            data-testid="home-play-btn"
-            onClick={() => onPlay(continueLevelId)}
-            style={{
-              width: '100%',
-              height: 50,
-              paddingInline: 12,
-              borderRadius: 16,
-              background: `linear-gradient(180deg, ${theme.shell.primaryCtaStart}, ${theme.shell.primaryCtaEnd})`,
-              color: theme.shell.primaryCtaText,
-              fontSize: 15,
-              fontWeight: 900,
-              letterSpacing: '0.03em',
-              border: '1px solid rgba(255,255,255,0.28)',
-              boxShadow: `0 4.5px 0 ${theme.shell.primaryCtaLip}, 0 10px 20px ${theme.shell.heroGlow}`,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}
-          >
-            {primaryLabel}
-          </button>
-
-          <button
-            type="button"
-            className="tactile-btn"
-            data-testid="home-daily-btn"
-            onClick={onOpenDaily}
-            style={{
-              width: '100%',
-              height: 46,
-              paddingInline: 14,
-              borderRadius: 14,
-              background: `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
-              border: `1.5px solid ${dailyCompletedToday ? theme.mechanics.ledActive : theme.shell.cardBorder}`,
-              boxShadow: `0 3px 0 ${theme.shell.cardLip}`,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-              <span style={{ fontSize: 17 }}>📅</span>
-              <div style={{ textAlign: 'left', minWidth: 0 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 900, color: theme.text.primary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {t('home.dailyVault')}
-                </div>
-                <div style={{ fontSize: 10, fontWeight: 700, color: theme.text.secondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {t('home.dailyVaultSub', { date: todayLabel })}
-                </div>
-              </div>
-            </div>
-            <span
-              style={{
-                padding: '3px 9px',
-                borderRadius: 999,
-                backgroundColor: dailyCompletedToday ? theme.mechanics.ledActive : theme.text.accent,
-                color: '#FFFFFF',
-                fontSize: 9.5,
-                fontWeight: 900,
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-              }}
-            >
-              {dailyCompletedToday ? t('common.done') : t('common.play')}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className="tactile-btn"
-            data-testid="home-endless-btn"
-            onClick={onOpenEndless}
-            style={{
-              width: '100%',
-              height: 46,
-              paddingInline: 14,
-              borderRadius: 14,
-              background: `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
-              border: `1.5px solid ${theme.blocks.cobalt.face}`,
-              boxShadow: `0 3px 0 ${theme.shell.cardLip}`,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-              <span style={{ fontSize: 17 }}>♾</span>
-              <div style={{ textAlign: 'left', minWidth: 0 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 900, color: theme.text.primary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {t('home.endless')}
-                </div>
-                <div style={{ fontSize: 10, fontWeight: 700, color: theme.text.secondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {t('home.endlessSub')}
-                </div>
-              </div>
-            </div>
-            <span style={{ fontSize: 10.5, fontWeight: 900, color: theme.blocks.cobalt.face, whiteSpace: 'nowrap', flexShrink: 0 }}>
-              {t('home.best', { score: economy.endlessHighScore })}
-            </span>
-          </button>
-
-          <div style={{ display: 'flex', gap: 6, width: '100%' }}>
-            <button
-              type="button"
-              className="tactile-btn"
-              data-testid="home-color-tiles-btn"
-              onClick={onOpenColorTiles}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                height: 46,
-                paddingInline: 12,
-                borderRadius: 14,
-                background: `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
-                border: '1.5px solid #10B981',
-                boxShadow: `0 3px 0 ${theme.shell.cardLip}`,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-                <span
-                  style={{
-                    width: 22,
-                    height: 22,
-                    display: 'grid',
-                    gridTemplateColumns: '1fr 1fr',
-                    gap: 2,
-                    flexShrink: 0,
-                  }}
-                  aria-hidden="true"
-                >
-                  <span style={{ borderRadius: 3, backgroundColor: '#F59E0B' }} />
-                  <span style={{ borderRadius: 3, backgroundColor: '#2563EB' }} />
-                  <span style={{ borderRadius: 3, backgroundColor: '#E11D48' }} />
-                  <span style={{ borderRadius: 3, backgroundColor: '#10B981' }} />
-                </span>
-                <div style={{ textAlign: 'left', minWidth: 0 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 900, color: theme.text.primary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {t('home.colorTiles')}
-                  </div>
-                  <div style={{ fontSize: 10, fontWeight: 700, color: theme.text.secondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {t('home.colorTilesSub')}
-                  </div>
-                </div>
-              </div>
-              <span
-                data-testid="home-color-tiles-badge"
-                style={{
-                  padding: '3px 8px',
-                  borderRadius: 999,
-                  backgroundColor: theme.isDark ? 'rgba(16,185,129,0.22)' : '#ECFDF5',
-                  border: '1px solid #10B981',
-                  color: theme.isDark ? '#6EE7B7' : '#047857',
-                  fontSize: 9.5,
-                  fontWeight: 900,
-                  whiteSpace: 'nowrap',
-                  flexShrink: 0,
-                }}
-              >
-                {t('home.colorTilesBadge', { id: colorTilesLevel })}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className="tactile-btn"
-              data-testid="home-color-tiles-map-btn"
-              aria-label={t('colorTiles.levelsBtn')}
-              onClick={onOpenColorTilesMap}
-              style={{
-                width: 46,
-                height: 46,
-                flexShrink: 0,
-                borderRadius: 14,
-                background: theme.isDark
-                  ? 'linear-gradient(180deg, rgba(16,185,129,0.26), rgba(16,185,129,0.16))'
-                  : 'linear-gradient(180deg, #ECFDF5, #D1FAE5)',
-                border: '1.5px solid #10B981',
-                boxShadow: `0 3px 0 ${theme.shell.cardLip}`,
-                color: theme.isDark ? '#6EE7B7' : '#047857',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
-                <rect x="1.5" y="1.5" width="4" height="4" rx="1" />
-                <rect x="7" y="1.5" width="4" height="4" rx="1" />
-                <rect x="12.5" y="1.5" width="4" height="4" rx="1" />
-                <rect x="1.5" y="7" width="4" height="4" rx="1" />
-                <rect x="7" y="7" width="4" height="4" rx="1" />
-                <rect x="12.5" y="7" width="4" height="4" rx="1" />
-                <rect x="1.5" y="12.5" width="4" height="4" rx="1" />
-                <rect x="7" y="12.5" width="4" height="4" rx="1" />
-                <rect x="12.5" y="12.5" width="4" height="4" rx="1" />
-              </svg>
-            </button>
-          </div>
-
-          <div style={{ display: 'flex', gap: 9 }}>
-            <button
-              type="button"
-              className="tactile-btn"
-              data-testid="home-levels-btn"
-              onClick={onOpenLevels}
-              style={{
-                flex: 1.25,
-                height: 46,
-                paddingInline: 6,
-                borderRadius: 14,
-                background: `linear-gradient(180deg, ${theme.shell.secondaryCtaTop}, ${theme.shell.secondaryCtaBg})`,
-                border: `1px solid ${theme.shell.cardBorder}`,
-                boxShadow: `0 3px 0 ${theme.shell.secondaryCtaLip}`,
-                color: theme.text.primary,
-                fontSize: 12.5,
-                fontWeight: 800,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}
-            >
-              {t('home.levels')}
-            </button>
-
-            <button
-              type="button"
-              className="tactile-btn"
-              data-testid="home-shop-btn"
-              onClick={onOpenShop}
-              style={{
-                flex: 1,
-                height: 46,
-                paddingInline: 6,
-                borderRadius: 14,
-                background: `linear-gradient(180deg, #FBC04E, ${theme.mechanics.coinGold})`,
-                border: '1px solid rgba(255,255,255,0.4)',
-                boxShadow: '0 3px 0 #B87810',
-                color: '#23262B',
-                fontSize: 12.5,
-                fontWeight: 900,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}
-            >
-              {t('home.shop')}
-            </button>
-          </div>
-        </div>
-      </main>
-
-      <footer
-        data-testid="home-version-footer"
-        style={{
-          zIndex: 5,
-          textAlign: 'center',
-          fontSize: 11.5,
-          fontWeight: 800,
-          letterSpacing: '0.12em',
-          color: theme.shell.studioMuted,
-          userSelect: 'none',
-          WebkitUserSelect: 'none',
-          padding: '4px 10px',
-        }}
-      >
-        FEANOR GAMES · v{APP_VERSION}
-      </footer>
+        <footer
+          data-testid="home-version-footer"
+          {...secretTrigger}
+          style={{
+            textAlign: 'center',
+            fontSize: 10.5,
+            fontWeight: 800,
+            letterSpacing: '0.12em',
+            color: theme.shell.studioMuted,
+            userSelect: 'none',
+            WebkitUserSelect: 'none',
+            padding: '2px 10px',
+            touchAction: 'manipulation',
+          }}
+        >
+          FEANOR GAMES · v{APP_VERSION}
+        </footer>
+      </div>
     </div>
   );
 }

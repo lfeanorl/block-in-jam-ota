@@ -9,6 +9,8 @@ import {
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import { getClearEffectSpec, type BlockSkinId, type ClearEffectId } from '../core/CosmeticRegistry';
 import type { BoosterInventory, EconomyState } from '../core/EconomyStore';
+import { achievementStore } from '../core/progression/achievements';
+import { dailyMissionStore } from '../core/progression/dailyMissions';
 import type { GridCoord } from '../core/types';
 import {
   CRUMB_CLEAN_BONUS,
@@ -199,6 +201,14 @@ export function EndlessScreen({
       const nextTotalLines = base.totalLinesCleared + totalLines;
       const nextMaxCombo = Math.max(base.maxCombo, totalLines > 0 ? nextCombo : 0);
       const isNewRec = onRecordHighScore(nextScore) || base.isNewRecord;
+      achievementStore.incrementStat('totalMoves', 1);
+      achievementStore.setStatMax('endlessClassicBest', nextScore);
+      dailyMissionStore.recordEvent({ type: 'move', amount: 1 });
+      dailyMissionStore.recordEvent({ type: 'endless_score', score: nextScore });
+      if (nextMaxCombo > 0) {
+        achievementStore.setStatMax('maxCombo', nextMaxCombo);
+        dailyMissionStore.recordEvent({ type: 'combo', combo: nextMaxCombo });
+      }
       if (gainedPts > 0 || totalLines > 0) {
         onRecordEndlessProgress(nextScore, totalLines, nextMaxCombo);
       }

@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { soundEngine } from '../audio/SoundEngine';
 import type {
   CoinShopItemId,
   EconomyState,
   ShopAdTrackStep,
+  SpecialBundleId,
 } from '../core/EconomyStore';
 import type { ShopSku } from '../core/EconomyHook';
 import type { ThemeDefinition, ThemeId } from '../core/ThemeConfig';
@@ -12,22 +14,26 @@ import type {
   ProfileFrameId,
 } from '../core/CosmeticRegistry';
 import { useI18n } from '../i18n';
-import { ShopItemsTab } from './shop/ShopItemsTab';
 import { ShopThemesTab } from './shop/ShopThemesTab';
-import {
-  ShopEffectsTab,
-  ShopFramesTab,
-  ShopSkinsTab,
-} from './shop/ShopCosmeticsTab';
+import { ShopCosmeticsTab } from './shop/ShopCosmeticsTab';
+import { ShopBoostersTab } from './shop/ShopBoostersTab';
+import { ShopPacksTab } from './shop/ShopPacksTab';
 
-type ShopTab = 'items' | 'themes' | 'skins' | 'effects' | 'frames';
+export type ShopTab = 'themes' | 'cosmetics' | 'boosters' | 'packs';
+
+export interface ShopFeedback {
+  text: string;
+  tone: 'success' | 'warn';
+}
 
 interface ShopModalProps {
   economy: EconomyState;
   theme: ThemeDefinition;
+  initialTab?: ShopTab;
   adTrackClaimedStep: number;
   onAdvanceAdTrack: () => Promise<ShopAdTrackStep | null>;
   onBuyCoinItem: (itemId: CoinShopItemId) => boolean;
+  onBuySpecialBundle: (bundleId: SpecialBundleId) => boolean;
   onPurchaseSku: (sku: ShopSku) => Promise<void>;
   onBuyOrSelectTheme: (themeId: ThemeId, price: number, currency: 'coins' | 'gems') => boolean;
   onBuyOrSelectSkin: (skinId: BlockSkinId, price: number, currency: 'coins' | 'gems') => boolean;
@@ -38,19 +44,20 @@ interface ShopModalProps {
 }
 
 const TABS: ReadonlyArray<{ id: ShopTab; key: string }> = [
-  { id: 'items', key: 'shop.tabItems' },
   { id: 'themes', key: 'shop.tabThemes' },
-  { id: 'skins', key: 'shop.tabSkins' },
-  { id: 'effects', key: 'shop.tabEffects' },
-  { id: 'frames', key: 'shop.tabFrames' },
+  { id: 'cosmetics', key: 'shop.tabCosmetics' },
+  { id: 'boosters', key: 'shop.tabBoosters' },
+  { id: 'packs', key: 'shop.tabPacks' },
 ];
 
 export function ShopModal({
   economy,
   theme,
+  initialTab = 'themes',
   adTrackClaimedStep,
   onAdvanceAdTrack,
   onBuyCoinItem,
+  onBuySpecialBundle,
   onPurchaseSku,
   onBuyOrSelectTheme,
   onBuyOrSelectSkin,
@@ -60,16 +67,82 @@ export function ShopModal({
   onClose,
 }: ShopModalProps) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<ShopTab>('items');
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [tab, setTab] = useState<ShopTab>(initialTab);
+  const [feedback, setFeedback] = useState<ShopFeedback | null>(null);
+  const [shakingId, setShakingId] = useState<string | null>(null);
+  const purchaseLockRef = useRef(false);
+  const toastTimerRef = useRef<number | null>(null);
+  const shakeTimerRef = useRef<number | null>(null);
 
-  const showToast = (msg: string) => {
-    setFeedback(msg);
-    window.setTimeout(() => setFeedback((cur) => (cur === msg ? null : cur)), 2200);
-  };
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
-  const canAfford = (price: number, currency: 'coins' | 'gems') =>
-    currency === 'gems' ? economy.gems >= price : economy.coins >= price;
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (shakeTimerRef.current !== null) window.clearTimeout(shakeTimerRef.current);
+    };
+  }, []);
+
+  const showToast = useCallback((text: string, tone: 'success' | 'warn' = 'success') => {
+    setFeedback({ text, tone });
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setFeedback(null);
+      toastTimerRef.current = null;
+    }, 2200);
+  }, []);
+
+  const notifySuccess = useCallback(
+    (msg: string, playBuySound = true) => {
+      if (playBuySound) soundEngine.playShopBuy();
+      else soundEngine.playUiClick();
+      showToast(msg, 'success');
+    },
+    [showToast]
+  );
+
+  const triggerShake = useCallback(
+    (id: string, warnMsg: string) => {
+      soundEngine.playLockedShake();
+      setShakingId(id);
+      if (shakeTimerRef.current !== null) window.clearTimeout(shakeTimerRef.current);
+      shakeTimerRef.current = window.setTimeout(() => {
+        setShakingId(null);
+        shakeTimerRef.current = null;
+      }, 340);
+      showToast(warnMsg, 'warn');
+    },
+    [showToast]
+  );
+
+  const runLockedPurchase = useCallback((action: () => void | Promise<void>) => {
+    if (purchaseLockRef.current) return;
+    purchaseLockRef.current = true;
+    try {
+      const res = action();
+      if (res && typeof (res as Promise<void>).finally === 'function') {
+        void (res as Promise<void>).finally(() => {
+          window.setTimeout(() => {
+            purchaseLockRef.current = false;
+          }, 260);
+        });
+      } else {
+        window.setTimeout(() => {
+          purchaseLockRef.current = false;
+        }, 260);
+      }
+    } catch {
+      purchaseLockRef.current = false;
+    }
+  }, []);
+
+  const canAfford = useCallback(
+    (price: number, currency: 'coins' | 'gems') =>
+      currency === 'gems' ? economy.gems >= price : economy.coins >= price,
+    [economy.coins, economy.gems]
+  );
 
   return (
     <div
@@ -83,7 +156,7 @@ export function ShopModal({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 12,
+        padding: 10,
         zIndex: 120,
       }}
     >
@@ -95,26 +168,34 @@ export function ShopModal({
         aria-modal="true"
         style={{
           width: '100%',
-          maxWidth: 382,
-          height: '86dvh',
+          maxWidth: 386,
+          height: '88dvh',
           borderRadius: 24,
           backgroundColor: theme.surface.modalCard,
           border: `1.5px solid ${theme.surface.modalBorder}`,
-          padding: 14,
+          padding: 13,
           boxShadow: `0 6px 0 ${theme.surface.modalLip}, 0 24px 50px rgba(0,0,0,0.34)`,
           display: 'flex',
           flexDirection: 'column',
-          gap: 10,
+          gap: 9,
           overflow: 'hidden',
         }}
       >
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
-          <div>
-            <h2 style={{ fontSize: 18.5, fontWeight: 900, color: theme.text.primary }}>
+        {/* Sticky Top Header */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexShrink: 0,
+            gap: 8,
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <h2 style={{ fontSize: 18, fontWeight: 900, color: theme.text.primary, lineHeight: 1.1 }}>
               {t('shop.title')}
             </h2>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 2 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 3 }}>
               <span
                 data-testid="shop-coin-balance"
                 style={{ fontSize: 12, fontWeight: 900, color: theme.mechanics.coinGold }}
@@ -129,11 +210,13 @@ export function ShopModal({
               </span>
             </div>
           </div>
+
           <button
             type="button"
             className="tactile-btn"
             data-testid="shop-close-btn"
             onClick={onClose}
+            aria-label={t('common.close')}
             style={{
               width: 34,
               height: 34,
@@ -143,22 +226,23 @@ export function ShopModal({
               fontSize: 18,
               fontWeight: 800,
               color: theme.text.primary,
+              flexShrink: 0,
             }}
           >
             ×
           </button>
         </div>
 
-        {/* 5 Compact Pill Tabs */}
+        {/* Sticky 4 Clean Tabs */}
         <div
           data-testid="shop-tabs"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(5, 1fr)',
-            gap: 3,
+            gridTemplateColumns: 'repeat(4, 1fr)',
+            gap: 4,
             backgroundColor: theme.surface.button,
             padding: 3,
-            borderRadius: 11,
+            borderRadius: 12,
             flexShrink: 0,
           }}
         >
@@ -169,18 +253,22 @@ export function ShopModal({
                 key={tb.id}
                 type="button"
                 data-testid={`shop-tab-${tb.id}`}
-                onClick={() => setTab(tb.id)}
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setTab(tb.id);
+                }}
                 style={{
-                  height: 31,
-                  borderRadius: 8,
+                  height: 34,
+                  borderRadius: 9,
                   backgroundColor: active ? theme.shell.cardBg : 'transparent',
+                  border: active ? `1px solid ${theme.shell.cardBorder}` : '1px solid transparent',
                   color: active ? theme.text.primary : theme.text.secondary,
-                  fontSize: 9.8,
+                  fontSize: 10,
                   fontWeight: active ? 900 : 700,
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
-                  paddingInline: 2,
+                  paddingInline: 3,
                 }}
               >
                 {t(tb.key)}
@@ -189,21 +277,30 @@ export function ShopModal({
           })}
         </div>
 
+        {/* Feedback Toast */}
         {feedback && (
           <div
+            data-testid="shop-feedback-toast"
             style={{
               padding: '7px 10px',
               borderRadius: 10,
-              backgroundColor: theme.isDark ? 'rgba(16,185,129,0.22)' : '#E5F7EF',
-              border: `1.5px solid ${theme.mechanics.ledActive}`,
-              color: theme.text.success,
+              backgroundColor:
+                feedback.tone === 'warn'
+                  ? theme.isDark
+                    ? 'rgba(239,68,68,0.22)'
+                    : '#FEECEC'
+                  : theme.isDark
+                    ? 'rgba(16,185,129,0.22)'
+                    : '#E5F7EF',
+              border: `1.5px solid ${feedback.tone === 'warn' ? theme.text.danger : theme.mechanics.ledActive}`,
+              color: feedback.tone === 'warn' ? theme.text.danger : theme.text.success,
               fontSize: 11.5,
               fontWeight: 800,
               textAlign: 'center',
               flexShrink: 0,
             }}
           >
-            {feedback}
+            {feedback.text}
           </div>
         )}
 
@@ -214,58 +311,64 @@ export function ShopModal({
             flex: 1,
             minHeight: 0,
             overflowY: 'auto',
+            overflowX: 'hidden',
             display: 'flex',
             flexDirection: 'column',
             gap: 10,
             paddingRight: 2,
+            paddingBottom: 14,
           }}
         >
-          {tab === 'items' && (
-            <ShopItemsTab
-              economy={economy}
-              theme={theme}
-              adTrackClaimedStep={adTrackClaimedStep}
-              onAdvanceAdTrack={onAdvanceAdTrack}
-              onBuyCoinItem={onBuyCoinItem}
-              onPurchaseSku={onPurchaseSku}
-              onOpenRedeemKey={onOpenRedeemKey}
-              showToast={showToast}
-            />
-          )}
           {tab === 'themes' && (
             <ShopThemesTab
               economy={economy}
               theme={theme}
               canAfford={canAfford}
+              shakingId={shakingId}
+              runLockedPurchase={runLockedPurchase}
               onBuyOrSelectTheme={onBuyOrSelectTheme}
-              showToast={showToast}
+              notifySuccess={notifySuccess}
+              triggerShake={triggerShake}
             />
           )}
-          {tab === 'skins' && (
-            <ShopSkinsTab
+          {tab === 'cosmetics' && (
+            <ShopCosmeticsTab
               economy={economy}
               theme={theme}
               canAfford={canAfford}
+              shakingId={shakingId}
+              runLockedPurchase={runLockedPurchase}
               onBuyOrSelectSkin={onBuyOrSelectSkin}
-              showToast={showToast}
-            />
-          )}
-          {tab === 'effects' && (
-            <ShopEffectsTab
-              economy={economy}
-              theme={theme}
-              canAfford={canAfford}
               onBuyOrSelectEffect={onBuyOrSelectEffect}
-              showToast={showToast}
+              onBuyOrSelectFrame={onBuyOrSelectFrame}
+              notifySuccess={notifySuccess}
+              triggerShake={triggerShake}
             />
           )}
-          {tab === 'frames' && (
-            <ShopFramesTab
+          {tab === 'boosters' && (
+            <ShopBoostersTab
               economy={economy}
               theme={theme}
-              canAfford={canAfford}
-              onBuyOrSelectFrame={onBuyOrSelectFrame}
-              showToast={showToast}
+              shakingId={shakingId}
+              runLockedPurchase={runLockedPurchase}
+              onBuyCoinItem={onBuyCoinItem}
+              notifySuccess={notifySuccess}
+              triggerShake={triggerShake}
+            />
+          )}
+          {tab === 'packs' && (
+            <ShopPacksTab
+              economy={economy}
+              theme={theme}
+              adTrackClaimedStep={adTrackClaimedStep}
+              shakingId={shakingId}
+              runLockedPurchase={runLockedPurchase}
+              onAdvanceAdTrack={onAdvanceAdTrack}
+              onBuySpecialBundle={onBuySpecialBundle}
+              onPurchaseSku={onPurchaseSku}
+              onOpenRedeemKey={onOpenRedeemKey}
+              notifySuccess={notifySuccess}
+              triggerShake={triggerShake}
             />
           )}
         </div>

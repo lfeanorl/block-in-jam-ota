@@ -51,6 +51,20 @@ import { loadColorTilesProgress, type ColorTilesProgress } from './core/colorTil
 import { DailyChallengeScreen } from './components/DailyChallengeScreen';
 import { CampaignGameView } from './components/CampaignGameView';
 import { AppModals } from './components/AppModals';
+import { AchievementToast } from './components/progression/AchievementToast';
+import type { ShopTab } from './components/ShopModal';
+import {
+  dailyMissionStore,
+  getLocalDateKey,
+  type DailyChestReward,
+  type DailyMissionsState,
+} from './core/progression/dailyMissions';
+import {
+  achievementStore,
+  type CareerAchievementDef,
+  type CareerAchievementsState,
+} from './core/progression/achievements';
+import type { BoosterInventory } from './core/EconomyStore';
 
 type Screen = 'splash' | 'home' | 'levels' | 'game' | 'endless' | 'color_exit' | 'color_clash' | 'vault_marathon' | 'color_tiles' | 'daily';
 
@@ -88,9 +102,21 @@ export function App() {
   const [isPaused, setIsPaused] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showShop, setShowShop] = useState(false);
+  const [shopInitialTab, setShopInitialTab] = useState<ShopTab>('themes');
+  const openShop = useCallback((tab: ShopTab = 'themes') => {
+    setShopInitialTab(tab);
+    setShowShop(true);
+  }, []);
   const [showDailyLogin, setShowDailyLogin] = useState(false);
+  const [showDailyMissions, setShowDailyMissions] = useState(false);
   const [showSpinWheel, setShowSpinWheel] = useState(false);
   const [showAchievements, setShowAchievements] = useState(false);
+  const [dailyMissionsState, setDailyMissionsState] = useState<DailyMissionsState>(() =>
+    dailyMissionStore.getState()
+  );
+  const [careerAchievementsState, setCareerAchievementsState] = useState<CareerAchievementsState>(() =>
+    achievementStore.getState()
+  );
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showAnnouncements, setShowAnnouncements] = useState(false);
   const [showRedeemKey, setShowRedeemKey] = useState(false);
@@ -144,6 +170,8 @@ export function App() {
             setNeedsNickname(needsNicknameSetup(freshProfile));
             setSeenAnnouncementIds(loadSeenAnnouncementIds());
             setColorTilesProgress(loadColorTilesProgress());
+            dailyMissionStore.reloadFromStorage();
+            achievementStore.reloadFromStorage();
           }
         })
         .catch(() => {});
@@ -216,6 +244,7 @@ export function App() {
       if (showAnnouncements) { setShowAnnouncements(false); return 'handled'; }
       if (showLeaderboard) { setShowLeaderboard(false); return 'handled'; }
       if (showAchievements) { setShowAchievements(false); return 'handled'; }
+      if (showDailyMissions) { setShowDailyMissions(false); return 'handled'; }
       if (showSpinWheel) { setShowSpinWheel(false); return 'handled'; }
       if (showDailyLogin) { setShowDailyLogin(false); return 'handled'; }
       if (showShop) { setShowShop(false); return 'handled'; }
@@ -251,6 +280,7 @@ export function App() {
     showSettings,
     showShop,
     showDailyLogin,
+    showDailyMissions,
     showSpinWheel,
     showAchievements,
     showLeaderboard,
@@ -266,6 +296,15 @@ export function App() {
   useEffect(() => controller.subscribe(setState), [controller]);
   useEffect(() => economyStore.subscribe(setEconomy), []);
   useEffect(() => dailyStore.subscribe(setDailyState), []);
+  useEffect(() => dailyMissionStore.subscribe(setDailyMissionsState), []);
+  useEffect(() => achievementStore.subscribe(setCareerAchievementsState), []);
+  useEffect(() => {
+    const syncStreak = dailyMissionStore.subscribeStreak((streak) => {
+      achievementStore.setStatMax('dailyMissionStreak', streak);
+    });
+    achievementStore.setStatMax('dailyMissionStreak', dailyMissionStore.getState().streakDays);
+    return syncStreak;
+  }, []);
 
   useEffect(() => {
     const syncAudio = (s: GameSettings) => {
@@ -344,7 +383,10 @@ export function App() {
   const dailyLoginReady = economyStore.canClaimDailyLogin(todayKey);
   const nextDailyLoginDay = economyStore.getNextDailyLoginDay(todayKey);
   const spinStatus = economyStore.getSpinStatus(todayKey);
-  const achievementReady = economyStore.hasClaimableAchievement();
+  const localTodayKey = getLocalDateKey();
+  const unclaimedMissionsCount = dailyMissionStore.getUnclaimedCount(localTodayKey);
+  const unclaimedAchievementsCount = achievementStore.getUnclaimedCount();
+  const achievementReady = unclaimedAchievementsCount > 0;
   const adTrackClaimedStep = economyStore.getShopAdTrackStep(todayKey);
 
   const tryStartLevel = useCallback(
@@ -425,7 +467,41 @@ export function App() {
     for (const [k, v] of Object.entries(res.boostersAdded)) {
       if (v && v > 0) economyStore.addBooster(k as BoosterType, v);
     }
+    if (!sku.startsWith('ad_')) {
+      achievementStore.incrementStat('shopBundlesBought', 1);
+    }
   }, []);
+
+  const handleClaimDailyMission = useCallback(
+    (missionId: string): { coins: number; gems: number } | null => {
+      const reward = dailyMissionStore.claimMission(missionId);
+      if (!reward) return null;
+      if (reward.coins > 0) economyStore.addCoins(reward.coins);
+      if (reward.gems > 0) economyStore.addGems(reward.gems);
+      return reward;
+    },
+    []
+  );
+
+  const handleClaimDailyChest = useCallback((tier: 2 | 4): DailyChestReward | null => {
+    const reward = dailyMissionStore.claimChest(tier);
+    if (!reward) return null;
+    if (reward.coins > 0) economyStore.addCoins(reward.coins);
+    if (reward.gems > 0) economyStore.addGems(reward.gems);
+    if (reward.booster) economyStore.addBooster(reward.booster as keyof BoosterInventory, 1);
+    return reward;
+  }, []);
+
+  const handleClaimCareerAchievement = useCallback(
+    (id: string): { def: CareerAchievementDef; coins: number; gems: number } | null => {
+      const reward = achievementStore.claim(id);
+      if (!reward) return null;
+      if (reward.coins > 0) economyStore.addCoins(reward.coins);
+      if (reward.gems > 0) economyStore.addGems(reward.gems);
+      return reward;
+    },
+    []
+  );
 
   const handleClaimStarChest = useCallback(() => {
     const reward = economyStore.claimStarChest();
@@ -476,6 +552,7 @@ export function App() {
         <HomeScreen
           theme={theme}
           economy={economy}
+          profile={profile}
           lifeCountdownText={formatCountdown(lifeCountdownSec)}
           completedCount={completedCount}
           continueLevelId={continueLevelId}
@@ -483,15 +560,23 @@ export function App() {
           dailyLoginReady={dailyLoginReady}
           spinFreeReady={spinStatus.freeAvailable}
           achievementReady={achievementReady}
+          unclaimedMissionsCount={unclaimedMissionsCount}
+          unclaimedAchievementsCount={unclaimedAchievementsCount}
           unreadAnnouncementsCount={unreadAnnouncements.length}
+          colorTilesLevel={colorTilesProgress.currentLevel}
+          colorTilesCompletedCount={colorTilesProgress.completedLevels.length}
           onPlay={tryStartLevel}
           onOpenLevels={() => setScreen('levels')}
-          onOpenShop={() => setShowShop(true)}
+          onOpenShop={(tab) => openShop(tab ?? 'themes')}
+          onOpenProfile={() => { soundEngine.unlock(); setShowLeaderboard(true); }}
           onOpenEndless={() => { soundEngine.unlock(); setShowEndlessHub(true); }}
           onOpenColorTiles={() => { soundEngine.unlock(); setColorTilesInitialMap(false); setScreen('color_tiles'); }}
           onOpenColorTilesMap={() => { soundEngine.unlock(); setColorTilesInitialMap(true); setScreen('color_tiles'); }}
-          colorTilesLevel={colorTilesProgress.currentLevel}
-          onOpenDaily={() => setScreen('daily')}
+          onOpenDaily={() => {
+            soundEngine.unlock();
+            dailyMissionStore.ensureDate();
+            setShowDailyMissions(true);
+          }}
           onOpenDailyLogin={() => { soundEngine.unlock(); setShowDailyLogin(true); }}
           onOpenSpin={() => { soundEngine.unlock(); setShowSpinWheel(true); }}
           onOpenAchievements={() => { soundEngine.unlock(); setShowAchievements(true); }}
@@ -499,6 +584,7 @@ export function App() {
           onOpenAnnouncements={() => { soundEngine.unlock(); setShowAnnouncements(true); }}
           onClaimStarChest={handleClaimStarChest}
           onOpenSettings={() => setShowSettings(true)}
+          onSecretAdminTrigger={() => setShowAdminPanel(true)}
         />
       )}
 
@@ -538,7 +624,7 @@ export function App() {
             economyStore.recordEndlessProgress(score, lines, combo)
           }
           onRescueAd={async () => { await handlePurchaseSku('ad_continue'); }}
-          onOpenShop={() => setShowShop(true)}
+          onOpenShop={() => openShop('boosters')}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
           onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
           onExit={() => setScreen('home')}
@@ -558,7 +644,7 @@ export function App() {
             economyStore.recordEndlessProgress(score, exits, combo)
           }
           onRescueAd={async () => { await handlePurchaseSku('ad_continue'); }}
-          onOpenShop={() => setShowShop(true)}
+          onOpenShop={() => openShop('boosters')}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
           onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
           onExit={() => setScreen('home')}
@@ -578,7 +664,7 @@ export function App() {
             economyStore.recordEndlessProgress(score, matched, combo)
           }
           onRescueAd={async () => { await handlePurchaseSku('ad_continue'); }}
-          onOpenShop={() => setShowShop(true)}
+          onOpenShop={() => openShop('boosters')}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
           onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
           onExit={() => setScreen('home')}
@@ -600,7 +686,7 @@ export function App() {
             economyStore.recordEndlessProgress(score, cleared, combo)
           }
           onRescueAd={async () => { await handlePurchaseSku('ad_continue'); }}
-          onOpenShop={() => setShowShop(true)}
+          onOpenShop={() => openShop('boosters')}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
           onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
           onExit={() => setScreen('home')}
@@ -611,13 +697,20 @@ export function App() {
         <ColorTilesScreen
           theme={theme}
           coins={economy.coins}
+          boosters={{
+            ctExtraMoves: economy.boosters.ctExtraMoves,
+            ctSwap: economy.boosters.ctSwap,
+            ctColorMagnet: economy.boosters.ctColorMagnet,
+          }}
           progress={colorTilesProgress}
           unlockAllLevels={adminUnlockAllLevels}
           initialShowMap={colorTilesInitialMap}
           onProgressChange={setColorTilesProgress}
           onAddCoins={(amt) => economyStore.addCoins(amt)}
           onSpendCoins={(amt) => economyStore.spendCoins(amt)}
-          onOpenShop={() => setShowShop(true)}
+          onConsumeCtBooster={(type) => economyStore.consumeColorTilesBooster(type)}
+          onOpenShop={() => openShop('packs')}
+          onOpenShopForBooster={() => openShop('boosters')}
           onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
           onExit={() => setScreen('home')}
         />
@@ -665,7 +758,7 @@ export function App() {
           theme={theme}
           activeDailyDateKey={activeDailyDateKey}
           onPause={() => setIsPaused(true)}
-          onOpenShop={() => setShowShop(true)}
+          onOpenShop={() => openShop('boosters')}
         />
       )}
 
@@ -684,9 +777,13 @@ export function App() {
         isPaused={isPaused}
         showSettings={showSettings}
         showShop={showShop}
+        shopInitialTab={shopInitialTab}
         showDailyLogin={showDailyLogin}
+        showDailyMissions={showDailyMissions}
         showSpinWheel={showSpinWheel}
         showAchievements={showAchievements}
+        dailyMissionsState={dailyMissionsState}
+        careerAchievementsState={careerAchievementsState}
         showLeaderboard={showLeaderboard}
         showAnnouncements={showAnnouncements}
         showRedeemKey={showRedeemKey}
@@ -707,8 +804,12 @@ export function App() {
         setShowSettings={setShowSettings}
         setShowShop={setShowShop}
         setShowDailyLogin={setShowDailyLogin}
+        setShowDailyMissions={setShowDailyMissions}
         setShowSpinWheel={setShowSpinWheel}
         setShowAchievements={setShowAchievements}
+        onClaimDailyMission={handleClaimDailyMission}
+        onClaimDailyChest={handleClaimDailyChest}
+        onClaimCareerAchievement={handleClaimCareerAchievement}
         setShowLeaderboard={setShowLeaderboard}
         setShowAnnouncements={setShowAnnouncements}
         setShowRedeemKey={setShowRedeemKey}
@@ -752,6 +853,8 @@ export function App() {
         handleAbandonOrGiveUp={handleAbandonOrGiveUp}
         handlePurchaseSku={handlePurchaseSku}
       />
+
+      <AchievementToast theme={theme} />
 
       {toastMsg && (
         <div

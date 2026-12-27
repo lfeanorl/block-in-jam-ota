@@ -11,6 +11,8 @@ import type { Wall } from '../../core/types';
 import type { ThemeDefinition } from '../../core/ThemeConfig';
 import type { BlockSkinId, ClearEffectId } from '../../core/CosmeticRegistry';
 import type { BoosterInventory, EconomyState } from '../../core/EconomyStore';
+import { achievementStore } from '../../core/progression/achievements';
+import { dailyMissionStore } from '../../core/progression/dailyMissions';
 import { calculateEndlessCoinReward, ENDLESS_RESCUE_COST } from '../../core/EndlessEngine';
 import {
   MODE_GRID_SIZE,
@@ -159,6 +161,8 @@ export function ColorExitScreen({
         return;
       }
 
+      achievementStore.incrementStat('totalMoves', 1);
+      dailyMissionStore.recordEvent({ type: 'move', amount: 1 });
       if (res.exited) {
         if (res.triggeredVacuum || res.triggeredOverdrive) {
           soundEngine.playSpecialBlast();
@@ -167,6 +171,13 @@ export function ColorExitScreen({
           soundEngine.playComboClear(res.combo);
           onHaptic([14, 20, 14]);
         }
+        if (res.triggeredOverdrive) {
+          achievementStore.incrementStat('colorExitOverloads', 1);
+        }
+        achievementStore.setStatMax('colorExitBest', res.next.score);
+        achievementStore.setStatMax('maxCombo', res.next.maxCombo);
+        dailyMissionStore.recordEvent({ type: 'endless_score', score: res.next.score });
+        dailyMissionStore.recordEvent({ type: 'combo', combo: res.next.maxCombo });
         const isNew = recordModeBestScore('color_exit', res.next.score);
         if (isNew) setBestScore(res.next.score);
         onRecordEndlessProgress(res.next.score, 1, res.next.maxCombo);

@@ -13,6 +13,8 @@ export const PERSISTED_KEYS = [
   'block_in_jam_best_color_clash_v1',
   'block_in_jam_best_marathon_v1',
   'block_in_jam_color_tiles_v1',
+  'block_in_jam_daily_missions_v1',
+  'block_in_jam_achievements_v1',
 ] as const;
 
 type PersistedKey = (typeof PERSISTED_KEYS)[number];
@@ -193,10 +195,16 @@ function mergeEconomyJson(
   const secondary = preferBackup ? l : b;
   const pAch = (primary.achievements ?? {}) as { stats?: Record<string, number>; claimedIds?: string[] };
   const sAch = (secondary.achievements ?? {}) as { stats?: Record<string, number>; claimedIds?: string[] };
+  const pBoosters = (primary.boosters && typeof primary.boosters === 'object' ? primary.boosters : {}) as Record<string, number>;
+  const sBoosters = (secondary.boosters && typeof secondary.boosters === 'object' ? secondary.boosters : {}) as Record<string, number>;
 
   return JSON.stringify({
     ...secondary,
     ...primary,
+    boosters: {
+      ...sBoosters,
+      ...pBoosters,
+    },
     ownedThemes: unionStrings(l.ownedThemes, b.ownedThemes),
     ownedSkins: unionStrings(l.ownedSkins, b.ownedSkins),
     ownedEffects: unionStrings(l.ownedEffects, b.ownedEffects),
@@ -277,6 +285,76 @@ function mergeBundles(local: PlayerSaveBundle, backup: PlayerSaveBundle): Partia
           currentLevel: Math.max(Number(lCt.currentLevel ?? 1), Number(bCt.currentLevel ?? 1)),
           unlockedColorTilesLevel,
           completedLevels,
+        });
+      }
+    } else if (key === 'block_in_jam_daily_missions_v1') {
+      const lDm = safeParseJson<{
+        dateKey?: string;
+        progressById?: Record<string, number>;
+        claimedMissionIds?: string[];
+        claimedChest2?: boolean;
+        claimedChest4?: boolean;
+        streakDays?: number;
+        lastCompletedDay?: string | null;
+      }>(lVal);
+      const bDm = safeParseJson<{
+        dateKey?: string;
+        progressById?: Record<string, number>;
+        claimedMissionIds?: string[];
+        claimedChest2?: boolean;
+        claimedChest4?: boolean;
+        streakDays?: number;
+        lastCompletedDay?: string | null;
+      }>(bVal);
+      if (!lDm) merged[key] = bVal;
+      else if (!bDm) merged[key] = lVal;
+      else {
+        const lDate = String(lDm.dateKey ?? '');
+        const bDate = String(bDm.dateKey ?? '');
+        const streakDays = Math.max(Number(lDm.streakDays ?? 0), Number(bDm.streakDays ?? 0));
+        const lastCompletedDay =
+          String(lDm.lastCompletedDay ?? '') >= String(bDm.lastCompletedDay ?? '')
+            ? (lDm.lastCompletedDay ?? null)
+            : (bDm.lastCompletedDay ?? null);
+        if (lDate === bDate) {
+          const progressById: Record<string, number> = {};
+          const ids = new Set([...Object.keys(bDm.progressById ?? {}), ...Object.keys(lDm.progressById ?? {})]);
+          for (const id of ids) {
+            progressById[id] = Math.max(Number(lDm.progressById?.[id] ?? 0), Number(bDm.progressById?.[id] ?? 0));
+          }
+          merged[key] = JSON.stringify({
+            dateKey: lDate,
+            progressById,
+            claimedMissionIds: unionStrings(lDm.claimedMissionIds, bDm.claimedMissionIds),
+            claimedChest2: Boolean(lDm.claimedChest2) || Boolean(bDm.claimedChest2),
+            claimedChest4: Boolean(lDm.claimedChest4) || Boolean(bDm.claimedChest4),
+            streakDays,
+            lastCompletedDay,
+          });
+        } else {
+          const newer = lDate >= bDate ? lDm : bDm;
+          merged[key] = JSON.stringify({
+            ...newer,
+            streakDays,
+            lastCompletedDay,
+          });
+        }
+      }
+    } else if (key === 'block_in_jam_achievements_v1') {
+      const lAc = safeParseJson<{ stats?: Record<string, number>; claimedIds?: string[]; notifiedIds?: string[] }>(lVal);
+      const bAc = safeParseJson<{ stats?: Record<string, number>; claimedIds?: string[]; notifiedIds?: string[] }>(bVal);
+      if (!lAc) merged[key] = bVal;
+      else if (!bAc) merged[key] = lVal;
+      else {
+        const stats: Record<string, number> = {};
+        const keys = new Set([...Object.keys(bAc.stats ?? {}), ...Object.keys(lAc.stats ?? {})]);
+        for (const k of keys) {
+          stats[k] = Math.max(Number(lAc.stats?.[k] ?? 0), Number(bAc.stats?.[k] ?? 0));
+        }
+        merged[key] = JSON.stringify({
+          stats,
+          claimedIds: unionStrings(lAc.claimedIds, bAc.claimedIds),
+          notifiedIds: unionStrings(lAc.notifiedIds, bAc.notifiedIds),
         });
       }
     } else if (key.startsWith('block_in_jam_best_')) {

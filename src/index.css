@@ -569,3 +569,57 @@ button:focus-visible {
 .ct-bump-right { animation: ctBumpRight 140ms ease-out; }
 .ct-clear-tile-pop { animation: ctClearTilePop 290ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 .ct-undo-guide-pulse { animation: ctUndoGuidePulse 900ms ease-in-out infinite; }
+
+/* Premium live themes GPU-only (`transform` / `opacity`) keyframes */
+@keyframes ambientAuroraWave {
+  0%, 100% { transform: translate3d(-4%, -2%, 0) scale(1) rotate(-3deg); opacity: 0.72; }
+  50% { transform: translate3d(5%, 4%, 0) scale(1.08) rotate(3deg); opacity: 1; }
+}
+@keyframes ambientGoldFloat {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(0.9); opacity: 0.32; }
+  50% { transform: translate3d(8px, -18px, 0) scale(1.22); opacity: 0.85; }
+}
+@keyframes ambientIceDrift {
+  0% { transform: translate3d(0, -8vh, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.56; }
+  50% { transform: translate3d(20px, 50vh, 0) rotate(120deg); opacity: 0.44; }
+  100% { transform: translate3d(-10px, 110vh, 0) rotate(240deg); opacity: 0; }
+}
+
+.ambient-aurora-wave { animation: ambientAuroraWave 13s ease-in-out infinite; }
+.ambient-gold-float { animation: ambientGoldFloat ease-in-out infinite; }
+.ambient-ice-drift { animation: ambientIceDrift linear infinite; }
+
+@keyframes shopBtnShake {
+  0%, 100% { transform: translateX(0); }
+  18% { transform: translateX(-5px); }
+  36% { transform: translateX(5px); }
+  54% { transform: translateX(-4px); }
+  72% { transform: translateX(3px); }
+  88% { transform: translateX(-1px); }
+}
+
+.shop-btn-shake { animation: shopBtnShake 320ms ease-in-out; }
+
+@keyframes ctTileSelectPulse {
+  0%, 100% { transform: scale(1); filter: brightness(1.06); }
+  50% { transform: scale(1.06); filter: brightness(1.22); }
+}
+
+.ct-tile-selected {
+  box-shadow: 0 0 0 2.5px #FDE047, 0 0 14px rgba(253, 224, 71, 0.78);
+  border-radius: 10px;
+  animation: ctTileSelectPulse 800ms ease-in-out infinite;
+}
+
+@keyframes achToastSlide {
+  0% { transform: translate3d(-50%, -120%, 0); opacity: 0; }
+  12% { transform: translate3d(-50%, 0, 0); opacity: 1; }
+  86% { transform: translate3d(-50%, 0, 0); opacity: 1; }
+  100% { transform: translate3d(-50%, -120%, 0); opacity: 0; }
+}
+
+.ach-toast-slide {
+  animation: achToastSlide 3000ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}

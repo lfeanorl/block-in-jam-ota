@@ -9,6 +9,8 @@ import {
 import type { ThemeDefinition } from '../../core/ThemeConfig';
 import { getClearEffectSpec, type BlockSkinId, type ClearEffectId } from '../../core/CosmeticRegistry';
 import type { BoosterInventory, EconomyState } from '../../core/EconomyStore';
+import { achievementStore } from '../../core/progression/achievements';
+import { dailyMissionStore } from '../../core/progression/dailyMissions';
 import { calculateEndlessCoinReward, ENDLESS_RESCUE_COST } from '../../core/EndlessEngine';
 import {
   MODE_GRID_SIZE,
@@ -283,7 +285,15 @@ export function ColorClashScreen({
       return;
     }
 
+    achievementStore.incrementStat('totalMoves', 1);
+    dailyMissionStore.recordEvent({ type: 'move', amount: 1 });
     if (res.matchedCount >= 3 || res.specialTriggered) {
+      if (res.spawnedSpecial) {
+        achievementStore.incrementStat('colorClashSpecials', 1);
+      }
+      achievementStore.setStatMax('maxCombo', res.next.maxCombo);
+      dailyMissionStore.recordEvent({ type: 'endless_score', score: res.next.score });
+      dailyMissionStore.recordEvent({ type: 'combo', combo: res.next.maxCombo });
       if (res.specialTriggered || res.spawnedSpecial) {
         soundEngine.playSpecialBlast();
         onHaptic([18, 28, 18, 24]);

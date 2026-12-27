@@ -39,7 +39,7 @@ export function ColorTilesMapModal({
   const warnTimerRef = useRef<number | null>(null);
 
   const handleLockedTap = (id: number) => {
-    soundEngine.playBumpThud();
+    soundEngine.playLockedShake();
     setShakingId(id);
     setLockWarn(t('levels.lockedWarn', { n: unlockedLevel }));
     window.setTimeout(() => setShakingId((cur) => (cur === id ? null : cur)), 360);

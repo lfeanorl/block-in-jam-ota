@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { soundEngine } from '../audio/SoundEngine';
 import type { GameSettings } from '../core/SettingsStore';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import { SUPPORTED_LANGS, useI18n } from '../i18n';
@@ -260,7 +261,11 @@ export function SettingsModal({
           checked={settings.sfxEnabled}
           testId="setting-sfx-toggle"
           theme={theme}
-          onToggle={() => onUpdate({ sfxEnabled: !settings.sfxEnabled })}
+          onToggle={() => {
+            const next = !settings.sfxEnabled;
+            onUpdate({ sfxEnabled: next });
+            if (next) window.setTimeout(() => soundEngine.playUiClick(), 20);
+          }}
         />
 
         <div
@@ -293,6 +298,8 @@ export function SettingsModal({
             value={settings.sfxVolume}
             data-testid="setting-sfx-volume"
             onChange={(e) => onUpdate({ sfxVolume: Number(e.target.value) })}
+            onPointerUp={() => { if (settings.sfxEnabled && settings.sfxVolume > 0) soundEngine.playUiClick(); }}
+            onKeyUp={() => { if (settings.sfxEnabled && settings.sfxVolume > 0) soundEngine.playUiClick(); }}
             style={{
               width: '100%',
               accentColor: theme.shell.sliderFill,

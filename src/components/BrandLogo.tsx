@@ -2,7 +2,7 @@ import type { ThemeDefinition } from '../core/ThemeConfig';
 
 interface BrandLogoProps {
   theme: ThemeDefinition;
-  size?: 'lg' | 'sm';
+  size?: 'lg' | 'md' | 'sm';
 }
 
 /**
@@ -11,12 +11,13 @@ interface BrandLogoProps {
  */
 export function BrandLogo({ theme, size = 'lg' }: BrandLogoProps) {
   const isLg = size === 'lg';
-  const topFont = isLg ? 37 : 26;
-  const jamFont = isLg ? 42 : 29;
-  const inFont = isLg ? 23 : 16;
-  const badgeW = isLg ? 48 : 34;
-  const badgeH = isLg ? 40 : 28;
-  const lip = isLg ? 4 : 3;
+  const isMd = size === 'md';
+  const topFont = isLg ? 37 : isMd ? 31 : 26;
+  const jamFont = isLg ? 42 : isMd ? 35 : 29;
+  const inFont = isLg ? 23 : isMd ? 19 : 16;
+  const badgeW = isLg ? 48 : isMd ? 41 : 34;
+  const badgeH = isLg ? 40 : isMd ? 34 : 28;
+  const lip = isLg ? 4 : isMd ? 3.5 : 3;
 
   return (
     <div
@@ -27,13 +28,26 @@ export function BrandLogo({ theme, size = 'lg' }: BrandLogoProps) {
         alignItems: 'center',
         lineHeight: 0.92,
         userSelect: 'none',
+        position: 'relative',
       }}
     >
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: '-10px -26px',
+          borderRadius: '50%',
+          background: `radial-gradient(circle, ${theme.shell.heroGlow} 0%, transparent 68%)`,
+          pointerEvents: 'none',
+          zIndex: -1,
+          opacity: theme.isDark ? 0.9 : 0.72,
+        }}
+      />
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: isLg ? 8 : 6,
+          gap: isLg ? 8 : isMd ? 7 : 6,
         }}
       >
         <span

@@ -409,3 +409,170 @@ export function undoColorTilesMove(state: ColorTilesPlayState): ColorTilesPlaySt
     comboCount: snap.comboCount,
   };
 }
+
+/**
+ * Adds extra moves to the current Color Tiles game without spending a move.
+ * Works both during active play and from the out-of-moves state.
+ */
+export function applyColorTilesExtraMoves(
+  state: ColorTilesPlayState,
+  amount = 3
+): ColorTilesPlayState {
+  const safeAdd = Math.max(1, Math.floor(amount));
+  const nonce = Date.now() + Math.random();
+  return {
+    ...state,
+    movesLeft: state.movesLeft + safeAdd,
+    status: state.tiles.length === 0 ? 'won' : 'playing',
+    lastRefundAmount: safeAdd,
+    lastRefundNonce: nonce,
+  };
+}
+
+/**
+ * Swaps the positions of two distinct tiles without spending a move.
+ * Preserves tile IDs so the UI smoothly glides them into their new cells.
+ * Immediately clears any color that becomes fully 4-connected (no +1 move refund).
+ */
+export function applyColorTilesSwap(
+  state: ColorTilesPlayState,
+  tileIdA: string,
+  tileIdB: string
+): {
+  next: ColorTilesPlayState;
+  swapped: boolean;
+  clearedColors: TileColorId[];
+  won: boolean;
+} {
+  if (state.status !== 'playing' || tileIdA === tileIdB) {
+    return { next: state, swapped: false, clearedColors: [], won: false };
+  }
+
+  const idxA = state.tiles.findIndex((t) => t.id === tileIdA);
+  const idxB = state.tiles.findIndex((t) => t.id === tileIdB);
+  if (idxA === -1 || idxB === -1) {
+    return { next: state, swapped: false, clearedColors: [], won: false };
+  }
+
+  const snap: ColorTilesSnapshot = {
+    tiles: state.tiles.map((t) => ({ ...t })),
+    movesLeft: state.movesLeft,
+    movesUsed: state.movesUsed,
+    comboCount: state.comboCount,
+  };
+
+  const nextTiles = state.tiles.map((t) => ({ ...t }));
+  const originById = new Map<string, { row: number; col: number }>();
+  for (const t of nextTiles) originById.set(t.id, { row: t.row, col: t.col });
+
+  const tileA = nextTiles[idxA];
+  const tileB = nextTiles[idxB];
+  const tmpRow = tileA.row;
+  const tmpCol = tileA.col;
+  tileA.row = tileB.row;
+  tileA.col = tileB.col;
+  tileB.row = tmpRow;
+  tileB.col = tmpCol;
+
+  const size = state.level.size;
+  const occ = tilesToGrid(nextTiles, state.obstacles, size);
+  const { clearedColors } = clearMergedColorsInGrid(occ, size);
+  const clearSet = new Set<TileColorId>(clearedColors);
+  const nonce = Date.now() + Math.random();
+  const lastCleared: ClearedTileBurst[] = [];
+  const survivors: ColorTile[] = [];
+
+  for (const t of nextTiles) {
+    if (clearSet.has(t.color)) {
+      const origin = originById.get(t.id) ?? { row: t.row, col: t.col };
+      lastCleared.push({
+        id: t.id,
+        fromRow: origin.row,
+        fromCol: origin.col,
+        row: t.row,
+        col: t.col,
+        color: t.color,
+        nonce,
+      });
+    } else {
+      survivors.push(t);
+    }
+  }
+
+  const won = survivors.length === 0;
+  return {
+    swapped: true,
+    clearedColors,
+    won,
+    next: {
+      ...state,
+      tiles: survivors,
+      status: won ? 'won' : 'playing',
+      undoStack: [...state.undoStack, snap],
+      lastCleared,
+      lastClearCount: clearedColors.length,
+      lastRefundAmount: 0,
+      lastRefundNonce: clearedColors.length > 0 ? nonce : state.lastRefundNonce,
+      comboCount: clearedColors.length > 0 ? state.comboCount + clearedColors.length : state.comboCount,
+    },
+  };
+}
+
+/**
+ * Removes every tile matching `targetColor` from the board immediately.
+ * Does NOT spend a move and does NOT grant a +1 move refund.
+ */
+export function applyColorTilesColorMagnet(
+  state: ColorTilesPlayState,
+  targetColor: TileColorId
+): {
+  next: ColorTilesPlayState;
+  cleared: boolean;
+  clearedCount: number;
+  won: boolean;
+} {
+  if (state.status !== 'playing') {
+    return { next: state, cleared: false, clearedCount: 0, won: false };
+  }
+
+  const targets = state.tiles.filter((t) => t.color === targetColor);
+  if (targets.length === 0) {
+    return { next: state, cleared: false, clearedCount: 0, won: false };
+  }
+
+  const snap: ColorTilesSnapshot = {
+    tiles: state.tiles.map((t) => ({ ...t })),
+    movesLeft: state.movesLeft,
+    movesUsed: state.movesUsed,
+    comboCount: state.comboCount,
+  };
+
+  const nonce = Date.now() + Math.random();
+  const lastCleared: ClearedTileBurst[] = targets.map((t) => ({
+    id: t.id,
+    fromRow: t.row,
+    fromCol: t.col,
+    row: t.row,
+    col: t.col,
+    color: t.color,
+    nonce,
+  }));
+  const survivors = state.tiles.filter((t) => t.color !== targetColor);
+  const won = survivors.length === 0;
+
+  return {
+    cleared: true,
+    clearedCount: targets.length,
+    won,
+    next: {
+      ...state,
+      tiles: survivors,
+      status: won ? 'won' : 'playing',
+      undoStack: [...state.undoStack, snap],
+      lastCleared,
+      lastClearCount: 1,
+      lastRefundAmount: 0,
+      lastRefundNonce: nonce,
+    },
+  };
+}
