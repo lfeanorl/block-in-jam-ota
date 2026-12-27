@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { THEME_CATALOG, type ThemeDefinition, type ThemeId } from '../../core/ThemeConfig';
 import {
   createGiftKey,
@@ -15,6 +15,7 @@ const LIMIT_OPTIONS = [1, 10, 100, 0] as const;
 export function AdminKeysTab({ theme }: { theme: ThemeDefinition }) {
   const { t } = useI18n();
   const [keys, setKeys] = useState<GiftKeyRecord[]>([]);
+  const [filter, setFilter] = useState<'all' | 'active' | 'passive'>('all');
   const [code, setCode] = useState(() => generateGiftCode());
   const [coins, setCoins] = useState(100);
   const [gems, setGems] = useState(0);
@@ -65,6 +66,14 @@ export function AdminKeysTab({ theme }: { theme: ThemeDefinition }) {
       setBusy(false);
     }
   };
+
+  const filteredKeys = useMemo(
+    () =>
+      keys.filter((k) =>
+        filter === 'all' ? true : filter === 'active' ? k.active : !k.active
+      ),
+    [keys, filter]
+  );
 
   const handleCopy = async (value: string) => {
     try {
@@ -155,8 +164,34 @@ export function AdminKeysTab({ theme }: { theme: ThemeDefinition }) {
         {status && <div style={{ fontSize: 11, fontWeight: 800, color: theme.text.accent, textAlign: 'center' }}>{status}</div>}
       </form>
 
+      <div style={{ display: 'flex', gap: 5 }}>
+        {(['all', 'active', 'passive'] as const).map((f) => (
+          <button
+            key={f}
+            type="button"
+            onClick={() => setFilter(f)}
+            style={{
+              flex: 1,
+              height: 28,
+              borderRadius: 9,
+              backgroundColor: filter === f ? theme.text.accent : theme.surface.button,
+              color: filter === f ? '#FFFFFF' : theme.text.secondary,
+              fontSize: 10.5,
+              fontWeight: 800,
+              border: `1px solid ${filter === f ? theme.text.accent : theme.surface.panelBorder}`,
+            }}
+          >
+            {f === 'all'
+              ? t('admin.filterAll')
+              : f === 'active'
+                ? t('admin.filterActive')
+                : t('admin.filterPassive')}
+          </button>
+        ))}
+      </div>
+
       <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-        {keys.map((k) => {
+        {filteredKeys.map((k) => {
           const summary = [
             k.rewardCoins > 0 ? `${k.rewardCoins}●` : '',
             k.rewardGems > 0 ? `${k.rewardGems}💎` : '',
@@ -170,9 +205,14 @@ export function AdminKeysTab({ theme }: { theme: ThemeDefinition }) {
           return (
             <div key={k.code} style={{ padding: 9, borderRadius: 12, backgroundColor: theme.shell.cardTop, border: `1px solid ${k.active ? theme.surface.panelBorder : theme.text.danger}`, opacity: k.active ? 1 : 0.62, display: 'flex', flexDirection: 'column', gap: 5 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: 12.5, fontWeight: 900, color: theme.text.primary }}>
-                  {k.code}
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: 12.5, fontWeight: 900, color: theme.text.primary }}>
+                    {k.code}
+                  </span>
+                  <span style={{ fontSize: 8.5, fontWeight: 900, padding: '1px 5px', borderRadius: 99, backgroundColor: k.active ? 'rgba(16,185,129,0.2)' : 'rgba(229,72,77,0.18)', color: k.active ? theme.text.success : theme.text.danger }}>
+                    {k.active ? t('admin.activeBadge') : t('admin.passiveBadge')}
+                  </span>
+                </div>
                 <span style={{ fontSize: 10.5, fontWeight: 900, color: theme.text.accent }}>
                   {k.usedCount}/{k.maxUses === 0 ? '∞' : k.maxUses}
                 </span>
@@ -186,7 +226,7 @@ export function AdminKeysTab({ theme }: { theme: ThemeDefinition }) {
                     onClick={() => void handleCopy(k.code)}
                     style={{ height: 25, paddingInline: 8, borderRadius: 7, backgroundColor: theme.surface.button, border: `1px solid ${theme.surface.panelBorder}`, color: theme.text.primary, fontSize: 10, fontWeight: 900 }}
                   >
-                    {copiedCode === k.code ? '✓' : t('admin.copy')}
+                    {copiedCode === k.code ? t('admin.copied') : t('admin.copy')}
                   </button>
                   {k.active && (
                     <button

@@ -115,10 +115,9 @@ interface SpawnGlideState {
   fromY: number;
 }
 
-const FRAME_PAD = 14;
-const GATE_THICKNESS_MIN = 36;
-const GATE_THICKNESS_MAX = 46;
-const GATE_GAP_FROM_FRAME = 3;
+const GATE_THICKNESS_MIN = 30;
+const GATE_THICKNESS_MAX = 40;
+const GATE_GAP_FROM_FRAME = 2;
 export function GameBoard({
   gridSize,
   placedPieces,
@@ -202,25 +201,26 @@ export function GameBoard({
   }, []);
 
   const layout = useMemo(() => {
-    const safeSide = theme.metrics.minSideSafeMarginPx;
-    const availW = Math.max(200, containerSize.w - safeSide * 2);
-    const availH = Math.max(200, containerSize.h - 16);
-    const maxSquare = Math.min(availW, availH, 520);
+    const framePad = containerSize.w <= 420 ? 9 : 12;
+    const gateGap = GATE_GAP_FROM_FRAME;
+    const availW = Math.max(220, containerSize.w - 12);
+    const availH = Math.max(220, containerSize.h - 8);
+    const maxSquare = Math.min(availW, availH, 540);
 
     const gateThickness = Math.max(
       GATE_THICKNESS_MIN,
-      Math.min(GATE_THICKNESS_MAX, Math.round(maxSquare * 0.105))
+      Math.min(GATE_THICKNESS_MAX, Math.round(maxSquare * 0.088))
     );
-    const totalOuterBorder = (FRAME_PAD + GATE_GAP_FROM_FRAME + gateThickness) * 2;
-    const rawGridPx = Math.max(140, maxSquare - totalOuterBorder);
+    const totalOuterBorder = (framePad + gateGap + gateThickness) * 2;
+    const rawGridPx = Math.max(160, maxSquare - totalOuterBorder);
     const cellSize = Math.floor(rawGridPx / gridSize);
     const gridPx = cellSize * gridSize;
-    const framePx = gridPx + FRAME_PAD * 2;
-    const stagePx = framePx + (GATE_GAP_FROM_FRAME + gateThickness) * 2;
-    const gridOffset = GATE_GAP_FROM_FRAME + gateThickness + FRAME_PAD;
+    const framePx = gridPx + framePad * 2;
+    const stagePx = framePx + (gateGap + gateThickness) * 2;
+    const gridOffset = gateGap + gateThickness + framePad;
 
-    return { cellSize, gridPx, framePx, stagePx, gridOffset, gateThickness };
-  }, [containerSize.w, containerSize.h, gridSize, theme.metrics.minSideSafeMarginPx]);
+    return { cellSize, gridPx, framePx, stagePx, gridOffset, gateThickness, gateGap, framePad };
+  }, [containerSize.w, containerSize.h, gridSize]);
 
   const plateActiveMap = useMemo(
     () => getPlateActivationMap(placedPieces, pressurePlates),
@@ -780,10 +780,10 @@ export function GameBoard({
         alignItems: 'center',
         justifyContent: 'center',
         gap: 6,
-        paddingLeft: `max(${theme.metrics.minSideSafeMarginPx}px, env(safe-area-inset-left))`,
-        paddingRight: `max(${theme.metrics.minSideSafeMarginPx}px, env(safe-area-inset-right))`,
-        paddingTop: 4,
-        paddingBottom: 4,
+        paddingLeft: 'max(6px, env(safe-area-inset-left))',
+        paddingRight: 'max(6px, env(safe-area-inset-right))',
+        paddingTop: 2,
+        paddingBottom: 2,
         overflow: 'hidden',
       }}
     >
@@ -827,8 +827,8 @@ export function GameBoard({
         <div
           style={{
             position: 'absolute',
-            left: layout.gateThickness + GATE_GAP_FROM_FRAME,
-            top: layout.gateThickness + GATE_GAP_FROM_FRAME,
+            left: layout.gateThickness + layout.gateGap,
+            top: layout.gateThickness + layout.gateGap,
             width: layout.framePx,
             height: layout.framePx,
             borderRadius: theme.metrics.frameBorderRadius,
@@ -839,7 +839,7 @@ export function GameBoard({
             boxShadow: winWaveActive
               ? `0 6px 0 ${theme.board.frameLip}, 0 0 28px rgba(24,178,107,0.45), 0 18px 34px ${theme.board.frameShadow}, inset 0 1.5px 0 ${theme.board.frameBevelLight}`
               : `0 6px 0 ${theme.board.frameLip}, 0 18px 34px ${theme.board.frameShadow}, inset 0 1.5px 0 ${theme.board.frameBevelLight}, inset 0 -2px 0 rgba(0,0,0,0.16)`,
-            padding: FRAME_PAD,
+            padding: layout.framePad,
             transition: 'border-color 220ms ease, box-shadow 220ms ease',
           }}
         >

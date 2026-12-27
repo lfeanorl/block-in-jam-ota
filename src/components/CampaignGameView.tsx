@@ -73,13 +73,13 @@ export function CampaignGameView({
         {state.streakBonusLabel && !activeDailyDateKey && state.movesUsed === 0 && (
           <div
             style={{
-              padding: '4px 11px',
-              marginTop: 4,
+              padding: '3px 10px',
+              marginTop: 2,
               borderRadius: 999,
               backgroundColor: theme.isDark ? 'rgba(16,185,129,0.2)' : '#E5F7EF',
               border: `1px solid ${theme.mechanics.ledActive}`,
               color: theme.text.success,
-              fontSize: 11,
+              fontSize: 10.5,
               fontWeight: 800,
               flexShrink: 0,
             }}
@@ -93,16 +93,16 @@ export function CampaignGameView({
             data-mechanic-banner="true"
             className="banner-enter"
             style={{
-              width: 'calc(100% - 36px)',
+              width: 'calc(100% - 20px)',
               maxWidth: 420,
-              marginTop: 4,
-              padding: '7px 12px',
-              borderRadius: 11,
+              marginTop: 2,
+              padding: '5px 10px',
+              borderRadius: 10,
               backgroundColor: theme.shell.cardBg,
               border: `1.5px solid ${theme.surface.panelBorder}`,
               boxShadow: `0 2px 0 ${theme.shell.cardLip}`,
               color: theme.text.primary,
-              fontSize: 11.5,
+              fontSize: 11,
               fontWeight: 700,
               textAlign: 'center',
               flexShrink: 0,

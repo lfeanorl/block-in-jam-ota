@@ -7,7 +7,7 @@ import { getTodayDateKey } from '../core/DailyChallenge';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import { useI18n } from '../i18n';
 import { BrandLogo } from './BrandLogo';
-import { useSecretTapTrigger } from './AdminPanelModal';
+import { APP_VERSION } from '../utils/appVersion';
 
 interface HomeScreenProps {
   theme: ThemeDefinition;
@@ -30,7 +30,6 @@ interface HomeScreenProps {
   onOpenAchievements: () => void;
   onOpenLeaderboard: () => void;
   onOpenAnnouncements: () => void;
-  onSecretAdminTrigger: () => void;
   onClaimStarChest: () => void;
   onOpenSettings: () => void;
 }
@@ -56,12 +55,10 @@ export function HomeScreen({
   onOpenAchievements,
   onOpenLeaderboard,
   onOpenAnnouncements,
-  onSecretAdminTrigger,
   onClaimStarChest,
   onOpenSettings,
 }: HomeScreenProps) {
   const { t, formatDateShort } = useI18n();
-  const handleSecretTap = useSecretTapTrigger(onSecretAdminTrigger, 5, 2000);
   const primaryLabel =
     completedCount > 0 ? t('home.continue', { id: continueLevelId }) : t('common.play');
 
@@ -625,7 +622,6 @@ export function HomeScreen({
 
       <footer
         data-testid="home-version-footer"
-        onClick={handleSecretTap}
         style={{
           zIndex: 5,
           textAlign: 'center',
@@ -638,7 +634,7 @@ export function HomeScreen({
           padding: '4px 10px',
         }}
       >
-        FEANOR GAMES • v1.0
+        FEANOR GAMES · v{APP_VERSION}
       </footer>
     </div>
   );

@@ -108,7 +108,11 @@ export async function checkAdminAccess(
 
 export async function getCurrentAdminSession(): Promise<AdminSession | null> {
   const auth = getFirebaseAuth();
-  const user = auth?.currentUser;
+  if (!auth) return null;
+  if (typeof auth.authStateReady === 'function') {
+    await auth.authStateReady();
+  }
+  const user = auth.currentUser;
   if (!user || user.isAnonymous || !user.email) return null;
   const access = await checkAdminAccess(user.email);
   if (!access.allowed) return null;

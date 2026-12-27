@@ -10,8 +10,11 @@ Compact index of the codebase for low-token navigation. Read this file first bef
 - `src/config/firebaseConfig.ts` — Firebase Web SDK client config & founder admin email.
 - `src/services/firebaseService.ts` — Silent anonymous auth, Firestore client, live `announcements` listener & seen-ID storage.
 - `src/services/adminService.ts` — Admin RBAC auth, announcements CRUD, gift key generator/CRUD & atomic redemption transaction.
+- `src/services/adminStatsService.ts` — Admin overview KPIs, player management (reset/delete), and announcement active toggles.
 - `src/services/otaUpdater.ts` — Controlled `@capgo/capacitor-updater` ZIP OTA checker (`notifyAppReady`, offline-safe manual/confirmed updates; never clears `localStorage`).
 - `src/utils/mobileBridge.ts` — Capacitor Android StatusBar sync & hardware back button bridge.
+- `src/utils/appVersion.ts` — Exported `APP_VERSION` helper bound to Vite `__APP_VERSION__`.
+- `src/utils/secretAdminTrigger.ts` — Easy hidden admin trigger (2s long-press or 3 calm taps).
 - `src/i18n/index.ts` — Lightweight i18n router (`useI18n`, `t`, `setLang`, locale date formatters).
 - `src/i18n/locales/{tr,en,de,es,fr,pt}.ts` — Complete 6-language translation dictionaries (full key parity).
 
@@ -21,7 +24,8 @@ Compact index of the codebase for low-token navigation. Read this file first bef
 - `src/core/GateSystem.ts` — Gate entry checks, pressure-plate lock map, counter-gate logic.
 - `src/core/LevelGenerator.ts` — **PROTECTED:** Reverse-solver deterministic generator for 100 campaign levels.
 - `src/core/GameController.ts` — Campaign state machine, undo stack, boosters (Undo/Hold/Override/Hint), progress saves.
-- `src/core/EndlessEngine.ts` — 9×9 Endless mode engine, wave spawning, line-clear preview, split & deadlock detection.
+- `src/core/EndlessEngine.ts` — 9×9 Endless mode state, 3-slot Vault Dock waves, tactical slides, 1×1 crumb auto-pop & fair deadlock detection.
+- `src/core/EndlessPhysics.ts` — 9×9 occupancy, narrow-corridor lane-magnet drag physics, line-clear preview & magnetic drop snap.
 - `src/core/EconomyStore.ts` — Coins, gems, lives regen, streak, star chest, daily login, spin wheel, achievements, ad track.
 - `src/core/EconomyHook.ts` — IAP/Gem pack catalogs & mocked ad/purchase service adapter.
 - `src/core/DailyChallenge.ts` — Daily 5×5 Vault generator, calendar completion, monthly trophy milestones.
@@ -39,15 +43,15 @@ Compact index of the codebase for low-token navigation. Read this file first bef
 - `src/components/AppModals.tsx` — Centralized overlay host for Pause, Settings, Shop, Daily, Spin, Achievements, Leaderboard, Win/Fail/Lives/Chest modals.
 - `src/components/GameBoard.tsx` — Campaign pointer drag/slide physics, gate pull controller, piece layer.
 - `src/components/board/{BoardHoldSlot,BoardGates,BoardFloorLayers,BoardOverlays}.tsx` — Modular board UI layers.
-- `src/components/EndlessScreen.tsx` — 9×9 Endless drag/slide controller, line-clear preview & split triggers.
-- `src/components/endless/{EndlessPieceSvg,EndlessHud,EndlessGameOverModal}.tsx` — Endless SVG renderer, HUD, rescue modal.
+- `src/components/EndlessScreen.tsx` — 9×9 Endless Vault Dock drag controller, tactical sliding, line-clear preview & crumb pop bursts.
+- `src/components/endless/{EndlessBoard,EndlessVaultDock,EndlessPieceSvg,EndlessHud,EndlessGameOverModal}.tsx` — Gate-free 9×9 board, 3-slot dock, slide meter, SVG renderer, HUD, rescue modal.
 - `src/components/DailyChallengeScreen.tsx` — Monthly Daily Vault calendar & milestone bar.
 - `src/components/ShopModal.tsx` — 5-tab Vault Shop shell.
 - `src/components/shop/{ShopItemsTab,ShopThemesTab,ShopCosmeticsTab}.tsx` — Ad track/packs, themes, skins/effects/frames tabs.
 - `src/components/{TopBar,BottomBar,PolyominoSvg,AmbientBackground}.tsx` — Shared game chrome, 2.5D acrylic SVG, live canvases.
 - `src/components/visuals/{BlockSkinOverlay,BoardSurfaceTexture,AmbientScenes}.tsx` — Shared 8-skin SVG overlays, 12-theme frame textures, and extra live animated scenes.
-- `src/components/{PauseModal,SettingsModal,OtaUpdateModal,Modals,EconomyModals,DailyLoginModal,SpinWheelModal,AchievementsModal,LeaderboardModal,AnnouncementModal,RedeemKeyModal,AdminPanelModal}.tsx` — Feature, OTA & admin modals.
-- `src/components/admin/{AdminAnnouncementsTab,AdminKeysTab,AdminManagersTab}.tsx` — Hidden admin panel tabs.
+- `src/components/{PauseModal,SettingsModal,OtaUpdateModal,Modals,EconomyModals,DailyLoginModal,SpinWheelModal,AchievementsModal,LeaderboardModal,NicknameModal,AnnouncementModal,RedeemKeyModal,AdminPanelModal}.tsx` — Feature, nickname, OTA & admin modals.
+- `src/components/admin/{AdminOverviewTab,AdminPlayersTab,AdminAnnouncementsTab,AdminKeysTab,AdminManagersTab}.tsx` — Hidden admin panel tabs.
 
 ## Protected `localStorage` Keys (NEVER Rename or Reset)
 - `pack_in_progress_v1` — Campaign completed levels, stars, `lastLevelId`.

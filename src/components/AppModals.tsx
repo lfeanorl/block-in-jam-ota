@@ -31,6 +31,7 @@ import { LeaderboardModal } from './LeaderboardModal';
 import { AnnouncementModal } from './AnnouncementModal';
 import { RedeemKeyModal } from './RedeemKeyModal';
 import { AdminPanelModal } from './AdminPanelModal';
+import { NicknameModal } from './NicknameModal';
 import { FailRescueModal, OutOfLivesModal, StarChestModal } from './EconomyModals';
 import { WinModal } from './Modals';
 
@@ -85,6 +86,8 @@ interface AppModalsProps {
   setShowWinModal: (v: boolean) => void;
   setStarChestReward: (v: StarChestReward | null) => void;
   setProfile: (p: PlayerProfile) => void;
+  showNicknameModal: boolean;
+  onSaveNickname: (p: PlayerProfile) => void;
   setActiveDailyDateKey: (k: string | null) => void;
   setScreen: (s: 'splash' | 'home' | 'levels' | 'game' | 'endless' | 'daily') => void;
   tryStartLevel: (levelId: number) => void;
@@ -165,9 +168,7 @@ export function AppModals(p: AppModalsProps) {
             const saved = savePlayerProfile(nextProfile);
             p.setProfile(saved);
             economyStore.selectFrame(frameId);
-            if (p.economy.endlessHighScore > 0) {
-              void syncPlayerLeaderboard(saved, frameId, p.economy.endlessHighScore);
-            }
+            void syncPlayerLeaderboard(saved, frameId, p.economy.endlessHighScore, true);
           }}
           onClose={() => p.setShowLeaderboard(false)}
         />
@@ -195,6 +196,14 @@ export function AppModals(p: AppModalsProps) {
         <AdminPanelModal
           theme={p.theme}
           onClose={() => p.setShowAdminPanel(false)}
+        />
+      )}
+
+      {p.showNicknameModal && (
+        <NicknameModal
+          theme={p.theme}
+          initialCountryCode={p.profile.countryCode}
+          onSave={p.onSaveNickname}
         />
       )}
 

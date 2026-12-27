@@ -15,6 +15,17 @@ export function AdminManagersTab({ theme }: { theme: ThemeDefinition }) {
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
+
+  const handleCopyEmail = async (addr: string) => {
+    try {
+      await navigator.clipboard.writeText(addr);
+      setCopiedEmail(addr);
+      window.setTimeout(() => setCopiedEmail((c) => (c === addr ? null : c)), 1400);
+    } catch {
+      // Ignore
+    }
+  };
 
   const load = async () => {
     try {
@@ -96,7 +107,25 @@ export function AdminManagersTab({ theme }: { theme: ThemeDefinition }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {admins.map((a) => (
           <div key={a.email} style={{ padding: '9px 11px', borderRadius: 12, backgroundColor: theme.shell.cardTop, border: `1px solid ${theme.surface.panelBorder}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <span style={{ fontSize: 12, fontWeight: 800, color: theme.text.primary, wordBreak: 'break-all' }}>{a.email}</span>
+            <span style={{ fontSize: 12, fontWeight: 800, color: theme.text.primary, wordBreak: 'break-all', flex: 1 }}>{a.email}</span>
+            <button
+              type="button"
+              className="tactile-btn"
+              onClick={() => void handleCopyEmail(a.email)}
+              style={{
+                height: 28,
+                paddingInline: 8,
+                borderRadius: 8,
+                backgroundColor: theme.surface.button,
+                border: `1px solid ${theme.surface.panelBorder}`,
+                color: theme.text.primary,
+                fontSize: 10,
+                fontWeight: 900,
+                flexShrink: 0,
+              }}
+            >
+              {copiedEmail === a.email ? t('admin.copied') : t('admin.copy')}
+            </button>
             <button
               type="button"
               className="tactile-btn"

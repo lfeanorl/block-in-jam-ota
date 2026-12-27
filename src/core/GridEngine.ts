@@ -399,13 +399,32 @@ export function stepContinuousDrag(
   }
 
   const MAX_STEP = 0.08;
-  const CORNER_ASSIST_THRESHOLD = 0.34;
+  const CORNER_ASSIST_THRESHOLD = 0.48;
   const steps = Math.max(1, Math.ceil(distance / MAX_STEP));
   const stepDx = totalDx / steps;
   const stepDy = totalDy / steps;
+  const primarilyHoriz = Math.abs(totalDx) > Math.abs(totalDy) * 1.35;
+  const primarilyVert = Math.abs(totalDy) > Math.abs(totalDx) * 1.35;
 
   let hitObstacleX = false;
   let hitObstacleY = false;
+  let laneAssistedX = false;
+  let laneAssistedY = false;
+
+  const findLaneCandidates = (val: number, maxVal: number): number[] => {
+    const raw = [Math.round(val), Math.floor(val), Math.ceil(val)];
+    const seen = new Set<number>();
+    const out: number[] = [];
+    for (const c of raw) {
+      const clamped = clampFloat(c, 0, maxVal);
+      if (!seen.has(clamped) && Math.abs(clamped - val) <= CORNER_ASSIST_THRESHOLD) {
+        seen.add(clamped);
+        out.push(clamped);
+      }
+    }
+    out.sort((a, b) => Math.abs(a - val) - Math.abs(b - val));
+    return out;
+  };
 
   const tryMoveX = (dx: number): boolean => {
     if (Math.abs(dx) < 1e-6 || piece.axisLock === 'vertical') return false;
@@ -426,28 +445,30 @@ export function stepContinuousDrag(
         fx = boundedEdge;
       }
     }
-    // L-Corner Assist (skip for axis-locked rails)
+    // Lane-magnet / L-corner assist (skip for axis-locked rails)
     if (!piece.axisLock) {
-      const nearestY = clampFloat(Math.round(fy), 0, maxFy);
-      const yOffset = Math.abs(fy - nearestY);
-      if (
-        yOffset > FLOAT_EPS &&
-        yOffset <= CORNER_ASSIST_THRESHOLD &&
-        canPlaceAtFloat(gridSize, shape, fx, nearestY, occupancy) &&
-        canPlaceAtFloat(gridSize, shape, nextX, nearestY, occupancy)
-      ) {
-        const nudge = Math.min(yOffset, Math.max(Math.abs(dx) * 1.15, 0.06));
-        const nudgedY = fy + Math.sign(nearestY - fy) * nudge;
-        if (canPlaceAtFloat(gridSize, shape, fx, nudgedY, occupancy)) {
-          fy = nudgedY;
-          if (Math.abs(fy - nearestY) <= FLOAT_EPS) {
-            fy = nearestY;
-            if (canPlaceAtFloat(gridSize, shape, nextX, fy, occupancy)) {
-              fx = nextX;
-              return true;
+      for (const candY of findLaneCandidates(fy, maxFy)) {
+        const yOffset = Math.abs(fy - candY);
+        if (yOffset <= FLOAT_EPS) continue;
+        if (
+          canPlaceAtFloat(gridSize, shape, fx, candY, occupancy) &&
+          canPlaceAtFloat(gridSize, shape, nextX, candY, occupancy)
+        ) {
+          const nudge =
+            yOffset <= 0.14 ? yOffset : Math.min(yOffset, Math.max(Math.abs(dx) * 1.8, 0.12));
+          const nudgedY = fy + Math.sign(candY - fy) * nudge;
+          if (canPlaceAtFloat(gridSize, shape, fx, nudgedY, occupancy)) {
+            fy = nudgedY;
+            laneAssistedY = true;
+            if (Math.abs(fy - candY) <= FLOAT_EPS) {
+              fy = candY;
+              if (canPlaceAtFloat(gridSize, shape, nextX, fy, occupancy)) {
+                fx = nextX;
+                return true;
+              }
             }
+            return true;
           }
-          return false;
         }
       }
     }
@@ -473,28 +494,30 @@ export function stepContinuousDrag(
         fy = boundedEdge;
       }
     }
-    // L-Corner Assist (skip for axis-locked rails)
+    // Lane-magnet / L-corner assist (skip for axis-locked rails)
     if (!piece.axisLock) {
-      const nearestX = clampFloat(Math.round(fx), 0, maxFx);
-      const xOffset = Math.abs(fx - nearestX);
-      if (
-        xOffset > FLOAT_EPS &&
-        xOffset <= CORNER_ASSIST_THRESHOLD &&
-        canPlaceAtFloat(gridSize, shape, nearestX, fy, occupancy) &&
-        canPlaceAtFloat(gridSize, shape, nearestX, nextY, occupancy)
-      ) {
-        const nudge = Math.min(xOffset, Math.max(Math.abs(dy) * 1.15, 0.06));
-        const nudgedX = fx + Math.sign(nearestX - fx) * nudge;
-        if (canPlaceAtFloat(gridSize, shape, nudgedX, fy, occupancy)) {
-          fx = nudgedX;
-          if (Math.abs(fx - nearestX) <= FLOAT_EPS) {
-            fx = nearestX;
-            if (canPlaceAtFloat(gridSize, shape, fx, nextY, occupancy)) {
-              fy = nextY;
-              return true;
+      for (const candX of findLaneCandidates(fx, maxFx)) {
+        const xOffset = Math.abs(fx - candX);
+        if (xOffset <= FLOAT_EPS) continue;
+        if (
+          canPlaceAtFloat(gridSize, shape, candX, fy, occupancy) &&
+          canPlaceAtFloat(gridSize, shape, candX, nextY, occupancy)
+        ) {
+          const nudge =
+            xOffset <= 0.14 ? xOffset : Math.min(xOffset, Math.max(Math.abs(dy) * 1.8, 0.12));
+          const nudgedX = fx + Math.sign(candX - fx) * nudge;
+          if (canPlaceAtFloat(gridSize, shape, nudgedX, fy, occupancy)) {
+            fx = nudgedX;
+            laneAssistedX = true;
+            if (Math.abs(fx - candX) <= FLOAT_EPS) {
+              fx = candX;
+              if (canPlaceAtFloat(gridSize, shape, fx, nextY, occupancy)) {
+                fy = nextY;
+                return true;
+              }
             }
+            return true;
           }
-          return false;
         }
       }
     }
@@ -507,12 +530,53 @@ export function stepContinuousDrag(
   for (let i = 0; i < steps; i++) {
     const prevX = fx;
     const prevY = fy;
+    laneAssistedX = false;
+    laneAssistedY = false;
+
+    const suppressYForLane =
+      primarilyHoriz &&
+      !piece.axisLock &&
+      Math.abs(fy - Math.round(fy)) <= 0.16 &&
+      canPlaceAtFloat(
+        gridSize,
+        shape,
+        clampFloat(fx + stepDx, 0, maxFx),
+        clampFloat(Math.round(fy), 0, maxFy),
+        occupancy
+      ) &&
+      !canPlaceAtFloat(
+        gridSize,
+        shape,
+        clampFloat(fx + stepDx, 0, maxFx),
+        clampFloat(fy + stepDy, 0, maxFy),
+        occupancy
+      );
+
+    const suppressXForLane =
+      primarilyVert &&
+      !piece.axisLock &&
+      Math.abs(fx - Math.round(fx)) <= 0.16 &&
+      canPlaceAtFloat(
+        gridSize,
+        shape,
+        clampFloat(Math.round(fx), 0, maxFx),
+        clampFloat(fy + stepDy, 0, maxFy),
+        occupancy
+      ) &&
+      !canPlaceAtFloat(
+        gridSize,
+        shape,
+        clampFloat(fx + stepDx, 0, maxFx),
+        clampFloat(fy + stepDy, 0, maxFy),
+        occupancy
+      );
+
     if (xFirst) {
       tryMoveX(stepDx);
-      tryMoveY(stepDy);
+      if (!laneAssistedY && !suppressYForLane) tryMoveY(stepDy);
     } else {
       tryMoveY(stepDy);
-      tryMoveX(stepDx);
+      if (!laneAssistedX && !suppressXForLane) tryMoveX(stepDx);
     }
     if (Math.abs(fx - prevX) < 1e-6 && Math.abs(fy - prevY) < 1e-6) {
       break;

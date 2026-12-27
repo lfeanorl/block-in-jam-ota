@@ -1126,16 +1126,31 @@ function getBlueprint(id: number): CampaignBlueprint {
   const coinReward = getCoinRewardForDifficulty(difficulty);
   const isBoss = difficulty === 'boss';
   const isHard = difficulty === 'hard';
+  const pos = id % 10;
+  const isRelief = pos === 1 || pos === 6;
 
   // All 100 campaign levels are strictly `moves` mode (no timers)
   const mode: RuleMode = 'moves';
 
-  const moveBuffer = isBoss ? 4 : isHard ? 3 : id <= 12 ? 5 : 4;
+  // Sawtooth difficulty buffer: generous on relief levels (pos 1, 6), tighter on hard/boss
+  const moveBuffer = isBoss
+    ? 4
+    : isHard
+      ? id === 25
+        ? 4
+        : 3
+      : isRelief
+        ? id <= 36
+          ? 6
+          : 5
+        : id <= 18
+          ? 5
+          : 4;
   const seed = id * 1009 + 733;
 
   // Chapter 1: 1–12 Core & Queues
   if (id <= 12) {
-    const gridSize: 4 | 5 | 6 = isBoss ? 6 : id <= 7 ? 4 : 5;
+    const gridSize: 4 | 5 | 6 = isBoss ? 6 : id <= 7 || isRelief ? 4 : 5;
     return {
       id,
       name: GROUP_TITLES[1][(id - 1) % GROUP_TITLES[1].length],
@@ -1155,7 +1170,7 @@ function getBlueprint(id: number): CampaignBlueprint {
 
   // Chapter 2: 13–18 Target Cells
   if (id <= 18) {
-    const gridSize: 4 | 5 | 6 = id <= 15 ? 4 : 5;
+    const gridSize: 4 | 5 | 6 = id <= 15 || isRelief ? 4 : 5;
     return {
       id,
       name: GROUP_TITLES[2][(id - 13) % GROUP_TITLES[2].length],
@@ -1167,7 +1182,7 @@ function getBlueprint(id: number): CampaignBlueprint {
       minRequiredSlides: 2,
       moveBuffer,
       shapePool: id <= 14 ? 'clean' : 'withL',
-      targetCount: id <= 14 ? 2 : 3,
+      targetCount: id <= 14 || isRelief ? 2 : 3,
       mechanicBanner: id === 13 ? 'Renkli hedef kareleri aynı renkteki bloklarla doldur!' : undefined,
       mechanics: ['target'],
     };
@@ -1186,11 +1201,11 @@ function getBlueprint(id: number): CampaignBlueprint {
       seed,
       minRequiredSlides: 2,
       moveBuffer,
-      shapePool: id <= 20 ? 'clean' : 'withL',
-      railCount: id <= 21 ? 2 : 3,
-      targetCount: id >= 23 ? 2 : 0,
+      shapePool: id <= 20 || isRelief ? 'clean' : 'withL',
+      railCount: id <= 21 || isRelief ? 2 : 3,
+      targetCount: id >= 23 && !isRelief ? 2 : 0,
       mechanicBanner: id === 19 ? 'Ok işaretli raylı bloklar kutuda yalnızca kendi ekseninde kayar.' : undefined,
-      mechanics: id >= 23 ? ['rail', 'target'] : ['rail'],
+      mechanics: id >= 23 && !isRelief ? ['rail', 'target'] : ['rail'],
     };
   }
 
@@ -1207,7 +1222,7 @@ function getBlueprint(id: number): CampaignBlueprint {
       seed,
       minRequiredSlides: 2,
       moveBuffer,
-      shapePool: id <= 26 ? 'clean' : 'withL',
+      shapePool: id <= 26 || isRelief ? 'clean' : 'withL',
       plateCount: id === 28 || id === 30 ? 2 : 1,
       railCount: id === 29 ? 2 : 0,
       mechanicBanner: id === 25 ? 'Kilitli kapıyı açmak için düğmenin üstüne bir blok park et.' : undefined,
@@ -1217,7 +1232,7 @@ function getBlueprint(id: number): CampaignBlueprint {
 
   // Chapter 5: 31–36 Fixed Pillars
   if (id <= 36) {
-    const gridSize: 4 | 5 | 6 = id >= 34 ? 6 : 5;
+    const gridSize: 4 | 5 | 6 = id >= 34 && !isRelief ? 6 : 5;
     return {
       id,
       name: GROUP_TITLES[5][(id - 31) % GROUP_TITLES[5].length],
@@ -1228,10 +1243,10 @@ function getBlueprint(id: number): CampaignBlueprint {
       seed,
       minRequiredSlides: 2,
       moveBuffer,
-      shapePool: id <= 32 ? 'clean' : 'withL',
-      pillarCount: id >= 36 ? 3 : 2,
-      targetCount: id === 32 || id === 34 ? 2 : 0,
-      railCount: id === 33 || id === 35 ? 2 : 0,
+      shapePool: id <= 32 || isRelief ? 'clean' : 'withL',
+      pillarCount: id >= 36 && !isRelief ? 3 : 2,
+      targetCount: !isRelief && (id === 32 || id === 34) ? 2 : 0,
+      railCount: !isRelief && (id === 33 || id === 35) ? 2 : 0,
       mechanicBanner: id === 31 ? 'Koyu titanyum sütunlar sabittir; etrafından dolaşarak kutuyu doldur.' : undefined,
       mechanics: ['pillar'],
     };
@@ -1239,7 +1254,7 @@ function getBlueprint(id: number): CampaignBlueprint {
 
   // Chapter 6: 37–48 NEW Counter-Lock Gates
   if (id <= 48) {
-    const gridSize: 4 | 5 | 6 = isBoss || id >= 45 ? 6 : 5;
+    const gridSize: 4 | 5 | 6 = isBoss || (id >= 45 && !isRelief) ? 6 : 5;
     return {
       id,
       name: GROUP_TITLES[6][(id - 37) % GROUP_TITLES[6].length],
@@ -1250,10 +1265,10 @@ function getBlueprint(id: number): CampaignBlueprint {
       seed,
       minRequiredSlides: 2,
       moveBuffer,
-      shapePool: id <= 40 ? 'clean' : 'withL',
-      counterCount: isBoss || id >= 44 ? 2 : 1,
-      targetCount: id % 4 === 0 ? 2 : 0,
-      railCount: id >= 42 && id % 3 === 0 ? 1 : 0,
+      shapePool: id <= 40 || isRelief ? 'clean' : 'withL',
+      counterCount: isBoss || (id >= 44 && !isRelief) ? 2 : 1,
+      targetCount: !isRelief && id % 4 === 0 ? 2 : 0,
+      railCount: !isRelief && id >= 42 && id % 3 === 0 ? 1 : 0,
       mechanicBanner: id === 37 ? 'Sayaçlı kapılar, başka bloklar kutuya girdikçe geri sayıp açılır!' : undefined,
       mechanics: ['counter'],
     };
@@ -1261,7 +1276,7 @@ function getBlueprint(id: number): CampaignBlueprint {
 
   // Chapter 7: 49–64 NEW Ice Blocks
   if (id <= 64) {
-    const gridSize: 4 | 5 | 6 = isBoss || id >= 58 ? 6 : 5;
+    const gridSize: 4 | 5 | 6 = isBoss || (id >= 58 && !isRelief) ? 6 : 5;
     return {
       id,
       name: GROUP_TITLES[7][(id - 49) % GROUP_TITLES[7].length],
@@ -1272,17 +1287,17 @@ function getBlueprint(id: number): CampaignBlueprint {
       seed,
       minRequiredSlides: 2,
       moveBuffer,
-      shapePool: id <= 54 ? 'clean' : 'withL',
-      iceCount: id >= 56 || isBoss ? 2 : 1,
-      counterCount: id >= 58 ? 1 : 0,
-      pillarCount: id >= 60 ? 2 : 0,
+      shapePool: id <= 54 || isRelief ? 'clean' : 'withL',
+      iceCount: (id >= 56 && !isRelief) || isBoss ? 2 : 1,
+      counterCount: id >= 58 && !isRelief ? 1 : 0,
+      pillarCount: id >= 60 && !isRelief ? 2 : 0,
       mechanicBanner: id === 49 ? 'Buzlu bloklar başka hamleler yaptıkça çözülüp hareket eder!' : undefined,
-      mechanics: id >= 58 ? ['ice', 'counter'] : ['ice'],
+      mechanics: id >= 58 && !isRelief ? ['ice', 'counter'] : ['ice'],
     };
   }
 
-  // Chapter 8: 65–100 Mastery & Hybrids (5x5 & 6x6)
-  const gridSize: 4 | 5 | 6 = isBoss || id >= 80 || id % 2 === 0 ? 6 : 5;
+  // Chapter 8: 65–100 Mastery & Hybrids (5x5 relief breathers, 6x6 tactical & boss vaults)
+  const gridSize: 4 | 5 | 6 = isBoss ? 6 : isRelief ? 5 : id >= 80 || id % 2 === 0 ? 6 : 5;
   const combo = id % 4;
   return {
     id,
@@ -1293,13 +1308,13 @@ function getBlueprint(id: number): CampaignBlueprint {
     coinReward,
     seed,
     minRequiredSlides: 2,
-    moveBuffer: isBoss ? 4 : isHard ? 3 : 5,
-    shapePool: id >= 85 ? 'full' : 'withL',
-    targetCount: isBoss || combo === 0 ? 2 : 0,
-    railCount: isBoss || combo === 1 ? 2 : 0,
-    plateCount: isBoss || combo === 2 ? 1 : 0,
-    pillarCount: isBoss || id >= 75 ? 2 : combo === 3 ? 1 : 0,
-    counterCount: isBoss || combo === 0 || combo === 2 ? 1 : 0,
+    moveBuffer,
+    shapePool: id >= 85 && !isRelief ? 'full' : 'withL',
+    targetCount: isBoss || (!isRelief && combo === 0) ? 2 : 0,
+    railCount: isBoss || (!isRelief && combo === 1) ? 2 : 0,
+    plateCount: isBoss || (!isRelief && combo === 2) ? 1 : 0,
+    pillarCount: isBoss || (!isRelief && id >= 75) ? 2 : combo === 3 ? 1 : 0,
+    counterCount: isBoss || (!isRelief && (combo === 0 || combo === 2)) ? 1 : 0,
     iceCount: isBoss || combo === 1 || combo === 3 ? 1 : 0,
     mechanics: isBoss
       ? ['pillar', 'counter', 'ice', 'plate']

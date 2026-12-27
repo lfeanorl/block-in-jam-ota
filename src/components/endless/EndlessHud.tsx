@@ -22,9 +22,9 @@ export function EndlessTopBar({
     <header
       style={{
         width: '100%',
-        paddingTop: `max(10px, env(safe-area-inset-top))`,
-        paddingBottom: 9,
-        paddingInline: 12,
+        paddingTop: `max(6px, env(safe-area-inset-top))`,
+        paddingBottom: 6,
+        paddingInline: 10,
         backgroundColor: theme.surface.topBar,
         borderBottom: `1.5px solid ${theme.surface.panelBorder}`,
         display: 'flex',
@@ -109,6 +109,66 @@ export function EndlessTopBar({
   );
 }
 
+export function EndlessSlideMeter({
+  theme,
+  slides,
+  maxSlides,
+  pulseWarning,
+}: {
+  theme: ThemeDefinition;
+  slides: number;
+  maxSlides: number;
+  pulseWarning: boolean;
+}) {
+  const { t } = useI18n();
+  return (
+    <div
+      data-testid="endless-slide-meter"
+      className={pulseWarning ? 'urgent-pulse' : undefined}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 7,
+        height: 26,
+        paddingInline: 10,
+        borderRadius: 999,
+        backgroundColor:
+          slides > 0
+            ? theme.isDark
+              ? 'rgba(14,165,183,0.16)'
+              : '#E6FAFD'
+            : theme.isDark
+              ? 'rgba(229,72,77,0.18)'
+              : '#FEECEC',
+        border: `1.5px solid ${slides > 0 ? '#0EA5B7' : theme.text.danger}`,
+        fontSize: 10.5,
+        fontWeight: 900,
+        color: slides > 0 ? (theme.isDark ? '#38BDF8' : '#0B7285') : theme.text.danger,
+        flexShrink: 0,
+      }}
+    >
+      <span>↔ {t('endless.slidesLabel')}</span>
+      <span style={{ display: 'inline-flex', gap: 3 }}>
+        {Array.from({ length: maxSlides }).map((_, idx) => (
+          <span
+            key={idx}
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: '50%',
+              backgroundColor: idx < slides ? '#0EA5B7' : 'rgba(148,163,184,0.35)',
+              boxShadow: idx < slides ? '0 0 6px rgba(14,165,183,0.65)' : 'none',
+            }}
+          />
+        ))}
+      </span>
+      <span>
+        {slides}/{maxSlides}
+      </span>
+    </div>
+  );
+}
+
 interface EndlessBoosterDockProps {
   theme: ThemeDefinition;
   economy: EconomyState;
@@ -137,13 +197,13 @@ export function EndlessBoosterDock({
     <footer
       style={{
         width: '100%',
-        paddingTop: 6,
-        paddingBottom: `max(16px, env(safe-area-inset-bottom))`,
-        paddingInline: 14,
+        paddingTop: 2,
+        paddingBottom: `max(10px, env(safe-area-inset-bottom))`,
+        paddingInline: 10,
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        gap: 6,
+        gap: 5,
         flexShrink: 0,
       }}
     >
@@ -181,8 +241,8 @@ export function EndlessBoosterDock({
           onClick={onUndo}
           style={{
             flex: 1,
-            height: 50,
-            borderRadius: 13,
+            height: 44,
+            borderRadius: 12,
             backgroundColor: theme.shell.cardBg,
             border: `1px solid ${theme.shell.cardBorder}`,
             boxShadow: `0 3px 0 ${theme.shell.cardLip}`,
@@ -209,8 +269,8 @@ export function EndlessBoosterDock({
           onClick={onHoldToggle}
           style={{
             flex: 1,
-            height: 50,
-            borderRadius: 13,
+            height: 44,
+            borderRadius: 12,
             backgroundColor: boosterMode === 'hold_pick' ? theme.text.accent : theme.shell.cardBg,
             border: `1px solid ${theme.shell.cardBorder}`,
             boxShadow: `0 3px 0 ${theme.shell.cardLip}`,
@@ -235,8 +295,8 @@ export function EndlessBoosterDock({
           onClick={onVaporizeToggle}
           style={{
             flex: 1,
-            height: 50,
-            borderRadius: 13,
+            height: 44,
+            borderRadius: 12,
             backgroundColor:
               boosterMode === 'vaporize_pick' ? theme.text.danger : theme.shell.cardBg,
             border: `1px solid ${theme.shell.cardBorder}`,

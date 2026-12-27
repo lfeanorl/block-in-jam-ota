@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { APP_VERSION } from '../utils/appVersion';
+import { useEasySecretAdminTrigger } from '../utils/secretAdminTrigger';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import {
   getCurrentAdminSession,
@@ -7,29 +9,23 @@ import {
   type AdminSession,
 } from '../services/adminService';
 import { useI18n } from '../i18n';
+import { AdminOverviewTab } from './admin/AdminOverviewTab';
+import { AdminPlayersTab } from './admin/AdminPlayersTab';
 import { AdminAnnouncementsTab } from './admin/AdminAnnouncementsTab';
 import { AdminKeysTab } from './admin/AdminKeysTab';
 import { AdminManagersTab } from './admin/AdminManagersTab';
 
-type AdminTab = 'announcements' | 'keys' | 'admins';
+type AdminTab = 'overview' | 'players' | 'announcements' | 'keys' | 'admins';
 
 export function useSecretTapTrigger(
   onTrigger: () => void,
-  requiredTaps = 5,
-  windowMs = 2000
+  requiredTaps = 3,
+  windowMs = 15000
 ): () => void {
-  const tapsRef = useRef<number[]>([]);
-  return useCallback(() => {
-    const now = Date.now();
-    const recent = tapsRef.current.filter((t) => now - t <= windowMs);
-    recent.push(now);
-    if (recent.length >= requiredTaps) {
-      tapsRef.current = [];
-      onTrigger();
-    } else {
-      tapsRef.current = recent;
-    }
-  }, [onTrigger, requiredTaps, windowMs]);
+  const { onClick } = useEasySecretAdminTrigger(onTrigger);
+  void requiredTaps;
+  void windowMs;
+  return onClick;
 }
 
 interface AdminPanelModalProps {
@@ -41,7 +37,7 @@ export function AdminPanelModal({ theme, onClose }: AdminPanelModalProps) {
   const { t } = useI18n();
   const [session, setSession] = useState<AdminSession | null>(null);
   const [checking, setChecking] = useState(true);
-  const [tab, setTab] = useState<AdminTab>('announcements');
+  const [tab, setTab] = useState<AdminTab>('overview');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -131,7 +127,7 @@ export function AdminPanelModal({ theme, onClose }: AdminPanelModalProps) {
             </h2>
             {session && (
               <div style={{ fontSize: 10, fontWeight: 700, color: theme.text.secondary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {session.email} {session.isFounder ? `· ${t('admin.founder')}` : ''}
+                {session.email} {session.isFounder ? `· ${t('admin.founder')}` : ''} · v{APP_VERSION}
               </div>
             )}
           </div>
@@ -261,16 +257,18 @@ export function AdminPanelModal({ theme, onClose }: AdminPanelModalProps) {
           <>
             <div
               style={{
-                display: 'grid',
-                gridTemplateColumns: session.isFounder ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)',
+                display: 'flex',
                 gap: 4,
                 backgroundColor: theme.surface.button,
                 padding: 3,
                 borderRadius: 11,
                 flexShrink: 0,
+                overflowX: 'auto',
               }}
             >
               {[
+                { id: 'overview' as const, label: t('admin.tabOverview') },
+                { id: 'players' as const, label: t('admin.tabPlayers') },
                 { id: 'announcements' as const, label: t('admin.tabAnn') },
                 { id: 'keys' as const, label: t('admin.tabKeys') },
                 ...(session.isFounder ? [{ id: 'admins' as const, label: t('admin.tabAdmins') }] : []),
@@ -281,11 +279,13 @@ export function AdminPanelModal({ theme, onClose }: AdminPanelModalProps) {
                   data-testid={`admin-tab-${tb.id}`}
                   onClick={() => setTab(tb.id)}
                   style={{
+                    flex: '1 0 auto',
                     height: 31,
+                    paddingInline: 8,
                     borderRadius: 8,
                     backgroundColor: tab === tb.id ? theme.shell.cardBg : 'transparent',
                     color: tab === tb.id ? theme.text.primary : theme.text.secondary,
-                    fontSize: 11,
+                    fontSize: 10.5,
                     fontWeight: tab === tb.id ? 900 : 700,
                     whiteSpace: 'nowrap',
                   }}
@@ -296,6 +296,8 @@ export function AdminPanelModal({ theme, onClose }: AdminPanelModalProps) {
             </div>
 
             <div className="level-grid-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: 2 }}>
+              {tab === 'overview' && <AdminOverviewTab theme={theme} />}
+              {tab === 'players' && <AdminPlayersTab theme={theme} />}
               {tab === 'announcements' && <AdminAnnouncementsTab theme={theme} />}
               {tab === 'keys' && <AdminKeysTab theme={theme} />}
               {tab === 'admins' && session.isFounder && <AdminManagersTab theme={theme} />}

@@ -29,7 +29,7 @@ rules_version = '2';
 //   - uid: string (required, immutable, matches path {uid} and request.auth.uid)
 //   - name: string (required, 1..16 chars)
 //   - country: string (required, exact 2 uppercase ASCII letters, ISO 3166-1 alpha-2)
-//   - score: int (required, 0..10000000)
+//   - score: int (required, 0..10000000; admins may reset score with updatedAt)
 //   - frameId: string (required, 1..32 chars)
 //   - updatedAt: timestamp (required, must equal request.time)
 //
@@ -196,6 +196,20 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidLeaderboardAdminScoreReset() {
+      let allowedFields = ['uid', 'name', 'country', 'score', 'frameId', 'updatedAt'];
+      return isAdmin() &&
+        hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['score', 'updatedAt']) &&
+        isValidIntRange(request.resource.data.score, 0, 10000000) &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.name == resource.data.name &&
+        request.resource.data.country == resource.data.country &&
+        request.resource.data.frameId == resource.data.frameId;
+    }
+
     function isValidGiftKey(data, pathCode) {
       let allowedFields = [
         'code',
@@ -302,9 +316,11 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow create: if isOwner(uid) &&
         isValidLeaderboardEntry(request.resource.data, uid);
-      allow update: if isOwner(uid) &&
+      allow update: if (
+        isOwner(uid) &&
         isValidLeaderboardEntry(request.resource.data, uid) &&
-        request.resource.data.uid == resource.data.uid;
+        request.resource.data.uid == resource.data.uid
+      ) || isValidLeaderboardAdminScoreReset();
       allow delete: if isAdmin();
     }
 

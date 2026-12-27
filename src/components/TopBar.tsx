@@ -32,9 +32,9 @@ export function TopBar({
     <header
       style={{
         width: '100%',
-        paddingTop: `max(10px, env(safe-area-inset-top))`,
-        paddingBottom: 9,
-        paddingInline: 12,
+        paddingTop: `max(6px, env(safe-area-inset-top))`,
+        paddingBottom: 6,
+        paddingInline: 10,
         backgroundColor: theme.surface.topBar,
         borderBottom: `1.5px solid ${theme.surface.panelBorder}`,
         backdropFilter: 'blur(10px)',
@@ -55,9 +55,9 @@ export function TopBar({
           onClick={onPause}
           aria-label={t('pause.action')}
           style={{
-            width: 36,
-            height: 36,
-            borderRadius: 11,
+            width: 32,
+            height: 32,
+            borderRadius: 10,
             background: `linear-gradient(180deg, ${theme.shell.cardTop}, ${theme.shell.cardBg})`,
             border: `1px solid ${theme.shell.cardBorder}`,
             boxShadow: `0 2.5px 0 ${theme.shell.cardLip}`,
@@ -140,7 +140,7 @@ export function TopBar({
           data-testid="topbar-coins-btn"
           onClick={onOpenShop}
           style={{
-            height: 29,
+            height: 26,
             paddingInline: 7,
             borderRadius: 999,
             backgroundColor: theme.isDark ? 'rgba(245,166,35,0.16)' : '#FFF6E6',
@@ -164,7 +164,7 @@ export function TopBar({
           data-testid="topbar-gems-btn"
           onClick={onOpenShop}
           style={{
-            height: 29,
+            height: 26,
             paddingInline: 7,
             borderRadius: 999,
             backgroundColor: theme.isDark ? 'rgba(14,165,183,0.18)' : '#E6FAFD',
@@ -186,8 +186,8 @@ export function TopBar({
           data-testid="moves-display"
           className={isLowMoves ? 'urgent-pulse' : undefined}
           style={{
-            height: 29,
-            paddingInline: 9,
+            height: 26,
+            paddingInline: 8,
             borderRadius: 999,
             backgroundColor: isLowMoves ? '#FEECEC' : theme.background.app,
             border: `1.5px solid ${

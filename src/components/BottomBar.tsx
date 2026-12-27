@@ -52,9 +52,9 @@ export function BottomBar({
     disabled: boolean
   ): React.CSSProperties => ({
     flex: 1,
-    height: 52,
+    height: 46,
     paddingInline: 4,
-    borderRadius: 13,
+    borderRadius: 12,
     background: active
       ? `linear-gradient(180deg, ${theme.blocks.cobalt.face}, ${theme.blocks.cobalt.sideDepth})`
       : isAccent
@@ -123,13 +123,13 @@ export function BottomBar({
     <footer
       style={{
         width: '100%',
-        paddingTop: 4,
-        paddingBottom: `max(14px, env(safe-area-inset-bottom))`,
-        paddingInline: 12,
+        paddingTop: 2,
+        paddingBottom: `max(10px, env(safe-area-inset-bottom))`,
+        paddingInline: 10,
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        gap: 7,
+        gap: 5,
         flexShrink: 0,
         zIndex: 35,
       }}
@@ -238,7 +238,7 @@ export function BottomBar({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: 8,
+          gap: 6,
           width: '100%',
           maxWidth: 420,
         }}

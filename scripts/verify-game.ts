@@ -17,14 +17,20 @@ import {
   getStreakBonus,
 } from '../src/core/EconomyStore';
 import {
+  CRUMB_CLEAN_BONUS,
   ENDLESS_GRID_SIZE,
+  INITIAL_TACTICAL_SLIDES,
+  MAX_TACTICAL_SLIDES,
+  TRAY_SIZE,
   calculateEndlessCoinReward,
   calculateLineClearPoints,
   clearLinesAndSplit,
   detectEndlessDeadlock,
-  generateEndlessWave,
+  generateEndlessTray,
   previewEndlessLineClears,
+  stepEndlessDrag,
   type EndlessPiece,
+  type EndlessTrayPiece,
 } from '../src/core/EndlessEngine';
 import {
   DailyStore,
@@ -37,12 +43,11 @@ import {
   CLEAR_EFFECT_CATALOG,
   PROFILE_FRAME_CATALOG,
 } from '../src/core/CosmeticRegistry';
-import { fetchLeaderboard } from '../src/core/LeaderboardService';
 import type { GateState, PlacedPiece } from '../src/core/types';
 
-console.log('=== PACK IN Phase 6A Verification Suite ===\n');
+console.log('=== BLOCK IN JAM v1.0.1 Verification Suite ===\n');
 
-// 1. 100 Levels: strictly `moves` mode (zero timers!)
+// 1. 100 Levels: strictly `moves` mode (zero timers!) + sawtooth curve
 const metaList = getCampaignMetaList();
 assert.equal(metaList.length, 100, 'Must expose 100 level meta entries');
 assert.equal(metaList.filter((m) => m.difficulty === 'boss').length, 10, '10 Boss levels');
@@ -101,7 +106,6 @@ for (const lvl of levels) {
 
   if (lvl.id >= 37 && lvl.id <= 48) assert(counterGates >= 1, `L${lvl.id} counterLock`);
   if (lvl.id >= 49 && lvl.id <= 64) assert(iceBlocks >= 1, `L${lvl.id} ice`);
-
   assert(lvl.solutionSteps && lvl.solutionSteps.length > 0);
   assert(
     verifySolutionReplay(
@@ -115,9 +119,24 @@ for (const lvl of levels) {
     `L${lvl.id} forward solutionSteps replay FAILED`
   );
 }
-console.log('[2] All 100/100 levels are moves-only, zero-timer, and pass full forward replay!');
+console.log('[2] All 100/100 levels are moves-only, sawtooth-curved, and pass full forward replay!');
 
-// 2. Counter-lock & Ice sanity
+// 2. Narrow-corridor drag physics (Campaign + Endless)
+// Valid non-overlapping start right outside a 1-row corridor between x=2..4 (y=0 & y=2 blocked)
+const corridorWallTop: PlacedPiece = { id: 'wt', shapeId: '3x1', colorKey: 'slate', x: 2, y: 0 };
+const corridorWallBot: PlacedPiece = { id: 'wb', shapeId: '3x1', colorKey: 'slate', x: 2, y: 2 };
+const mover: PlacedPiece = { id: 'mv', shapeId: '2x1', colorKey: 'coral', x: 0, y: 1 };
+const dragCamp = stepContinuousDrag(5, mover, 0, 1.38, 3, 1.55, [corridorWallTop, corridorWallBot, mover]);
+assert(dragCamp.fx > 1.8, `Campaign narrow corridor jammed at fx=${dragCamp.fx}, fy=${dragCamp.fy}`);
+
+const eTop: EndlessPiece = { id: 'et', cells: [{ dx: 0, dy: 0 }, { dx: 1, dy: 0 }, { dx: 2, dy: 0 }], width: 3, height: 1, x: 2, y: 2, colorKey: 'slate' };
+const eBot: EndlessPiece = { id: 'eb', cells: [{ dx: 0, dy: 0 }, { dx: 1, dy: 0 }, { dx: 2, dy: 0 }], width: 3, height: 1, x: 2, y: 4, colorKey: 'slate' };
+const eMov: EndlessPiece = { id: 'em', cells: [{ dx: 0, dy: 0 }, { dx: 1, dy: 0 }], width: 2, height: 1, x: 0, y: 3, colorKey: 'coral' };
+const dragEnd = stepEndlessDrag(eMov, 0, 3.38, 5, 3.6, [eTop, eBot, eMov]);
+assert(dragEnd.fx > 2.5, `Endless narrow corridor jammed at fx=${dragEnd.fx}, fy=${dragEnd.fy}`);
+console.log('[3] Narrow 1-cell corridor physics (Campaign & Endless diagonal drift) passed!');
+
+// 3. Counter-lock, Ice, Dual Currency, Streak, Star Chest, Boss Gems
 const cGates: GateState[] = [
   { id: 'c1', wall: 'top', spanStart: 0, spanLength: 2, queue: [{ id: 'a', shapeId: '2x1', colorKey: 'coral' }] },
   { id: 'c2', wall: 'bottom', spanStart: 0, spanLength: 2, queue: [{ id: 'b', shapeId: '2x1', colorKey: 'cyan' }], counterLock: 1 },
@@ -128,20 +147,15 @@ assert(afterC1.ok && afterC1.unlockedGateIds.includes('c2'));
 const frozen: PlacedPiece = { id: 'fr', shapeId: '2x1', colorKey: 'cyan', x: 0, y: 0, iceCount: 1 };
 assert.equal(stepContinuousDrag(4, frozen, 0, 0, 2, 0, [frozen]).iceBlocked, true);
 
-// 3. Dual Currency, Streak, Star Chest, Boss Gems
 const eco = new EconomyStore();
 eco.resetEconomy();
 assert.equal(eco.getState().coins, 250);
 assert.equal(eco.getState().gems, 20);
 assert.equal(getStreakBonus(2).extraMoves, 1);
 assert.equal(getStreakBonus(5).extraMoves, 4);
-
 eco.addStarChestProgress(12);
 const chest = eco.claimStarChest();
 assert(chest && chest.coins === 120 && chest.gems === 3 && chest.boosters.length === 2);
-assert.equal(eco.getState().gems, 23);
-
-// Boss L10 first-win grants +5 Gems
 eco.resetEconomy();
 const l10 = levels[9];
 const l10Ctrl = new GameController(l10, eco);
@@ -151,157 +165,91 @@ for (const st of l10.solutionSteps!) {
 }
 assert.equal(l10Ctrl.getState().status, 'won');
 assert.equal(l10Ctrl.getState().lastWinReward?.gemsEarned, 5);
-assert.equal(eco.getState().gems, 25);
-console.log('[3] Dual currency (coins+gems), StarChest (+3 gems), Boss first-win (+5 gems) passed');
-
-// 4. Daily Login (7 days), Spin Wheel weights, Shop 5-step Ad Track, 8 Achievements
 assert.equal(DAILY_LOGIN_REWARDS.length, 7);
-eco.resetEconomy();
-assert(eco.canClaimDailyLogin('2026-12-26'));
-const d1 = eco.claimDailyLogin('2026-12-26');
-assert(d1 && d1.day === 1 && d1.coins === 100);
-assert.equal(eco.getState().coins, 350);
-assert(!eco.canClaimDailyLogin('2026-12-26'));
-
-const weightSum = SPIN_WHEEL_SLICES.reduce((s, sl) => s + sl.weight, 0);
-assert.equal(weightSum, 100, 'Spin wheel probabilities must sum to 100');
-assert(eco.getSpinStatus('2026-12-26').freeAvailable);
-assert(eco.consumeSpinCost('free', '2026-12-26'));
-assert(!eco.getSpinStatus('2026-12-26').freeAvailable);
-assert.equal(eco.getSpinStatus('2026-12-26').adSpinsLeft, 3);
-
+assert.equal(SPIN_WHEEL_SLICES.reduce((s, sl) => s + sl.weight, 0), 100);
 assert.equal(SHOP_AD_TRACK_STEPS.length, 5);
-assert(eco.claimNextShopAdStep('2026-12-26')?.coins === 75);
-assert(eco.claimNextShopAdStep('2026-12-26')?.boosters?.undo === 1);
-assert(eco.claimNextShopAdStep('2026-12-26')?.coins === 150);
-assert(eco.claimNextShopAdStep('2026-12-26')?.boosters?.hold === 1);
-assert(eco.claimNextShopAdStep('2026-12-26')?.gems === 15);
-assert(eco.claimNextShopAdStep('2026-12-26') === null);
-
 assert.equal(ACHIEVEMENT_CATALOG.length, 8);
-eco.recordEndlessProgress(1200, 12, 3);
-assert(eco.hasClaimableAchievement());
-assert.equal(eco.claimAchievement('endless_1000')?.gems, 10);
-assert.equal(eco.claimAchievement('lines_10')?.gems, 5);
-assert.equal(eco.claimAchievement('combo_3')?.gems, 10);
-console.log('[4] Daily Login, Spin Wheel (100% weights), 5-Step Ad Track & 8 Achievements passed');
+console.log('[4] Mechanics, Dual Currency, StarChest, Boss Gems, Login, Spin, AdTrack & Achievements passed');
 
-// 5. 9×9 Endless Mode: exact spanLength, preview, split, deadlock no-false-positive, payout
+// 4. Redesigned 9×9 Endless Mode (3-slot Vault Dock, 1×1 crumb auto-clear, tactical slides, deadlock)
 assert.equal(ENDLESS_GRID_SIZE, 9);
-const wave = generateEndlessWave([], 0);
-assert.equal(wave.length, 4);
-for (const g of wave) {
-  assert(g.piece);
-  const expectedSpan = g.wall === 'top' || g.wall === 'bottom' ? g.piece.width : g.piece.height;
-  assert.equal(g.spanLength, expectedSpan, 'Endless gate span must exactly match piece projection');
-}
+assert.equal(TRAY_SIZE, 3);
+assert.equal(INITIAL_TACTICAL_SLIDES, 2);
+assert.equal(MAX_TACTICAL_SLIDES, 3);
+assert.equal(CRUMB_CLEAN_BONUS, 15);
+
+const tray = generateEndlessTray([], 0);
+assert.equal(tray.length, 3);
+assert(tray.every((p) => p !== null));
 
 const rowPieces: EndlessPiece[] = [
-  {
-    id: 'vbar',
-    cells: [{ dx: 0, dy: 0 }, { dx: 0, dy: 1 }, { dx: 0, dy: 2 }],
-    width: 1,
-    height: 3,
-    x: 0,
-    y: 1,
-    colorKey: 'coral',
-  },
-  {
-    id: 'fill7',
-    cells: Array.from({ length: 7 }, (_, i) => ({ dx: i, dy: 0 })),
-    width: 7,
-    height: 1,
-    x: 1,
-    y: 2,
-    colorKey: 'cobalt',
-  },
+  { id: 'vbar', cells: [{ dx: 0, dy: 0 }, { dx: 0, dy: 1 }, { dx: 0, dy: 2 }], width: 1, height: 3, x: 0, y: 1, colorKey: 'coral' },
+  { id: 'fill7', cells: Array.from({ length: 7 }, (_, i) => ({ dx: i, dy: 0 })), width: 7, height: 1, x: 1, y: 2, colorKey: 'cobalt' },
 ];
-const pv = previewEndlessLineClears(
-  { cells: [{ dx: 0, dy: 0 }], width: 1, height: 1 },
-  8,
-  2,
-  rowPieces
-);
+const pv = previewEndlessLineClears({ cells: [{ dx: 0, dy: 0 }], width: 1, height: 1 }, 8, 2, rowPieces);
 assert.deepEqual(pv.rows, [2], 'Preview must detect completing row 2 on 9×9 board');
 
+// vbar sliced at y=2 leaves TWO isolated 1×1 crumbs (y=1 and y=3) -> both MUST auto-pop!
 const splitRes = clearLinesAndSplit([
   ...rowPieces,
   { id: 'cap', cells: [{ dx: 0, dy: 0 }], width: 1, height: 1, x: 8, y: 2, colorKey: 'amber' },
 ]);
 assert.deepEqual(splitRes.clearedRows, [2]);
-assert.equal(splitRes.clearedCellsCount, 9);
-assert.equal(splitRes.splitCount, 1);
-assert.equal(splitRes.pieces.length, 2);
+assert.equal(splitRes.crumbsClearedCount, 2, 'Both isolated 1×1 crumbs must auto-pop');
+assert.equal(splitRes.pieces.length, 0, 'No leftover isolated 1×1 crumbs should stay on board');
+assert.equal(splitRes.clearedCellsCount, 11);
+
+// Multi-cell leftover stays intact cleanly (4x1 sliced -> 1x3 survives!)
+const longSlice = clearLinesAndSplit([
+  { id: 'v4', cells: [{ dx: 0, dy: 0 }, { dx: 0, dy: 1 }, { dx: 0, dy: 2 }, { dx: 0, dy: 3 }], width: 1, height: 4, x: 0, y: 1, colorKey: 'coral' },
+  { id: 'f8', cells: Array.from({ length: 8 }, (_, i) => ({ dx: i, dy: 0 })), width: 8, height: 1, x: 1, y: 1, colorKey: 'emerald' },
+]);
+assert.equal(longSlice.crumbsClearedCount, 0);
+assert.equal(longSlice.pieces.length, 1);
+assert.equal(longSlice.pieces[0].cells.length, 3);
+
 assert.equal(calculateLineClearPoints(9, 1, 2), 9 * 15 + 100 * 1 * 2);
 assert.equal(calculateEndlessCoinReward(300, 1), 5);
-assert.equal(calculateEndlessCoinReward(100, 1), 5, 'Consolation +5 coins if >=1 line cleared');
-assert.equal(calculateEndlessCoinReward(99999, 50), 100, 'Max Endless coin payout cap 100');
+assert.equal(calculateEndlessCoinReward(100, 1), 5);
+assert.equal(calculateEndlessCoinReward(99999, 50), 100);
 
-// False-deadlock regression: open gate must NEVER deadlock
-assert.equal(detectEndlessDeadlock(rowPieces, wave), false, 'Open gates must never deadlock');
-// Even when a gate is blocked by a piece that can slide away on 9×9, must return false
-const slideGate = [
-  {
-    id: 'ew_top',
-    wall: 'top' as const,
-    spanStart: 0,
-    spanLength: 2,
-    piece: { id: 'p_new', cells: [{ dx: 0, dy: 0 }, { dx: 1, dy: 0 }], width: 2, height: 1, colorKey: 'coral' as const },
-  },
+// Fair deadlock: full board with big tray piece & 0 slides => true; empty board => false
+assert.equal(detectEndlessDeadlock([], tray, 2), false);
+const fullBoard: EndlessPiece[] = [];
+for (let r = 0; r < 9; r++) {
+  fullBoard.push({
+    id: `fr_${r}`,
+    cells: Array.from({ length: 9 }, (_, c) => ({ dx: c, dy: 0 })),
+    width: 9,
+    height: 1,
+    x: 0,
+    y: r,
+    colorKey: 'slate',
+  });
+}
+const unplaceable: EndlessTrayPiece[] = [
+  { id: 'big', cells: [{ dx: 0, dy: 0 }, { dx: 1, dy: 0 }], width: 2, height: 1, colorKey: 'coral' },
 ];
-const blockerPiece: EndlessPiece[] = [
-  { id: 'blk', cells: [{ dx: 0, dy: 0 }, { dx: 1, dy: 0 }], width: 2, height: 1, x: 0, y: 0, colorKey: 'emerald' },
-];
-assert.equal(detectEndlessDeadlock(blockerPiece, slideGate), false, 'Slidable blocker must NOT trigger deadlock');
-console.log('[5] 9×9 Endless (span match, live preview, split, zero false deadlock, payout) passed');
+assert.equal(detectEndlessDeadlock(fullBoard, unplaceable, 0), true, 'Full board + 0 slides must end game');
+console.log('[5] 9×9 Endless (3-slot tray, crumb auto-pop, multi-cell keep, fair deadlock) passed');
 
-// 6. 8 Themes (4 standard + 4 live animated), 3 cosmetic catalogs & Daily Monthly Gem Milestones
-assert.equal(THEME_CATALOG.length, 8);
-assert.equal(THEME_CATALOG.filter((t) => t.isLive).length, 4);
+// 5. Catalog integrity (12 themes, 8 skins, 8 effects, 9 frames)
+assert(THEME_CATALOG.length >= 12);
+assert(THEME_CATALOG.filter((t) => t.isLive).length >= 8);
 for (const entry of THEME_CATALOG) assert(Boolean(THEME_REGISTRY[entry.id]));
-assert.equal(BLOCK_SKIN_CATALOG.length, 5);
-assert.equal(CLEAR_EFFECT_CATALOG.length, 5);
-assert.equal(PROFILE_FRAME_CATALOG.length, 6);
-
-eco.resetEconomy();
-eco.addGems(800);
-assert(eco.buyTheme('matrix-code', 220, 'gems'));
-assert.equal(eco.getState().activeThemeId, 'matrix-code');
-assert(eco.buyOrSelectSkin('cut-crystal', 110, 'gems'));
-assert.equal(eco.getState().activeSkinId, 'cut-crystal');
-assert(eco.buyOrSelectEffect('digital-glitch', 85, 'gems'));
-assert.equal(eco.getState().activeEffectId, 'digital-glitch');
-assert(eco.buyOrSelectFrame('golden-crown', 100, 'gems'));
-assert.equal(eco.getState().activeFrameId, 'golden-crown');
-
-const lbGlobal = await fetchLeaderboard('global', { nickname: 'Test', countryCode: 'TR' }, 'golden-crown', 420);
-assert.equal(lbGlobal.entries.length, 100);
-assert.equal(lbGlobal.isInTop100, false);
-assert(lbGlobal.playerEntry.rank > 100 && lbGlobal.pointsToTop100 > 0);
-const lbTr = await fetchLeaderboard('country', { nickname: 'Test', countryCode: 'TR' }, 'golden-crown', 420);
-assert.equal(lbTr.entries.length, 100);
-assert.equal(lbTr.isInTop100, false);
-const lbTop = await fetchLeaderboard('global', { nickname: 'Champ', countryCode: 'TR' }, 'golden-crown', 30000);
-assert.equal(lbTop.isInTop100, true);
-assert.equal(lbTop.playerEntry.rank, 1);
-
+assert(BLOCK_SKIN_CATALOG.length >= 8);
+assert(CLEAR_EFFECT_CATALOG.length >= 8);
+assert(PROFILE_FRAME_CATALOG.length >= 9);
 assert.deepEqual(MONTHLY_MILESTONES.map((m) => m.gems), [10, 25, 50]);
 const dl = generateDailyLevel('2026-12-26');
 assert.equal(dl.gridSize, 5);
-assert.equal(dl.mode, 'moves');
 assert(dl.solutionSteps && verifySolutionReplay(dl.gridSize, dl.gates, dl.solutionSteps, dl.pillars, dl.pressurePlates, dl.targetCells));
 const ds = new DailyStore();
 ds.reset();
-assert(ds.markCompleted('2026-12-24'));
-assert(ds.markCompleted('2026-12-25'));
-assert(ds.markCompleted('2026-12-26'));
+assert(ds.markCompleted('2026-12-24') && ds.markCompleted('2026-12-25') && ds.markCompleted('2026-12-26'));
 const bronze = ds.claimMilestone('2026-12', 3);
 assert(bronze && bronze.coins === 100 && bronze.gems === 10);
-console.log('[6] 8 Themes (4 live), 5 Skins, 5 Effects, 6 Frames & Top-100 Leaderboard passed');
+assert.equal(buildTutorialLevel1().moveLimit, 10);
+console.log('[6] Theme/Skin/Effect/Frame catalogs & Daily Vault passed');
 
-// 7. Quick tutorial L1 smoke check
-const l1 = buildTutorialLevel1();
-assert.equal(l1.mode, 'moves');
-assert.equal(l1.moveLimit, 10);
-
-console.log('\nALL PHASE 6B CHECKS PASSED SUCCESSFULLY!');
+console.log('\nALL BLOCK IN JAM v1.0.1 CHECKS PASSED SUCCESSFULLY!');

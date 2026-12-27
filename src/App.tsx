@@ -16,7 +16,13 @@ import {
 import { defaultEconomyService, type ShopSku } from './core/EconomyHook';
 import { soundEngine } from './audio/SoundEngine';
 import type { BoosterType } from './core/types';
-import { loadPlayerProfile, syncPlayerLeaderboard, type PlayerProfile } from './core/LeaderboardService';
+import {
+  loadPlayerProfile,
+  needsNicknameSetup,
+  savePlayerProfile,
+  syncPlayerLeaderboard,
+  type PlayerProfile,
+} from './core/LeaderboardService';
 import { useI18n } from './i18n';
 import { applyOtaUpdate, initOtaUpdater, type OtaUpdateInfo } from './services/otaUpdater';
 import {
@@ -83,6 +89,9 @@ export function App() {
     loadSeenAnnouncementIds()
   );
   const [profile, setProfile] = useState<PlayerProfile>(() => loadPlayerProfile());
+  const [needsNickname, setNeedsNickname] = useState<boolean>(() =>
+    needsNicknameSetup(loadPlayerProfile())
+  );
   const [showOutOfLives, setShowOutOfLives] = useState(false);
   const [starChestReward, setStarChestReward] = useState<StarChestReward | null>(null);
   const [showWinModal, setShowWinModal] = useState(false);
@@ -120,13 +129,13 @@ export function App() {
   );
 
   useEffect(() => {
-    if (screen === 'splash' || showAdminPanel) return;
+    if (screen === 'splash' || showAdminPanel || needsNickname) return;
     const fresh = unreadAnnouncements.find((a) => !annAutoOpenedIdsRef.current.has(a.id));
     if (fresh) {
       annAutoOpenedIdsRef.current.add(fresh.id);
       setShowAnnouncements(true);
     }
-  }, [screen, unreadAnnouncements, showAdminPanel]);
+  }, [screen, unreadAnnouncements, showAdminPanel, needsNickname]);
 
   const handleClaimAnnouncement = useCallback(
     (ann: AnnouncementRecord) => {
@@ -239,14 +248,14 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (screen === 'home' && !dailyAutoOpenedRef.current) {
+    if (screen === 'home' && !dailyAutoOpenedRef.current && !needsNickname) {
       dailyAutoOpenedRef.current = true;
       const tk = getTodayDateKey();
       if (economyStore.canClaimDailyLogin(tk)) {
         setShowDailyLogin(true);
       }
     }
-  }, [screen]);
+  }, [screen, needsNickname]);
 
   useEffect(() => {
     if (screen === 'game' && state.status === 'won') {
@@ -432,7 +441,6 @@ export function App() {
           onOpenAchievements={() => { soundEngine.unlock(); setShowAchievements(true); }}
           onOpenLeaderboard={() => { soundEngine.unlock(); setShowLeaderboard(true); }}
           onOpenAnnouncements={() => { soundEngine.unlock(); setShowAnnouncements(true); }}
-          onSecretAdminTrigger={() => setShowAdminPanel(true)}
           onClaimStarChest={handleClaimStarChest}
           onOpenSettings={() => setShowSettings(true)}
         />
@@ -575,6 +583,18 @@ export function App() {
         setShowWinModal={setShowWinModal}
         setStarChestReward={setStarChestReward}
         setProfile={setProfile}
+        showNicknameModal={screen !== 'splash' && needsNickname}
+        onSaveNickname={(nextProfile) => {
+          const saved = savePlayerProfile(nextProfile);
+          setProfile(saved);
+          setNeedsNickname(false);
+          void syncPlayerLeaderboard(
+            saved,
+            economyStore.getState().activeFrameId,
+            economyStore.getState().endlessHighScore,
+            true
+          );
+        }}
         setActiveDailyDateKey={setActiveDailyDateKey}
         setScreen={setScreen}
         tryStartLevel={tryStartLevel}

@@ -3,7 +3,8 @@ import type { GameSettings } from '../core/SettingsStore';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import { SUPPORTED_LANGS, useI18n } from '../i18n';
 import { checkForOtaUpdate, type OtaUpdateInfo } from '../services/otaUpdater';
-import { useSecretTapTrigger } from './AdminPanelModal';
+import { APP_VERSION } from '../utils/appVersion';
+import { useEasySecretAdminTrigger } from '../utils/secretAdminTrigger';
 
 interface SettingsModalProps {
   settings: GameSettings;
@@ -122,7 +123,7 @@ export function SettingsModal({
   const [confirmReset, setConfirmReset] = useState(false);
   const [otaStatus, setOtaStatus] = useState<'idle' | 'checking' | 'up-to-date' | 'offline'>('idle');
   const { lang, setLang, t } = useI18n();
-  const handleSecretTap = useSecretTapTrigger(onSecretAdminTrigger, 5, 2000);
+  const secretTrigger = useEasySecretAdminTrigger(onSecretAdminTrigger);
 
   const handleManualUpdateCheck = async () => {
     if (otaStatus === 'checking') return;
@@ -499,7 +500,7 @@ export function SettingsModal({
 
         <p
           data-testid="settings-version-footer"
-          onClick={handleSecretTap}
+          {...secretTrigger}
           style={{
             marginTop: 12,
             textAlign: 'center',
@@ -508,10 +509,11 @@ export function SettingsModal({
             color: theme.shell.studioMuted,
             userSelect: 'none',
             WebkitUserSelect: 'none',
-            padding: '4px 8px',
+            padding: '8px 12px',
+            touchAction: 'manipulation',
           }}
         >
-          {t('settings.dev')}
+          FEANOR GAMES · v{APP_VERSION}
         </p>
       </div>
     </div>

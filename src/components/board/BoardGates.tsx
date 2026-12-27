@@ -19,13 +19,12 @@ export interface BoardLayoutMetrics {
   gridPx: number;
   cellSize: number;
   gateThickness: number;
+  gateGap: number;
   gridOffset: number;
 }
 
-const GATE_GAP_FROM_FRAME = 3;
-
 export function getGateRectStyle(gate: GateState, layout: BoardLayoutMetrics) {
-  const { cellSize, gridOffset, gateThickness, framePx } = layout;
+  const { cellSize, gridOffset, gateThickness, gateGap, framePx } = layout;
   const spanPx = gate.spanLength * cellSize;
   const startPx = gridOffset + gate.spanStart * cellSize;
   const insetPad = 2;
@@ -36,7 +35,7 @@ export function getGateRectStyle(gate: GateState, layout: BoardLayoutMetrics) {
     case 'bottom':
       return {
         left: startPx + insetPad,
-        top: gateThickness + GATE_GAP_FROM_FRAME * 2 + framePx,
+        top: gateThickness + gateGap * 2 + framePx,
         width: spanPx - insetPad * 2,
         height: gateThickness,
       };
@@ -44,7 +43,7 @@ export function getGateRectStyle(gate: GateState, layout: BoardLayoutMetrics) {
       return { left: 0, top: startPx + insetPad, width: gateThickness, height: spanPx - insetPad * 2 };
     case 'right':
       return {
-        left: gateThickness + GATE_GAP_FROM_FRAME * 2 + framePx,
+        left: gateThickness + gateGap * 2 + framePx,
         top: startPx + insetPad,
         width: gateThickness,
         height: spanPx - insetPad * 2,
@@ -111,8 +110,8 @@ export function BoardGates({
         const isShakingLock = lockShakeGateId === gate.id;
         const gateStyle = getGateRectStyle(gate, layout);
         const iconSize = Math.max(
-          16,
-          Math.min(24, layout.gateThickness - 18, layout.cellSize * 0.4)
+          15,
+          Math.min(24, layout.gateThickness - 10, layout.cellSize * 0.42)
         );
 
         const isEntryClear = isHovered

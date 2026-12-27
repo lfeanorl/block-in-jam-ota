@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getCountFromServer,
+  getDoc,
   getDocs,
   limit,
   orderBy,
@@ -113,23 +114,52 @@ export function savePlayerProfile(profile: PlayerProfile): PlayerProfile {
   return clean;
 }
 
+export function needsNicknameSetup(profile: PlayerProfile): boolean {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return false;
+    const raw = window.localStorage.getItem(PROFILE_STORAGE_KEY);
+    if (!raw) return true;
+  } catch {
+    return false;
+  }
+  const nick = profile.nickname.trim();
+  if (nick.length < 3) return true;
+  const lower = nick.toLowerCase();
+  return lower === 'feanor oyuncusu' || lower === 'player';
+}
+
 /**
- * Persists the current player's real Endless high score & profile to Firestore.
+ * Persists the current player's profile & real Endless high score to Firestore.
+ * When `allowZeroScore` is true, newly named players register immediately while preserving
+ * any higher score that already exists on the server.
  */
 export async function syncPlayerLeaderboard(
   profile: PlayerProfile,
   activeFrameId: ProfileFrameId,
-  score: number
+  score: number,
+  allowZeroScore = false
 ): Promise<void> {
-  const cleanScore = Math.floor(Math.max(0, score));
-  if (cleanScore <= 0) return;
+  let cleanScore = Math.floor(Math.max(0, score));
+  if (cleanScore <= 0 && !allowZeroScore) return;
   const db = getFirebaseDb();
   if (!db) return;
   const user = await ensureAnonymousAuth();
   if (!user) return;
+  const ref = doc(db, 'leaderboard', user.uid);
+  if (allowZeroScore && cleanScore === 0) {
+    try {
+      const existing = await getDoc(ref);
+      if (existing.exists()) {
+        const srvScore = Math.floor(Number(existing.data().score ?? 0));
+        if (srvScore > cleanScore) cleanScore = srvScore;
+      }
+    } catch {
+      // Proceed with cleanScore
+    }
+  }
   const country = getCountryInfo(profile.countryCode);
   try {
-    await setDoc(doc(db, 'leaderboard', user.uid), {
+    await setDoc(ref, {
       uid: user.uid,
       name: profile.nickname.trim().slice(0, 16) || 'Player',
       country: country.code,
