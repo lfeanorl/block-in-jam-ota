@@ -836,4 +836,20 @@ export const TR: Record<string, string> = {
   'settings.legalTitle': 'Hukuki Belgeler',
   'settings.privacyPolicy': 'Gizlilik Politikası',
   'settings.termsOfService': 'Kullanım Koşulları',
+
+  // Phase D: Store Coming Soon & Interactive Test Ads
+  'shop.storeComingSoon': 'Mağaza satın alımları yakında aktif olacak.',
+  'ad.testRewardedBadge': 'TEST REKLAMI · Ödüllü',
+  'ad.testInterstitialBadge': 'TEST REKLAMI',
+  'ad.testTitle': 'Deneme Reklamı Oynatılıyor',
+  'ad.testDescRewarded': 'Ödülünü almak için reklamı sonuna kadar izle.',
+  'ad.testDescInterstitial': 'Bu bir önizleme geçiş reklamıdır. Reklamsız Paket ile kalıcı kapatılır.',
+  'ad.rewardIn': 'Ödül için {s} sn...',
+  'ad.claimAndClose': 'Ödülü Al & Kapat',
+  'ad.skipIn': 'Geçmek için {s} sn',
+  'ad.skipClose': 'Reklamı Geç ›',
+  'ad.earlyCloseWarn': 'Şimdi kapatırsan ödül verilmeyecek!',
+  'ad.closeWithoutReward': 'Ödülsüz Kapat',
+  'ad.keepWatching': 'İzlemeye Devam Et',
+  'ad.dismissedEarly': 'Reklam tamamlanmadığı için ödül verilmedi.',
 };

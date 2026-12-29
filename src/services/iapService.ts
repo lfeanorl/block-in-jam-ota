@@ -10,9 +10,18 @@ export interface StoreOfferingsResult {
 
 export interface StorePurchaseOutcome {
   ok: boolean;
-  source: 'revenuecat_native' | 'iap_sim';
+  source: 'revenuecat_native' | 'iap_sim' | 'iap_unavailable';
   cancelled?: boolean;
   error?: string;
+}
+
+function isMockIapAllowed(): boolean {
+  const env = (import.meta as { env?: Record<string, unknown> }).env;
+  if (!env) return false;
+  return (
+    Boolean(env.DEV) &&
+    String(env.VITE_ALLOW_MOCK_IAP ?? '').trim().toLowerCase() === 'true'
+  );
 }
 
 export interface RestorePurchasesOutcome {
@@ -138,8 +147,11 @@ export async function purchaseStoreSku(sku: ShopSku): Promise<StorePurchaseOutco
     }
   }
 
-  // Safe web/dev simulation fallback when RevenueCat native SDK is unavailable.
-  return { ok: true, source: 'iap_sim' };
+  // Explicitly block free-grant IAP simulation unless dev opt-in is enabled.
+  if (isMockIapAllowed()) {
+    return { ok: true, source: 'iap_sim' };
+  }
+  return { ok: false, source: 'iap_unavailable', error: 'store_coming_soon' };
 }
 
 /**

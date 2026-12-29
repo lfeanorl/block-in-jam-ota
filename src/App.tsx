@@ -91,7 +91,13 @@ const LazyColorTilesScreen = lazy(() =>
 );
 import { CampaignGameView } from './components/CampaignGameView';
 import { AppModals } from './components/AppModals';
+import { TestAdOverlay } from './components/TestAdOverlay';
 import type { LegalDocType } from './components/LegalDocumentModal';
+import {
+  INTERSTITIAL_LEVEL_INTERVAL,
+  isTestAdOpen,
+  showInterstitialIfAllowed,
+} from './services/adService';
 import { AchievementToast } from './components/progression/AchievementToast';
 import type { ShopTab } from './components/ShopModal';
 import {
@@ -239,6 +245,7 @@ export function App() {
   const levelStartedAtRef = useRef<number>(Date.now());
   const boostersUsedInLevelRef = useRef<number>(0);
   const lastFailedLevelRef = useRef<number | null>(null);
+  const campaignWinsSinceInterstitialRef = useRef(0);
   const telemetryBootedRef = useRef(false);
 
   const [showWinModal, setShowWinModal] = useState(false);
@@ -451,6 +458,7 @@ export function App() {
 
   useEffect(() => {
     return registerHardwareBackHandler(() => {
+      if (isTestAdOpen()) return 'handled';
       if (showAdminPanel) { setShowAdminPanel(false); return 'handled'; }
       if (showNicknamePrompt) {
         setShowNicknamePrompt(false);
@@ -1147,12 +1155,29 @@ export function App() {
         setActiveDailyDateKey={setActiveDailyDateKey}
         setScreen={setScreen}
         tryStartLevel={tryStartLevel}
+        onNextCampaignLevel={(nextId) => {
+          campaignWinsSinceInterstitialRef.current += 1;
+          if (
+            completedCount >= 10 &&
+            !economy.noAds &&
+            campaignWinsSinceInterstitialRef.current >= INTERSTITIAL_LEVEL_INTERVAL
+          ) {
+            campaignWinsSinceInterstitialRef.current = 0;
+            void showInterstitialIfAllowed(completedCount, economy.noAds).finally(() => {
+              tryStartLevel(nextId);
+            });
+            return;
+          }
+          tryStartLevel(nextId);
+        }}
         handleAbandonOrGiveUp={handleAbandonOrGiveUp}
         handlePurchaseSku={handlePurchaseSku}
         handleRestorePurchases={handleRestorePurchases}
       />
 
       <AchievementToast theme={theme} />
+
+      <TestAdOverlay theme={theme} />
 
       {toastMsg && (
         <div

@@ -284,7 +284,7 @@ export function ShopPacksTab({
         </div>
         <button
           type="button"
-          className="tactile-btn"
+          className={shakingId === 'ad-track' ? 'tactile-btn shop-btn-shake' : 'tactile-btn'}
           data-testid="shop-ad-track-btn"
           disabled={busyTrack || adTrackClaimedStep >= SHOP_AD_TRACK_STEPS.length}
           onClick={() => {
@@ -293,6 +293,7 @@ export function ShopPacksTab({
               const res = await onAdvanceAdTrack();
               setBusyTrack(false);
               if (res) notifySuccess(t('shop.stepToast', { step: res.step, label: t(res.labelKey) }), true);
+              else triggerShake('ad-track', t('ad.dismissedEarly'));
             });
           }}
           style={{
@@ -345,7 +346,7 @@ export function ShopPacksTab({
           </div>
           <button
             type="button"
-            className="tactile-btn"
+            className={shakingId === `sku-${pkg.sku}` ? 'tactile-btn shop-btn-shake' : 'tactile-btn'}
             data-testid={`shop-sku-${pkg.sku}`}
             disabled={busySku === pkg.sku}
             onClick={() => {
@@ -354,6 +355,7 @@ export function ShopPacksTab({
                 const res = await onPurchaseSku(pkg.sku);
                 setBusySku(null);
                 if (res.ok) notifySuccess(t('shop.added', { name: t(pkg.titleKey) }), true);
+                else triggerShake(`sku-${pkg.sku}`, t(res.messageKey));
               });
             }}
             style={{
@@ -425,7 +427,7 @@ export function ShopPacksTab({
             </div>
             <button
               type="button"
-              className="tactile-btn"
+              className={shakingId === `sku-${pkg.sku}` ? 'tactile-btn shop-btn-shake' : 'tactile-btn'}
               data-testid={`shop-sku-${pkg.sku}`}
               disabled={btnDisabled}
               onClick={() => {

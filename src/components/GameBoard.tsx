@@ -132,8 +132,6 @@ interface SpawnGlideState {
   fromY: number;
 }
 
-const GATE_THICKNESS_MIN = 30;
-const GATE_THICKNESS_MAX = 40;
 const GATE_GAP_FROM_FRAME = 2;
 export function GameBoard({
   gridSize,
@@ -220,23 +218,21 @@ export function GameBoard({
     return () => ro.disconnect();
   }, []);
 
-  const hasSideGates = useMemo(
-    () => gates.some((g) => g.wall === 'left' || g.wall === 'right'),
-    [gates]
-  );
+  const showHoldSlot =
+    Boolean(heldPiece) || boosterMode === 'hold_pick' || boosterMode === 'hold_place';
 
   const layout = useMemo(() => {
-    const framePad = containerSize.w <= 420 ? (gridSize >= 8 ? 7 : 9) : 12;
-    const gateGap = GATE_GAP_FROM_FRAME;
-    const sideSafeMargin = hasSideGates ? 28 : 8;
+    const sideSafeMargin = 18;
     const availW = Math.max(200, containerSize.w - sideSafeMargin * 2);
-    const availH = Math.max(220, containerSize.h - 8);
-    const maxSquare = Math.min(availW, availH, 540);
+    const availH = Math.max(200, containerSize.h - (showHoldSlot ? 62 : 12));
+    const maxSquare = Math.min(availW, availH, 500);
+    const framePad = containerSize.w <= 420 ? (gridSize >= 8 ? 6 : 7) : 10;
+    const gateGap = GATE_GAP_FROM_FRAME;
 
-    const minGate = gridSize >= 8 ? 26 : GATE_THICKNESS_MIN;
+    const minGate = gridSize >= 8 ? 25 : 27;
     const gateThickness = Math.max(
       minGate,
-      Math.min(GATE_THICKNESS_MAX, Math.round(maxSquare * 0.088))
+      Math.min(34, Math.round(maxSquare * 0.075))
     );
     const totalOuterBorder = (framePad + gateGap + gateThickness) * 2;
     const rawGridPx = Math.max(160, maxSquare - totalOuterBorder);
@@ -247,7 +243,7 @@ export function GameBoard({
     const gridOffset = gateGap + gateThickness + framePad;
 
     return { cellSize, gridPx, framePx, stagePx, gridOffset, gateThickness, gateGap, framePad };
-  }, [containerSize.w, containerSize.h, gridSize, hasSideGates]);
+  }, [containerSize.w, containerSize.h, gridSize, showHoldSlot]);
 
   const plateActiveMap = useMemo(
     () => getPlateActivationMap(placedPieces, pressurePlates),
@@ -837,29 +833,24 @@ export function GameBoard({
     pressurePlates,
   ]);
 
-  const showHoldSlot =
-    Boolean(heldPiece) || boosterMode === 'hold_pick' || boosterMode === 'hold_place';
-
   return (
     <div
       ref={wrapperRef}
       style={{
         flex: 1,
         width: '100%',
+        height: '100%',
         minHeight: 0,
+        boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 6,
-        paddingLeft: hasSideGates
-          ? 'max(28px, env(safe-area-inset-left))'
-          : 'max(6px, env(safe-area-inset-left))',
-        paddingRight: hasSideGates
-          ? 'max(28px, env(safe-area-inset-right))'
-          : 'max(6px, env(safe-area-inset-right))',
-        paddingTop: 2,
-        paddingBottom: 2,
+        paddingLeft: 'max(18px, env(safe-area-inset-left))',
+        paddingRight: 'max(18px, env(safe-area-inset-right))',
+        paddingTop: 4,
+        paddingBottom: 4,
         overflow: 'hidden',
       }}
     >
@@ -869,6 +860,7 @@ export function GameBoard({
 
       <div
         ref={stageRef}
+        data-testid="campaign-board-stage"
         onPointerDown={() => markBoardTouch()}
         onPointerMove={handleStagePointerMove}
         onPointerUp={handleStagePointerUp}
@@ -902,6 +894,7 @@ export function GameBoard({
         />
 
         <div
+          data-testid="campaign-board-frame"
           style={{
             position: 'absolute',
             left: layout.gateThickness + layout.gateGap,

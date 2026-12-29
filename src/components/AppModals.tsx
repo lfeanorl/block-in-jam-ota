@@ -128,6 +128,7 @@ interface AppModalsProps {
   setActiveDailyDateKey: (k: string | null) => void;
   setScreen: (s: 'splash' | 'home' | 'levels' | 'game' | 'endless' | 'color_exit' | 'color_clash' | 'vault_marathon' | 'color_tiles' | 'daily') => void;
   tryStartLevel: (levelId: number) => void;
+  onNextCampaignLevel?: (nextId: number) => void;
   handleAbandonOrGiveUp: (after: 'restart' | 'levels' | 'home') => void;
   handlePurchaseSku: (sku: ShopSku) => Promise<PurchaseResult>;
   handleRestorePurchases: () => Promise<boolean>;
@@ -385,7 +386,8 @@ export function AppModals(p: AppModalsProps) {
               p.setScreen('daily');
             } else {
               const nextId = p.state.level.id >= TOTAL_CAMPAIGN_LEVELS ? 1 : p.state.level.id + 1;
-              p.tryStartLevel(nextId);
+              if (p.onNextCampaignLevel) p.onNextCampaignLevel(nextId);
+              else p.tryStartLevel(nextId);
             }
           }}
           onReplay={() => {

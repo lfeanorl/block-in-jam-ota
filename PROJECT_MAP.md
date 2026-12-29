@@ -30,8 +30,8 @@ Compact index of the codebase for low-token navigation. Read this file first bef
 - `src/services/appCheckService.ts` — Safe Firebase App Check init (Play Integrity / App Attest / reCAPTCHA v3 / `VITE_APPCHECK_DEBUG_TOKEN`).
 - `src/services/accountAuthService.ts` — Anonymous-to-Google/Apple account linking (`linkWithCredential`/`linkWithPopup`), cloud-save conflict resolution & store-compliant deletion.
 - `src/services/serverAuthorityService.ts` — Safe callable wrappers for `submitScore`, `claimAnnouncementReward`, `getServerTimeAndDaily`, `verifyPurchaseReceipt`.
-- `src/services/adService.ts` — AdMob adapter (`@capacitor-community/admob` + dev simulator), test/prod unit ID separation, 10-level interstitial shield & `noAds` gate.
-- `src/services/iapService.ts` — RevenueCat adapter (`@revenuecat/purchases-capacitor` + dev simulator), dynamic `priceString` loader & `restorePurchases()` (+ Firestore entitlements fallback).
+- `src/services/adService.ts` — AdMob adapter (`@capacitor-community/admob` + interactive Test Ad presenter bridge), test/prod unit ID separation, 10-level interstitial shield, 3-level interval & `noAds` gate.
+- `src/services/iapService.ts` — RevenueCat adapter (`@revenuecat/purchases-capacitor`), blocks free-grant simulation unless `DEV` + `VITE_ALLOW_MOCK_IAP=true`, dynamic `priceString` loader & `restorePurchases()` (+ Firestore entitlements fallback).
 - `src/services/telemetryService.ts` — Privacy-aware Firebase Analytics + native Crashlytics bridge, global error hooks & product event trackers.
 - `src/services/persistenceService.ts` — Dual-layer `localStorage` + `IndexedDB` + Firestore `playerSaves/{uid}` backup, additive merge, auto-hydration & account-link conflict helpers.
 - `src/services/adminService.ts` — Claim-based Admin RBAC auth (`admin === true && emailVerified`), announcements CRUD, gift key generator/CRUD & atomic redemption transaction.
@@ -73,7 +73,7 @@ Compact index of the codebase for low-token navigation. Read this file first bef
 - `src/components/LevelSelectScreen.tsx` — 200-level campaign map (`1–100` / `101–200`, sequential unlock lock) & star chest bar.
 - `src/components/CampaignGameView.tsx` — Campaign game screen wrapper (`TopBar`, banners, `GameBoard`, `BottomBar`).
 - `src/components/AppModals.tsx` — Overlay host; lazy-loads `AdminPanelModal` only when `ENABLE_ADMIN_PANEL` is true; gates `OtaUpdateModal`.
-- `src/components/GameBoard.tsx` — Campaign pointer drag/slide physics, gate pull controller, piece layer.
+- `src/components/GameBoard.tsx` — Campaign pointer drag/slide physics, enlarged square layout (`min(calc(100vw - 36px), availH, 500px)` with 18px safe margins), gate pull controller, piece layer.
 - `src/components/board/{BoardHoldSlot,BoardGates,BoardFloorLayers,BoardOverlays}.tsx` — Modular board UI layers.
 - `src/components/EndlessScreen.tsx` — Classic 9×9 Endless Vault Dock drag controller, tactical sliding & line-clear preview.
 - `src/components/endless/{EndlessBoard,EndlessVaultDock,EndlessPieceSvg,EndlessHud,EndlessTempoBar,EndlessGameOverModal,EndlessModeFooter,MarathonPerkModal}.tsx` — 9×9 Endless board/HUD & shared components.
@@ -85,7 +85,7 @@ Compact index of the codebase for low-token navigation. Read this file first bef
 - `src/components/{TopBar,BottomBar,PolyominoSvg,AmbientBackground}.tsx` — Shared game chrome, 2.5D acrylic SVG, live canvases.
 - `src/components/visuals/{BlockSkinOverlay,BoardSurfaceTexture,AmbientScenes,PremiumAmbientScenes,PremiumSurfaceTextures}.tsx` — 8-skin SVG overlays, 18-theme textures & ambient scenes.
 - `src/components/art/{AcrylicLayers,BlockArt,TitaniumArt,VaultFrameArt,CeramicTileArt,UiIllustrationKit,UiRewardArt,ThemeBackdrops}.tsx` — 2.5D acrylic layers, frames, ceramic tiles, UI icon kit & backdrops.
-- `src/components/{PauseModal,SettingsModal,LegalDocumentModal,AccountLinkCard,OtaUpdateModal,Modals,EconomyModals,DailyLoginModal,SpinWheelModal,LeaderboardModal,LeaderboardLeagueTab,NicknameModal,AnnouncementModal,RedeemKeyModal}.tsx` — Core feature modals (including in-app scrollable legal doc modal, account link/deletion & Weekly League tab).
+- `src/components/{PauseModal,SettingsModal,LegalDocumentModal,TestAdOverlay,AccountLinkCard,OtaUpdateModal,Modals,EconomyModals,DailyLoginModal,SpinWheelModal,LeaderboardModal,LeaderboardLeagueTab,NicknameModal,AnnouncementModal,RedeemKeyModal}.tsx` — Core feature modals (including in-app scrollable legal doc modal, fullscreen 5s/3s test ad player, account link/deletion & Weekly League tab).
 - `src/components/AdminPanelModal.tsx` & `src/components/admin/{AdminOverviewTab,AdminPlayersTab,AdminAnnouncementsTab,AdminKeysTab,AdminManagersTab}.tsx` — Kept on disk; excluded from default bundle (`ENABLE_ADMIN_PANEL`).
 - `src/components/progression/{DailyMissionsModal,AchievementsModal,AchievementToast}.tsx` — Daily Missions modal, 32-achievement modal & unlock toast.
 

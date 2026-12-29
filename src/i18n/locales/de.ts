@@ -836,4 +836,20 @@ export const DE: Record<string, string> = {
   'settings.legalTitle': 'Rechtliches',
   'settings.privacyPolicy': 'Datenschutz',
   'settings.termsOfService': 'Nutzungsbedingungen',
+
+  // Phase D: Store Coming Soon & Interactive Test Ads
+  'shop.storeComingSoon': 'Store-Käufe sind bald verfügbar.',
+  'ad.testRewardedBadge': 'TESTWERBUNG · Belohnt',
+  'ad.testInterstitialBadge': 'TESTWERBUNG',
+  'ad.testTitle': 'Testwerbung läuft',
+  'ad.testDescRewarded': 'Schau bis zum Ende, um deine Belohnung zu erhalten.',
+  'ad.testDescInterstitial': 'Vorschau-Zwischenwerbung. Mit Werbefrei dauerhaft aus.',
+  'ad.rewardIn': 'Belohnung in {s}s...',
+  'ad.claimAndClose': 'Belohnung holen & zu',
+  'ad.skipIn': 'Überspringen in {s}s',
+  'ad.skipClose': 'Überspringen ›',
+  'ad.earlyCloseWarn': 'Wenn du jetzt schließt, gibt es keine Belohnung!',
+  'ad.closeWithoutReward': 'Ohne Belohnung zu',
+  'ad.keepWatching': 'Weiter ansehen',
+  'ad.dismissedEarly': 'Werbung abgebrochen — keine Belohnung.',
 };

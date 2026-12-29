@@ -7,7 +7,10 @@ import { trackAdImpression, trackAdRewardedComplete } from './telemetryService';
  * - Optional Rewarded Ads remain available even when `noAds` is active.
  */
 export const INTERSTITIAL_MIN_CAMPAIGN_LEVEL = 11;
+export const INTERSTITIAL_LEVEL_INTERVAL = 3;
 export const INTERSTITIAL_COOLDOWN_MS = 180_000;
+export const REWARDED_TEST_AD_SEC = 5;
+export const INTERSTITIAL_TEST_AD_SEC = 3;
 
 // Official Google AdMob public test unit IDs (used only when test mode is active).
 const TEST_REWARDED_ANDROID = 'ca-app-pub-3940256099942544/5224354917';
@@ -28,6 +31,35 @@ export interface RewardedAdOutcome {
   rewarded: boolean;
   source: 'admob_native' | 'admob_sim';
   error?: string;
+}
+
+export interface TestAdRequest {
+  kind: 'rewarded' | 'interstitial';
+  placement: string;
+  durationSec: number;
+}
+
+export interface TestAdResult {
+  completed: boolean;
+}
+
+export type TestAdPresenter = (req: TestAdRequest) => Promise<TestAdResult>;
+
+let activeTestAdPresenter: TestAdPresenter | null = null;
+let testAdOpen = false;
+
+export function registerTestAdPresenter(presenter: TestAdPresenter | null): () => void {
+  activeTestAdPresenter = presenter;
+  return () => {
+    if (activeTestAdPresenter === presenter) {
+      activeTestAdPresenter = null;
+      testAdOpen = false;
+    }
+  };
+}
+
+export function isTestAdOpen(): boolean {
+  return testAdOpen;
 }
 
 interface NativeAdMobPlugin {
@@ -120,6 +152,21 @@ export async function showInterstitialIfAllowed(
   const platform = Capacitor.getPlatform();
   const plugin = platform !== 'web' ? getNativeAdMob() : null;
   if (!plugin || typeof plugin.prepareInterstitial !== 'function' || typeof plugin.showInterstitial !== 'function') {
+    if (activeTestAdPresenter && !testAdOpen) {
+      testAdOpen = true;
+      try {
+        await activeTestAdPresenter({
+          kind: 'interstitial',
+          placement: 'campaign_post_10',
+          durationSec: INTERSTITIAL_TEST_AD_SEC,
+        });
+        lastInterstitialShownMs = nowMs;
+        trackAdImpression('interstitial', 'campaign_post_10');
+        return true;
+      } finally {
+        testAdOpen = false;
+      }
+    }
     return false;
   }
 
@@ -164,7 +211,30 @@ export async function showRewardedAd(
     }
   }
 
-  // Safe dev/web fallback when running outside native AdMob runtime.
+  // Interactive test ad player when running without native AdMob SDK.
+  if (activeTestAdPresenter) {
+    if (testAdOpen) {
+      return { ok: false, rewarded: false, source: 'admob_sim', error: 'ad_busy' };
+    }
+    testAdOpen = true;
+    try {
+      const res = await activeTestAdPresenter({
+        kind: 'rewarded',
+        placement,
+        durationSec: REWARDED_TEST_AD_SEC,
+      });
+      if (!res.completed) {
+        return { ok: false, rewarded: false, source: 'admob_sim', error: 'ad_dismissed_early' };
+      }
+      trackAdImpression('rewarded', placement);
+      trackAdRewardedComplete(placement);
+      return { ok: true, rewarded: true, source: 'admob_sim' };
+    } finally {
+      testAdOpen = false;
+    }
+  }
+
+  // Headless fallback (e.g. Node unit verification without UI overlay).
   trackAdImpression('rewarded', placement);
   trackAdRewardedComplete(placement);
   return { ok: true, rewarded: true, source: 'admob_sim' };

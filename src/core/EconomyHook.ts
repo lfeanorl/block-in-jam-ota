@@ -39,7 +39,7 @@ export const AD_COINS_DAILY_LIMIT = 5;
 export interface PurchaseResult {
   ok: boolean;
   sku: ShopSku;
-  source: 'iap_sim' | 'rewarded_ad_sim' | 'admob_sim' | 'revenuecat_native' | 'admob_native';
+  source: 'iap_sim' | 'iap_unavailable' | 'rewarded_ad_sim' | 'admob_sim' | 'revenuecat_native' | 'admob_native';
   coinsAdded: number;
   gemsAdded: number;
   livesAdded: number;
@@ -184,7 +184,7 @@ export class EconomyService implements EconomyProvider {
           gemsAdded: 0,
           livesAdded: 0,
           boostersAdded: {},
-          messageKey: 'shop.sdkOffline',
+          messageKey: res.error === 'store_coming_soon' ? 'shop.storeComingSoon' : 'shop.sdkOffline',
         };
       }
       return {
@@ -217,7 +217,7 @@ export class EconomyService implements EconomyProvider {
           gemsAdded: 0,
           livesAdded: 0,
           boostersAdded: {},
-          messageKey: 'shop.sdkOffline',
+          messageKey: storeRes.error === 'store_coming_soon' ? 'shop.storeComingSoon' : 'shop.sdkOffline',
         };
       }
       const grants: Record<typeof sku, Omit<PurchaseResult, 'ok' | 'sku' | 'source'>> = {
@@ -253,7 +253,7 @@ export class EconomyService implements EconomyProvider {
         gemsAdded: 0,
         livesAdded: 0,
         boostersAdded: {},
-        messageKey: 'shop.sdkOffline',
+        messageKey: adRes.error === 'ad_dismissed_early' ? 'ad.dismissedEarly' : 'shop.sdkOffline',
       };
     }
 

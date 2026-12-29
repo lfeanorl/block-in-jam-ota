@@ -836,4 +836,20 @@ export const PT: Record<string, string> = {
   'settings.legalTitle': 'Legal',
   'settings.privacyPolicy': 'Privacidade',
   'settings.termsOfService': 'Termos de uso',
+
+  // Phase D: Store Coming Soon & Interactive Test Ads
+  'shop.storeComingSoon': 'Compras na loja em breve.',
+  'ad.testRewardedBadge': 'ANÚNCIO TESTE · Prêmio',
+  'ad.testInterstitialBadge': 'ANÚNCIO TESTE',
+  'ad.testTitle': 'Exibindo anúncio teste',
+  'ad.testDescRewarded': 'Assista até o final para receber sua recompensa.',
+  'ad.testDescInterstitial': 'Prévia de anúncio. Desativado com o pacote Sem Anúncios.',
+  'ad.rewardIn': 'Prêmio em {s}s...',
+  'ad.claimAndClose': 'Coletar e fechar',
+  'ad.skipIn': 'Pular em {s}s',
+  'ad.skipClose': 'Pular ›',
+  'ad.earlyCloseWarn': 'Fechar agora cancela sua recompensa!',
+  'ad.closeWithoutReward': 'Fechar sem prêmio',
+  'ad.keepWatching': 'Continuar vendo',
+  'ad.dismissedEarly': 'Anúncio fechado cedo — sem recompensa.',
 };

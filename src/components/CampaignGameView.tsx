@@ -121,8 +121,11 @@ export function CampaignGameView({
 
         <div
           style={{
+            flex: 1,
+            minHeight: 0,
             width: '100%',
             display: 'flex',
+            flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
             pointerEvents: state.status === 'won' ? 'none' : 'auto',
