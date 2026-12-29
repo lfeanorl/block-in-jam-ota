@@ -5,6 +5,7 @@ import type {
   TargetCell,
 } from '../../core/types';
 import type { ThemeDefinition } from '../../core/ThemeConfig';
+import { TitaniumPillarArt } from '../art/BlockArt';
 
 interface BoardFloorLayersProps {
   gridSize: number;
@@ -337,44 +338,13 @@ export function BoardFloorLayers({
               'inset 0 1.5px 0 rgba(255,255,255,0.22), inset 0 -1.5px 0 rgba(0,0,0,0.24), 0 4px 0 #23262B, 0 7px 12px rgba(20,24,30,0.32)',
             zIndex: 14,
             pointerEvents: 'none',
+            overflow: 'hidden',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          <svg
-            width={Math.max(22, cellSize - 14)}
-            height={Math.max(22, cellSize - 14)}
-            viewBox="0 0 24 24"
-            fill="none"
-          >
-            {/* Subtle diagonal brushed metallic sheen */}
-            <line x1="5" y1="19" x2="19" y2="5" stroke="rgba(255,255,255,0.1)" strokeWidth="2.2" />
-            <line x1="4" y1="12" x2="12" y2="4" stroke="rgba(255,255,255,0.08)" strokeWidth="1.5" />
-            {/* Central turned machined metal pin/boss */}
-            <circle cx="12" cy="12" r="5.2" fill="rgba(0,0,0,0.28)" stroke="rgba(255,255,255,0.24)" strokeWidth="0.9" />
-            <circle cx="12" cy="12" r="3.4" fill={theme.mechanics.pillarTop} stroke="rgba(255,255,255,0.34)" strokeWidth="0.8" />
-            <circle cx="11" cy="11" r="1.2" fill="rgba(255,255,255,0.48)" />
-            {/* 4 corner recessed slotted screws */}
-            {[
-              [4.2, 4.2],
-              [19.8, 4.2],
-              [4.2, 19.8],
-              [19.8, 19.8],
-            ].map(([cx, cy], si) => (
-              <g key={si}>
-                <circle cx={cx} cy={cy} r="2.2" fill={theme.mechanics.pillarBolt} stroke="rgba(255,255,255,0.22)" strokeWidth="0.6" />
-                <line
-                  x1={cx - 1.2}
-                  y1={cy - 1.2}
-                  x2={cx + 1.2}
-                  y2={cy + 1.2}
-                  stroke="rgba(255,255,255,0.38)"
-                  strokeWidth="0.9"
-                />
-              </g>
-            ))}
-          </svg>
+          <TitaniumPillarArt size={cellSize - 6} theme={theme} />
         </div>
       ))}
     </>

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { ThemeId } from '../core/ThemeConfig';
 import { ExtraAmbientScene } from './visuals/AmbientScenes';
 import { PremiumAmbientScenes } from './visuals/PremiumAmbientScenes';
+import { ThemeBackdrop } from './art/ThemeBackdrops';
 
 interface AmbientBackgroundProps {
   themeId: ThemeId;
@@ -73,8 +74,6 @@ export function AmbientBackground({ themeId, enabled }: AmbientBackgroundProps) 
     []
   );
 
-  if (!enabled) return null;
-
   const wrapperStyle = {
     position: 'fixed' as const,
     inset: 0,
@@ -83,7 +82,10 @@ export function AmbientBackground({ themeId, enabled }: AmbientBackgroundProps) 
     overflow: 'hidden' as const,
   };
 
-  if (themeId === 'matrix-code') {
+  const renderAnimatedOverlay = () => {
+    if (!enabled) return null;
+
+    if (themeId === 'matrix-code') {
     return (
       <div data-ambient-theme="matrix-code" aria-hidden="true" style={wrapperStyle}>
         <div
@@ -308,15 +310,23 @@ export function AmbientBackground({ themeId, enabled }: AmbientBackgroundProps) 
     );
   }
 
-  if (
-    themeId === 'obsidian-gold' ||
-    themeId === 'aurora-borealis' ||
-    themeId === 'glacier-crystal' ||
-    themeId === 'sahara-sunset' ||
-    themeId === 'abyssal-coral'
-  ) {
-    return <PremiumAmbientScenes themeId={themeId} />;
-  }
+    if (
+      themeId === 'obsidian-gold' ||
+      themeId === 'aurora-borealis' ||
+      themeId === 'glacier-crystal' ||
+      themeId === 'sahara-sunset' ||
+      themeId === 'abyssal-coral'
+    ) {
+      return <PremiumAmbientScenes themeId={themeId} />;
+    }
 
-  return <ExtraAmbientScene themeId={themeId} />;
+    return <ExtraAmbientScene themeId={themeId} />;
+  };
+
+  return (
+    <>
+      <ThemeBackdrop themeId={themeId} />
+      {renderAnimatedOverlay()}
+    </>
+  );
 }

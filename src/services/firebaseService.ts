@@ -20,6 +20,7 @@ import {
 import { firebaseConfig, isFirebaseConfigured } from '../config/firebaseConfig';
 
 export const SEEN_ANNOUNCEMENTS_KEY = 'block_in_jam_seen_announcements_v1';
+export const ANNOUNCEMENTS_CACHE_KEY = 'block_in_jam_announcements_cache_v1';
 
 export interface AnnouncementRecord {
   id: string;
@@ -37,11 +38,23 @@ let authInstance: Auth | null = null;
 let dbInstance: Firestore | null = null;
 let authBootPromise: Promise<User | null> | null = null;
 
+// Secondary isolated Firebase app so admin sign-in / sign-out never destroys the player's anonymous UID.
+let adminAppInstance: FirebaseApp | null = null;
+let adminAuthInstance: Auth | null = null;
+let adminDbInstance: Firestore | null = null;
+
 function initInstances(): void {
   if (!isFirebaseConfigured() || appInstance) return;
   appInstance = initializeApp(firebaseConfig);
   authInstance = getAuth(appInstance);
   dbInstance = getFirestore(appInstance);
+}
+
+function initAdminInstances(): void {
+  if (!isFirebaseConfigured() || adminAppInstance) return;
+  adminAppInstance = initializeApp(firebaseConfig, 'block-in-jam-admin');
+  adminAuthInstance = getAuth(adminAppInstance);
+  adminDbInstance = getFirestore(adminAppInstance);
 }
 
 export function getFirebaseAuth(): Auth | null {
@@ -52,6 +65,16 @@ export function getFirebaseAuth(): Auth | null {
 export function getFirebaseDb(): Firestore | null {
   initInstances();
   return dbInstance;
+}
+
+export function getAdminFirebaseAuth(): Auth | null {
+  initAdminInstances();
+  return adminAuthInstance;
+}
+
+export function getAdminFirebaseDb(): Firestore | null {
+  initAdminInstances();
+  return adminDbInstance;
 }
 
 export function getCurrentUid(): string | null {
@@ -101,14 +124,56 @@ export function toMillis(value: unknown): number {
   return Date.now();
 }
 
-const ANNOUNCEMENTS_TTL_MS = 3 * 60 * 1000; // 3-minute in-memory cache
-let announcementsCache: { items: AnnouncementRecord[]; fetchedAtMs: number } | null = null;
+const ANNOUNCEMENTS_TTL_MS = 30 * 60 * 1000; // 30-minute persistent cache (protects Spark read quota)
+interface AnnouncementsCacheEntry {
+  items: AnnouncementRecord[];
+  fetchedAtMs: number;
+}
+let announcementsCache: AnnouncementsCacheEntry | null = null;
 let announcementsInFlight: Promise<AnnouncementRecord[]> | null = null;
 
-async function fetchAnnouncementsOnce(db: Firestore): Promise<AnnouncementRecord[]> {
-  if (announcementsCache && Date.now() - announcementsCache.fetchedAtMs < ANNOUNCEMENTS_TTL_MS) {
-    return announcementsCache.items;
+function readAnnouncementsLocalCache(): AnnouncementsCacheEntry | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(ANNOUNCEMENTS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AnnouncementsCacheEntry>;
+    if (
+      !parsed ||
+      !Array.isArray(parsed.items) ||
+      typeof parsed.fetchedAtMs !== 'number' ||
+      !Number.isFinite(parsed.fetchedAtMs)
+    ) {
+      return null;
+    }
+    return { items: parsed.items, fetchedAtMs: parsed.fetchedAtMs };
+  } catch {
+    return null;
   }
+}
+
+function writeAnnouncementsLocalCache(entry: AnnouncementsCacheEntry): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(ANNOUNCEMENTS_CACHE_KEY, JSON.stringify(entry));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function getFreshAnnouncementsCache(): AnnouncementsCacheEntry | null {
+  if (!announcementsCache) {
+    announcementsCache = readAnnouncementsLocalCache();
+  }
+  if (announcementsCache && Date.now() - announcementsCache.fetchedAtMs < ANNOUNCEMENTS_TTL_MS) {
+    return announcementsCache;
+  }
+  return null;
+}
+
+async function fetchAnnouncementsOnce(db: Firestore): Promise<AnnouncementRecord[]> {
+  const fresh = getFreshAnnouncementsCache();
+  if (fresh) return fresh.items;
   if (announcementsInFlight) return announcementsInFlight;
 
   announcementsInFlight = (async () => {
@@ -134,7 +199,9 @@ async function fetchAnnouncementsOnce(db: Firestore): Promise<AnnouncementRecord
         createdAtMs: toMillis(data.createdAt),
       };
     });
-    announcementsCache = { items, fetchedAtMs: Date.now() };
+    const entry: AnnouncementsCacheEntry = { items, fetchedAtMs: Date.now() };
+    announcementsCache = entry;
+    writeAnnouncementsLocalCache(entry);
     return items;
   })()
     .catch(() => announcementsCache?.items ?? [])
@@ -146,8 +213,8 @@ async function fetchAnnouncementsOnce(db: Firestore): Promise<AnnouncementRecord
 }
 
 /**
- * Quota-safe announcements loader: uses one-shot `getDocs` + 3-minute TTL cache
- * instead of keeping a persistent `onSnapshot` listener open per player.
+ * Quota-safe announcements loader: uses one-shot `getDocs` + 30-minute persistent
+ * localStorage/in-memory TTL cache instead of a persistent `onSnapshot` listener.
  */
 export function subscribeAnnouncements(
   onUpdate: (list: AnnouncementRecord[]) => void
@@ -159,8 +226,9 @@ export function subscribeAnnouncements(
   }
 
   let disposed = false;
-  if (announcementsCache && Date.now() - announcementsCache.fetchedAtMs < ANNOUNCEMENTS_TTL_MS) {
-    onUpdate(announcementsCache.items);
+  const fresh = getFreshAnnouncementsCache();
+  if (fresh) {
+    onUpdate(fresh.items);
     return () => {
       disposed = true;
     };

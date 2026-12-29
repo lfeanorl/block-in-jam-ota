@@ -43,7 +43,7 @@ interface VaultMarathonScreenProps {
   onSpendCoins: (amount: number) => boolean;
   onAddCoins: (amount: number) => void;
   onRecordEndlessProgress: (score: number, cleared: number, combo: number) => void;
-  onRescueAd: () => Promise<void>;
+  onRescueAd: () => Promise<boolean>;
   onOpenShop: () => void;
   onOpenLeaderboard: () => void;
   onHaptic: (pattern?: number | number[]) => void;
@@ -390,7 +390,7 @@ export function VaultMarathonScreen({
             setState((s) => ({ ...s, movesPool: Math.min(MARATHON_MAX_MOVES, s.movesPool + MARATHON_RESCUE_MOVES), rescueUsed: true, isGameOver: false }));
           }}
           onRescueAd={async () => {
-            await onRescueAd();
+            if (!(await onRescueAd())) return;
             setState((s) => ({ ...s, movesPool: Math.min(MARATHON_MAX_MOVES, s.movesPool + MARATHON_RESCUE_MOVES), rescueUsed: true, isGameOver: false }));
           }}
           onOpenLeaderboard={onOpenLeaderboard}

@@ -45,6 +45,7 @@ import {
 import { useI18n } from '../../i18n';
 import { renderEndlessPieceSvg } from './EndlessPieceSvg';
 import { BoardSurfaceTexture } from '../visuals/BoardSurfaceTexture';
+import { RecessedCellGrid, VaultFrameArt } from '../art/VaultFrameArt';
 import { EndlessTopBar } from './EndlessHud';
 import { EndlessTempoBar } from './EndlessTempoBar';
 import { EndlessModeFooter } from './EndlessModeFooter';
@@ -59,7 +60,7 @@ interface ColorClashScreenProps {
   onSpendCoins: (amount: number) => boolean;
   onAddCoins: (amount: number) => void;
   onRecordEndlessProgress: (score: number, matched: number, combo: number) => void;
-  onRescueAd: () => Promise<void>;
+  onRescueAd: () => Promise<boolean>;
   onOpenShop: () => void;
   onOpenLeaderboard: () => void;
   onHaptic: (pattern?: number | number[]) => void;
@@ -376,15 +377,10 @@ export function ColorClashScreen({
           style={{ position: 'relative', width: layout.framePx, height: layout.framePx, borderRadius: 16, background: `linear-gradient(175deg, ${theme.board.frameOuter}, ${theme.board.frameInner})`, border: `1.5px solid ${theme.board.frameBorder}`, boxShadow: `0 6px 0 ${theme.board.frameLip}, 0 18px 34px ${theme.board.frameShadow}`, padding: layout.framePad, flexShrink: 0 }}
         >
           <BoardSurfaceTexture surfaceStyle={theme.surfaceStyle} width={layout.framePx} height={layout.framePx} radius={16} isDark={theme.isDark} />
+          <VaultFrameArt size={layout.framePx} radius={16} framePad={layout.framePad} innerRadius={8} theme={theme} />
 
           <div ref={gridRef} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} style={{ position: 'relative', width: layout.gridPx, height: layout.gridPx, borderRadius: 8, backgroundColor: theme.board.cavityBg, boxShadow: `inset 0 3px 8px ${theme.board.cavityShadow}`, overflow: 'hidden', touchAction: 'none' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: `repeat(${MODE_GRID_SIZE}, ${layout.cellSize}px)`, gridTemplateRows: `repeat(${MODE_GRID_SIZE}, ${layout.cellSize}px)` }}>
-              {Array.from({ length: MODE_GRID_SIZE * MODE_GRID_SIZE }).map((_, i) => (
-                <div key={i} style={{ width: layout.cellSize, height: layout.cellSize, padding: 1 }}>
-                  <div style={{ width: '100%', height: '100%', borderRadius: 4, backgroundColor: theme.board.cellSocketBg, border: `1px solid ${theme.board.cellSocketBorder}` }} />
-                </div>
-              ))}
-            </div>
+            <RecessedCellGrid size={MODE_GRID_SIZE} cellSize={layout.cellSize} pad={1} radius={4} theme={theme} />
 
             {/* High-contrast Spawn Telegraph Shadows with 1 badge */}
             {state.pendingSpawns.map((sp) => {
@@ -522,6 +518,7 @@ export function ColorClashScreen({
                     {renderEndlessPieceSvg(p, layout.cellSize, theme, skinId, draggingId === p.id, {
                       distinctOutline: true,
                       specialKind: p.specialKind,
+                      settling: landAnim?.pieceId === p.id && landAnim.kind === 'spring',
                     })}
                   </div>
                 </div>
@@ -615,7 +612,7 @@ export function ColorClashScreen({
           isNewRecord={state.isNewRecord}
           rescueUsed={state.rescueUsed}
           onRescueCoins={() => { if (!onSpendCoins(ENDLESS_RESCUE_COST)) { onOpenShop(); return; } soundEngine.playComboClear(2); setState((s) => applyColorClashRescue(s)); }}
-          onRescueAd={async () => { await onRescueAd(); setState((s) => applyColorClashRescue(s)); }}
+          onRescueAd={async () => { if (!(await onRescueAd())) return; setState((s) => applyColorClashRescue(s)); }}
           onOpenLeaderboard={onOpenLeaderboard}
           onFinishSession={handleFinish}
         />

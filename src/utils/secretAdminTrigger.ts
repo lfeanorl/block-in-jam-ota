@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef } from 'react';
  * - Either a 2-second long-press (no rapid clicking required)
  * - OR 3 calm consecutive taps (with a generous 15-second idle reset).
  */
-export function useEasySecretAdminTrigger(onTrigger: () => void) {
+export function useEasySecretAdminTrigger(onTrigger: () => void, enabled = true) {
   const timerRef = useRef<number | null>(null);
   const longPressFiredRef = useRef(false);
   const tapsRef = useRef<number[]>([]);
@@ -17,9 +17,17 @@ export function useEasySecretAdminTrigger(onTrigger: () => void) {
     }
   }, []);
 
-  useEffect(() => clearTimer, [clearTimer]);
+  useEffect(() => {
+    if (!enabled) {
+      clearTimer();
+      tapsRef.current = [];
+      longPressFiredRef.current = false;
+    }
+    return clearTimer;
+  }, [clearTimer, enabled]);
 
   const onPointerDown = useCallback(() => {
+    if (!enabled) return;
     longPressFiredRef.current = false;
     clearTimer();
     timerRef.current = window.setTimeout(() => {
@@ -28,7 +36,7 @@ export function useEasySecretAdminTrigger(onTrigger: () => void) {
       tapsRef.current = [];
       onTrigger();
     }, 2000);
-  }, [clearTimer, onTrigger]);
+  }, [clearTimer, enabled, onTrigger]);
 
   const onPointerUp = useCallback(() => {
     clearTimer();
@@ -43,6 +51,7 @@ export function useEasySecretAdminTrigger(onTrigger: () => void) {
   }, [clearTimer]);
 
   const onClick = useCallback(() => {
+    if (!enabled) return;
     if (longPressFiredRef.current) {
       longPressFiredRef.current = false;
       return;
@@ -56,7 +65,7 @@ export function useEasySecretAdminTrigger(onTrigger: () => void) {
     } else {
       tapsRef.current = recent;
     }
-  }, [onTrigger]);
+  }, [enabled, onTrigger]);
 
   return { onPointerDown, onPointerUp, onPointerLeave, onPointerCancel, onClick };
 }

@@ -1,3 +1,4 @@
+import { ENABLE_EXPERIMENTAL_MODES } from '../../config/featureFlags';
 import type { ThemeDefinition } from '../../core/ThemeConfig';
 import { getModeBestScore, type EndlessModeId } from '../../core/endlessModes/modeCommon';
 import { useI18n } from '../../i18n';
@@ -71,6 +72,10 @@ export function EndlessHubModal({
     },
   ];
 
+  const visibleCards = ENABLE_EXPERIMENTAL_MODES
+    ? cards
+    : cards.filter((c) => c.id === 'classic');
+
   return (
     <div
       className="modal-backdrop"
@@ -141,7 +146,7 @@ export function EndlessHubModal({
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {cards.map((card) => (
+          {visibleCards.map((card) => (
             <button
               key={card.id}
               type="button"

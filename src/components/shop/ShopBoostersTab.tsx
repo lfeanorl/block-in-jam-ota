@@ -7,6 +7,18 @@ import {
 } from '../../core/EconomyStore';
 import type { ThemeDefinition } from '../../core/ThemeConfig';
 import { useI18n } from '../../i18n';
+import type { ReactNode } from 'react';
+import {
+  BoosterExtraMovesIcon,
+  BoosterHammerIcon,
+  BoosterHintIcon,
+  BoosterHoldIcon,
+  BoosterMagnetIcon,
+  BoosterSwapIcon,
+  BoosterUndoIcon,
+  CoinIcon,
+  HeartIcon,
+} from '../art/UiIllustrationKit';
 
 interface ShopBoostersTabProps {
   economy: EconomyState;
@@ -20,7 +32,7 @@ interface ShopBoostersTabProps {
 
 const CT_GROUPS: ReadonlyArray<{
   type: ColorTilesBoosterType;
-  icon: string;
+  icon: ReactNode;
   accent: string;
   singleId: CoinShopItemId;
   tripleId: CoinShopItemId;
@@ -29,7 +41,7 @@ const CT_GROUPS: ReadonlyArray<{
 }> = [
   {
     type: 'ctExtraMoves',
-    icon: '+3',
+    icon: <BoosterExtraMovesIcon size={22} />,
     accent: '#F59E0B',
     singleId: 'ct_extra_1',
     tripleId: 'ct_extra_3',
@@ -38,7 +50,7 @@ const CT_GROUPS: ReadonlyArray<{
   },
   {
     type: 'ctSwap',
-    icon: '⇄',
+    icon: <BoosterSwapIcon size={22} />,
     accent: '#2563EB',
     singleId: 'ct_swap_1',
     tripleId: 'ct_swap_3',
@@ -47,7 +59,7 @@ const CT_GROUPS: ReadonlyArray<{
   },
   {
     type: 'ctColorMagnet',
-    icon: '🧲',
+    icon: <BoosterMagnetIcon size={22} />,
     accent: '#E11D48',
     singleId: 'ct_magnet_1',
     tripleId: 'ct_magnet_3',
@@ -56,12 +68,12 @@ const CT_GROUPS: ReadonlyArray<{
   },
 ];
 
-const CAMPAIGN_ICONS: Record<string, string> = {
-  undo_3: '↩',
-  hold_2: '🧲',
-  override_2: '⚡',
-  hint_2: '💡',
-  lives_full: '♥',
+const CAMPAIGN_ICONS: Record<string, ReactNode> = {
+  undo_3: <BoosterUndoIcon size={20} />,
+  hold_2: <BoosterHoldIcon size={20} />,
+  override_2: <BoosterHammerIcon size={20} />,
+  hint_2: <BoosterHintIcon size={20} />,
+  lives_full: <HeartIcon size={20} />,
 };
 
 export function ShopBoostersTab({
@@ -135,9 +147,6 @@ export function ShopBoostersTab({
                     borderRadius: 10,
                     backgroundColor: `${grp.accent}22`,
                     border: `1.5px solid ${grp.accent}`,
-                    color: grp.accent,
-                    fontSize: grp.icon === '+3' ? 13 : 16,
-                    fontWeight: 900,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -187,10 +196,15 @@ export function ShopBoostersTab({
                   color: afford1 ? '#23262B' : theme.text.muted,
                   fontSize: 11,
                   fontWeight: 900,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 3,
                   whiteSpace: 'nowrap',
                 }}
               >
-                {t('shop.singlePack')} · {single.priceCoins} ●
+                <span>{t('shop.singlePack')} · {single.priceCoins}</span>
+                <CoinIcon size={12} />
               </button>
 
               <button
@@ -210,11 +224,12 @@ export function ShopBoostersTab({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 4,
+                  gap: 3,
                   whiteSpace: 'nowrap',
                 }}
               >
-                <span>{t('shop.triplePack')} · {triple.priceCoins} ●</span>
+                <span>{t('shop.triplePack')} · {triple.priceCoins}</span>
+                <CoinIcon size={12} />
                 {triple.badge && (
                   <span style={{ fontSize: 8.5, padding: '1px 4px', borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.28)' }}>
                     {triple.badge}
@@ -263,13 +278,13 @@ export function ShopBoostersTab({
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-              <span style={{ fontSize: 18, width: 28, textAlign: 'center', flexShrink: 0 }}>
-                {CAMPAIGN_ICONS[item.id] ?? '★'}
+              <span style={{ width: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                {CAMPAIGN_ICONS[item.id] ?? <BoosterHintIcon size={18} />}
               </span>
               <div style={{ minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span style={{ fontSize: 12.5, fontWeight: 900, color: theme.text.primary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {t(`shop.item.${item.id}`)}
+                    {t(item.titleKey)}
                   </span>
                   {ownedBadge && (
                     <span style={{ fontSize: 9.5, fontWeight: 800, color: theme.text.secondary }}>
@@ -278,7 +293,7 @@ export function ShopBoostersTab({
                   )}
                 </div>
                 <div style={{ fontSize: 10, color: theme.text.secondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {t(`shop.item.${item.id}.sub`)}
+                  {t(item.subtitleKey)}
                 </div>
               </div>
             </div>
@@ -298,11 +313,14 @@ export function ShopBoostersTab({
                 color: afford ? '#23262B' : theme.text.muted,
                 fontSize: 11,
                 fontWeight: 900,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
               }}
             >
-              {isFullLives ? t('common.full') : `${item.priceCoins} ●`}
+              {isFullLives ? t('common.full') : <>{item.priceCoins} <CoinIcon size={12} /></>}
             </button>
           </div>
         );

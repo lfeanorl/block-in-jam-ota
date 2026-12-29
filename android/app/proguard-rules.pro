@@ -5,17 +5,24 @@
 # For more details, see
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserve metadata & readable crash stack traces under minifyEnabled true
+-keepattributes SourceFile,LineNumberTable,Signature,*Annotation*,InnerClasses,EnclosingMethod
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Capacitor core, annotations & JS bridge reflection
+-keep @com.getcapacitor.annotation.CapacitorPlugin public class * { *; }
+-keep @com.getcapacitor.annotation.PluginMethod public class * { *; }
+-keepclassmembers class * {
+    @com.getcapacitor.PluginMethod <methods>;
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class com.getcapacitor.** { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# @capgo/capacitor-updater plugin reflection & native classes
+-keep class ee.forgr.capacitor_updater.** { *; }
+-keep class io.capgo.** { *; }
+
+# App launcher activity
+-keep class com.feanorgames.blockinjam.MainActivity { *; }
+
+-dontwarn com.getcapacitor.**
+-dontwarn ee.forgr.capacitor_updater.**

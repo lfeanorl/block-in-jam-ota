@@ -13,9 +13,10 @@ interface DailyChallengeScreenProps {
   theme: ThemeDefinition;
   dailyState: DailySaveState;
   coins: number;
+  todayKey?: string;
   onStartDaily: (dateKey: string) => void;
   onUnlockPastWithCoins: (dateKey: string) => boolean;
-  onUnlockPastWithAd: (dateKey: string) => Promise<void>;
+  onUnlockPastWithAd: (dateKey: string) => Promise<boolean>;
   onClaimMilestone: (monthPrefix: string, daysRequired: number) => DailyMilestone | null;
   onBack: () => void;
 }
@@ -24,6 +25,7 @@ export function DailyChallengeScreen({
   theme,
   dailyState,
   coins,
+  todayKey: todayKeyProp,
   onStartDaily,
   onUnlockPastWithCoins,
   onUnlockPastWithAd,
@@ -31,12 +33,16 @@ export function DailyChallengeScreen({
   onBack,
 }: DailyChallengeScreenProps) {
   const { t, formatDateShort, formatMonthYear, weekdays } = useI18n();
-  const now = useMemo(() => new Date(), []);
-  const year = now.getFullYear();
-  const month0 = now.getMonth();
-  const todayNum = now.getDate();
-  const todayKey = getTodayDateKey(now);
-  const monthPrefix = `${year}-${String(month0 + 1).padStart(2, '0')}`;
+  const todayKey = todayKeyProp ?? getTodayDateKey();
+  const { year, month0, todayNum, monthPrefix } = useMemo(() => {
+    const [y, m, d] = todayKey.split('-').map(Number);
+    return {
+      year: y,
+      month0: (m || 1) - 1,
+      todayNum: d || 1,
+      monthPrefix: `${y}-${String(m || 1).padStart(2, '0')}`,
+    };
+  }, [todayKey]);
 
   const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
   const [toast, setToast] = useState<string | null>(null);
@@ -432,8 +438,8 @@ export function DailyChallengeScreen({
                 type="button"
                 className="tactile-btn"
                 onClick={async () => {
-                  await onUnlockPastWithAd(selectedDateKey);
-                  showToast(t('daily.unlockedMsg'));
+                  const ok = await onUnlockPastWithAd(selectedDateKey);
+                  if (ok) showToast(t('daily.unlockedMsg'));
                 }}
                 style={{
                   flex: 1,

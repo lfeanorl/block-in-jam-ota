@@ -6,6 +6,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   orderBy,
   query,
   runTransaction,
@@ -18,11 +19,14 @@ import type { BoosterInventory } from '../core/EconomyStore';
 import type { ThemeId } from '../core/ThemeConfig';
 import {
   ensureAnonymousAuth,
-  getFirebaseAuth,
+  getAdminFirebaseAuth,
+  getAdminFirebaseDb,
   getFirebaseDb,
   toMillis,
   type AnnouncementRecord,
 } from './firebaseService';
+
+export const PENDING_GIFT_REWARDS_KEY = 'block_in_jam_pending_gift_rewards_v1';
 
 export interface AdminSession {
   email: string;
@@ -72,6 +76,12 @@ export interface GiftRewardPayload {
   themeId: ThemeId | null;
 }
 
+export interface PendingGiftReward {
+  code: string;
+  reward: GiftRewardPayload;
+  createdAtMs: number;
+}
+
 export type RedeemKeyResult =
   | { ok: true; code: string; reward: GiftRewardPayload }
   | {
@@ -96,7 +106,7 @@ export async function checkAdminAccess(
   const clean = email.trim().toLowerCase();
   if (!clean) return { allowed: false, isFounder: false };
   if (isFounderEmail(clean)) return { allowed: true, isFounder: true };
-  const db = getFirebaseDb();
+  const db = getAdminFirebaseDb();
   if (!db) return { allowed: false, isFounder: false };
   try {
     const snap = await getDoc(doc(db, 'admins', clean));
@@ -107,7 +117,7 @@ export async function checkAdminAccess(
 }
 
 export async function getCurrentAdminSession(): Promise<AdminSession | null> {
-  const auth = getFirebaseAuth();
+  const auth = getAdminFirebaseAuth();
   if (!auth) return null;
   if (typeof auth.authStateReady === 'function') {
     await auth.authStateReady();
@@ -119,11 +129,15 @@ export async function getCurrentAdminSession(): Promise<AdminSession | null> {
   return { email: user.email.toLowerCase(), isFounder: access.isFounder };
 }
 
+/**
+ * Signs into the isolated secondary Firebase app so admin sessions
+ * never sign out or replace the local player's anonymous UID.
+ */
 export async function signInAdmin(
   email: string,
   password: string
 ): Promise<{ ok: true; session: AdminSession } | { ok: false; error: 'unconfigured' | 'invalid' | 'unauthorized' }> {
-  const auth = getFirebaseAuth();
+  const auth = getAdminFirebaseAuth();
   if (!auth) return { ok: false, error: 'unconfigured' };
   const cleanEmail = email.trim().toLowerCase();
   try {
@@ -132,7 +146,6 @@ export async function signInAdmin(
     const access = await checkAdminAccess(signedEmail);
     if (!access.allowed) {
       await signOut(auth);
-      await ensureAnonymousAuth();
       return { ok: false, error: 'unauthorized' };
     }
     return { ok: true, session: { email: signedEmail.toLowerCase(), isFounder: access.isFounder } };
@@ -142,18 +155,14 @@ export async function signInAdmin(
 }
 
 export async function signOutAdmin(): Promise<void> {
-  const auth = getFirebaseAuth();
+  const auth = getAdminFirebaseAuth();
   if (!auth) return;
-  try {
-    await signOut(auth);
-  } finally {
-    await ensureAnonymousAuth();
-  }
+  await signOut(auth);
 }
 
 // --- Admins CRUD (Founder only) ---
 export async function listAdmins(): Promise<AdminRecord[]> {
-  const db = getFirebaseDb();
+  const db = getAdminFirebaseDb();
   if (!db) return [];
   const snap = await getDocs(collection(db, 'admins'));
   return snap.docs
@@ -170,8 +179,8 @@ export async function listAdmins(): Promise<AdminRecord[]> {
 }
 
 export async function addAdmin(email: string): Promise<void> {
-  const db = getFirebaseDb();
-  const actor = getFirebaseAuth()?.currentUser?.email?.toLowerCase();
+  const db = getAdminFirebaseDb();
+  const actor = getAdminFirebaseAuth()?.currentUser?.email?.toLowerCase();
   if (!db || !actor) throw new Error('unconfigured');
   const clean = email.trim().toLowerCase();
   if (!clean.includes('@') || !clean.includes('.')) throw new Error('invalid_email');
@@ -184,7 +193,7 @@ export async function addAdmin(email: string): Promise<void> {
 }
 
 export async function removeAdmin(email: string): Promise<void> {
-  const db = getFirebaseDb();
+  const db = getAdminFirebaseDb();
   if (!db) throw new Error('unconfigured');
   await deleteDoc(doc(db, 'admins', email.trim().toLowerCase()));
 }
@@ -196,14 +205,14 @@ export async function createAnnouncement(input: {
   rewardCoins: number;
   rewardGems: number;
 }): Promise<string> {
-  const db = getFirebaseDb();
-  const actor = getFirebaseAuth()?.currentUser?.email?.toLowerCase();
+  const db = getAdminFirebaseDb();
+  const actor = getAdminFirebaseAuth()?.currentUser?.email?.toLowerCase();
   if (!db || !actor) throw new Error('unconfigured');
   const ref = await addDoc(collection(db, 'announcements'), {
     title: input.title.trim().slice(0, 120),
     message: input.message.trim().slice(0, 1000),
-    rewardCoins: Math.max(0, Math.floor(input.rewardCoins)),
-    rewardGems: Math.max(0, Math.floor(input.rewardGems)),
+    rewardCoins: Math.max(0, Math.min(50000, Math.floor(input.rewardCoins))),
+    rewardGems: Math.max(0, Math.min(1000, Math.floor(input.rewardGems))),
     active: true,
     createdBy: 'Block In Jam Team',
     createdAt: serverTimestamp(),
@@ -212,9 +221,9 @@ export async function createAnnouncement(input: {
 }
 
 export async function listAnnouncementsAdmin(): Promise<AnnouncementRecord[]> {
-  const db = getFirebaseDb();
+  const db = getAdminFirebaseDb();
   if (!db) return [];
-  const q = query(collection(db, 'announcements'), orderBy('createdAt', 'desc'));
+  const q = query(collection(db, 'announcements'), orderBy('createdAt', 'desc'), limit(100));
   const snap = await getDocs(q);
   return snap.docs.map((d) => {
     const data = d.data();
@@ -232,18 +241,27 @@ export async function listAnnouncementsAdmin(): Promise<AnnouncementRecord[]> {
 }
 
 export async function deleteAnnouncement(id: string): Promise<void> {
-  const db = getFirebaseDb();
+  const db = getAdminFirebaseDb();
   if (!db) throw new Error('unconfigured');
   await deleteDoc(doc(db, 'announcements', id));
 }
 
 // --- Gift Keys ---
-const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 chars (power of 2 => unbiased modulo)
 
 function randomSegment(len: number): string {
+  const bytes = new Uint8Array(len);
+  const cryptoObj = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
+  if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
+    cryptoObj.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < len; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
   let out = '';
   for (let i = 0; i < len; i++) {
-    out += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+    out += CODE_CHARS[bytes[i] % CODE_CHARS.length];
   }
   return out;
 }
@@ -257,14 +275,17 @@ export function normalizeGiftCode(raw: string): string {
 }
 
 export async function createGiftKey(input: CreateGiftKeyInput): Promise<string> {
-  const db = getFirebaseDb();
-  const actor = getFirebaseAuth()?.currentUser?.email?.toLowerCase();
+  const db = getAdminFirebaseDb();
+  const actor = getAdminFirebaseAuth()?.currentUser?.email?.toLowerCase();
   if (!db || !actor) throw new Error('unconfigured');
   const code = normalizeGiftCode(input.code);
   if (code.length < 4 || code.length > 32) throw new Error('invalid_code');
   const ref = doc(db, 'gift_keys', code);
   const existing = await getDoc(ref);
   if (existing.exists()) throw new Error('duplicate_code');
+
+  const rawTheme = typeof input.rewardThemeId === 'string' ? input.rewardThemeId.trim() : '';
+  const rewardThemeId = rawTheme.length > 0 ? (rawTheme as ThemeId) : null;
 
   await setDoc(ref, {
     code,
@@ -279,21 +300,22 @@ export async function createGiftKey(input: CreateGiftKeyInput): Promise<string> 
       override: Math.max(0, Math.floor(input.rewardBoosters.override ?? 0)),
       hint: Math.max(0, Math.floor(input.rewardBoosters.hint ?? 0)),
     },
-    rewardThemeId: input.rewardThemeId ?? null,
-    createdBy: actor,
+    rewardThemeId,
+    createdBy: 'Block In Jam Team',
     createdAt: serverTimestamp(),
   });
   return code;
 }
 
 export async function listGiftKeys(): Promise<GiftKeyRecord[]> {
-  const db = getFirebaseDb();
+  const db = getAdminFirebaseDb();
   if (!db) return [];
-  const q = query(collection(db, 'gift_keys'), orderBy('createdAt', 'desc'));
+  const q = query(collection(db, 'gift_keys'), orderBy('createdAt', 'desc'), limit(100));
   const snap = await getDocs(q);
   return snap.docs.map((d) => {
     const data = d.data();
     const b = (data.rewardBoosters ?? {}) as Partial<GiftKeyBoosterRewards>;
+    const rawTheme = typeof data.rewardThemeId === 'string' ? data.rewardThemeId.trim() : '';
     return {
       code: String(data.code ?? d.id),
       active: data.active !== false,
@@ -307,7 +329,7 @@ export async function listGiftKeys(): Promise<GiftKeyRecord[]> {
         override: Math.max(0, Math.floor(Number(b.override ?? 0))),
         hint: Math.max(0, Math.floor(Number(b.hint ?? 0))),
       },
-      rewardThemeId: typeof data.rewardThemeId === 'string' ? (data.rewardThemeId as ThemeId) : null,
+      rewardThemeId: rawTheme.length > 0 ? (rawTheme as ThemeId) : null,
       createdBy: String(data.createdBy ?? ''),
       createdAtMs: toMillis(data.createdAt),
     };
@@ -315,9 +337,70 @@ export async function listGiftKeys(): Promise<GiftKeyRecord[]> {
 }
 
 export async function revokeGiftKey(code: string): Promise<void> {
-  const db = getFirebaseDb();
+  const db = getAdminFirebaseDb();
   if (!db) throw new Error('unconfigured');
   await updateDoc(doc(db, 'gift_keys', code), { active: false });
+}
+
+// --- Local Crash-Recovery Queue for Redeemed Gift Rewards ---
+function writePendingGiftRewards(list: PendingGiftReward[]): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (list.length === 0) {
+      window.localStorage.removeItem(PENDING_GIFT_REWARDS_KEY);
+    } else {
+      window.localStorage.setItem(PENDING_GIFT_REWARDS_KEY, JSON.stringify(list));
+    }
+  } catch {
+    // Ignore storage issues
+  }
+}
+
+export function loadPendingGiftRewards(): PendingGiftReward[] {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return [];
+    const raw = window.localStorage.getItem(PENDING_GIFT_REWARDS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is PendingGiftReward => Boolean(x && typeof x === 'object' && 'reward' in x))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function enqueuePendingGiftReward(code: string, reward: GiftRewardPayload): void {
+  const list = loadPendingGiftRewards();
+  if (list.some((item) => item.code === code)) return;
+  list.push({ code, reward, createdAtMs: Date.now() });
+  writePendingGiftRewards(list);
+}
+
+function sameRewardPayload(a: GiftRewardPayload, b: GiftRewardPayload): boolean {
+  return (
+    a.coins === b.coins &&
+    a.gems === b.gems &&
+    (a.themeId ?? null) === (b.themeId ?? null) &&
+    (a.boosters.undo ?? 0) === (b.boosters.undo ?? 0) &&
+    (a.boosters.hold ?? 0) === (b.boosters.hold ?? 0) &&
+    (a.boosters.override ?? 0) === (b.boosters.override ?? 0) &&
+    (a.boosters.hint ?? 0) === (b.boosters.hint ?? 0)
+  );
+}
+
+export function dequeueMatchingPendingGiftReward(reward: GiftRewardPayload): void {
+  const list = loadPendingGiftRewards();
+  const idx = list.findIndex((item) => sameRewardPayload(item.reward, reward));
+  if (idx < 0) return;
+  list.splice(idx, 1);
+  writePendingGiftRewards(list);
+}
+
+export function drainPendingGiftRewards(): PendingGiftReward[] {
+  const list = loadPendingGiftRewards();
+  if (list.length > 0) writePendingGiftRewards([]);
+  return list;
 }
 
 export async function redeemGiftKey(rawCode: string): Promise<RedeemKeyResult> {
@@ -349,6 +432,7 @@ export async function redeemGiftKey(rawCode: string): Promise<RedeemKeyResult> {
       tx.set(redRef, { uid: user.uid, code, redeemedAt: serverTimestamp() });
 
       const b = (data.rewardBoosters ?? {}) as Partial<GiftKeyBoosterRewards>;
+      const rawTheme = typeof data.rewardThemeId === 'string' ? data.rewardThemeId.trim() : '';
       return {
         coins: Math.max(0, Math.floor(Number(data.rewardCoins ?? 0))),
         gems: Math.max(0, Math.floor(Number(data.rewardGems ?? 0))),
@@ -358,10 +442,12 @@ export async function redeemGiftKey(rawCode: string): Promise<RedeemKeyResult> {
           override: Math.max(0, Math.floor(Number(b.override ?? 0))),
           hint: Math.max(0, Math.floor(Number(b.hint ?? 0))),
         },
-        themeId: typeof data.rewardThemeId === 'string' ? (data.rewardThemeId as ThemeId) : null,
+        themeId: rawTheme.length > 0 ? (rawTheme as ThemeId) : null,
       } satisfies GiftRewardPayload;
     });
 
+    // Persist locally immediately so a crash before UI grants the reward cannot lose it.
+    enqueuePendingGiftReward(code, reward);
     return { ok: true, code, reward };
   } catch (err) {
     const msg = err instanceof Error ? err.message : '';

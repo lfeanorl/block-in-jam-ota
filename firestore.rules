@@ -17,8 +17,8 @@ rules_version = '2';
 // Fields:
 //   - title: string (required, 1..120 chars)
 //   - message: string (required, 1..1000 chars)
-//   - rewardCoins: int (required, 0..1000000)
-//   - rewardGems: int (required, 0..100000)
+//   - rewardCoins: int (required, 0..50000)
+//   - rewardGems: int (required, 0..1000)
 //   - active: bool (required)
 //   - createdBy: string (required, immutable, 1..254 chars) - prefer non-PII label/UID
 //   - createdAt: timestamp (required, immutable)
@@ -43,7 +43,7 @@ rules_version = '2';
 //   - rewardCoins: int (required, 0..1000000)
 //   - rewardGems: int (required, 0..100000)
 //   - rewardBoosters: map (required, keys subset of ['undo', 'hold', 'override', 'hint'], each int 0..1000)
-//   - rewardThemeId: string|null (required, null or string <= 40 chars)
+//   - rewardThemeId: string|null (required, null or non-empty string 1..40 chars)
 //   - createdBy: string (required, immutable, 1..254 chars)
 //   - createdAt: timestamp (required, immutable)
 //
@@ -89,19 +89,35 @@ service cloud.firestore {
         request.auth.token.firebase.sign_in_provider == 'password';
     }
 
-    // NOTE: Deliberately does NOT require email_verified == true because admin
-    // accounts are provisioned manually in the Firebase Console.
+    // NOTE: Supports optional custom claims (`founder: true` / `admin: true`) for
+    // hardened RBAC while preserving existing manually provisioned email/password
+    // admin accounts. Deliberately does NOT require `email_verified == true` yet
+    // so current Console-provisioned admin logins continue working.
+    //
+    // Transition steps to harden with custom claims & email verification:
+    //   1. Assign custom claims server-side via Firebase Admin SDK:
+    //        admin.auth().setCustomUserClaims(uid, { founder: true, admin: true }); // founder
+    //        admin.auth().setCustomUserClaims(uid, { admin: true });                // delegated admin
+    //   2. Mark each admin account's email as verified in Firebase Auth (Console or
+    //      Admin SDK `updateUser(uid, { emailVerified: true })`).
+    //   3. Refresh client ID tokens (`user.getIdToken(true)` or sign out/in).
+    //   4. Once verified, require `request.auth.token.email_verified == true` inside
+    //      `isEmailPassword()` (or retire the email-literal/doc fallback in favor of
+    //      custom claims only).
     function isFounderAdmin() {
-      return isEmailPassword() &&
-        request.auth.token.email.lower() == 'yunuscelix6@gmail.com';
+      return isSignedIn() && (
+        ('founder' in request.auth.token && request.auth.token.founder == true) ||
+        (isEmailPassword() &&
+          request.auth.token.email.lower() == 'yunuscelix6@gmail.com')
+      );
     }
 
     function isAdmin() {
-      return isFounderAdmin() || (
-        isEmailPassword() &&
-        exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())) &&
-        get(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())).data.active == true
-      );
+      return isFounderAdmin() ||
+        (isSignedIn() && 'admin' in request.auth.token && request.auth.token.admin == true) ||
+        (isEmailPassword() &&
+          exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())).data.active == true);
     }
 
     // ===============================================================
@@ -182,8 +198,8 @@ service cloud.firestore {
         hasRequiredFields(allowedFields) &&
         isValidString(data.title, 1, 120) &&
         isValidString(data.message, 1, 1000) &&
-        isValidIntRange(data.rewardCoins, 0, 1000000) &&
-        isValidIntRange(data.rewardGems, 0, 100000) &&
+        isValidIntRange(data.rewardCoins, 0, 50000) &&
+        isValidIntRange(data.rewardGems, 0, 1000) &&
         data.active is bool &&
         isValidString(data.createdBy, 1, 254) &&
         data.createdAt is timestamp;
@@ -243,7 +259,7 @@ service cloud.firestore {
         isValidIntRange(data.rewardCoins, 0, 1000000) &&
         isValidIntRange(data.rewardGems, 0, 100000) &&
         isValidRewardBoosters(data.rewardBoosters) &&
-        (data.rewardThemeId == null || isValidString(data.rewardThemeId, 0, 40)) &&
+        (data.rewardThemeId == null || isValidString(data.rewardThemeId, 1, 40)) &&
         isValidString(data.createdBy, 1, 254) &&
         data.createdAt is timestamp;
     }
@@ -324,7 +340,9 @@ service cloud.firestore {
 
     match /announcements/{id} {
       // Supports queries filtering active == true and ordering by createdAt desc.
-      allow read: if isSignedIn();
+      allow get: if isSignedIn();
+      allow list: if (isAdmin() && request.query.limit != null && request.query.limit <= 100) ||
+        (isSignedIn() && request.query.limit != null && request.query.limit <= 25);
       allow create: if isAdmin() &&
         isValidAnnouncement(request.resource.data);
       allow update: if isAdmin() &&
@@ -336,7 +354,11 @@ service cloud.firestore {
 
     match /leaderboard/{uid} {
       // Supports global (orderBy score desc) and country (where country == X, orderBy score desc) queries.
-      allow read: if isSignedIn();
+      allow get: if isSignedIn();
+      // `isAdmin()` permits admin overview `getCountFromServer()` aggregation counts.
+      // Player list queries remain strictly capped at `limit <= 100`; exact player rank
+      // outside Top 100 should use a separate counter/histogram doc instead of unbounded count().
+      allow list: if isAdmin() || (isSignedIn() && request.query.limit != null && request.query.limit <= 100);
       allow create: if isOwner(uid) &&
         isValidLeaderboardEntry(request.resource.data, uid);
       allow update: if (
@@ -350,7 +372,7 @@ service cloud.firestore {
     match /gift_keys/{code} {
       // Players may fetch a specific code to redeem it, but cannot list all codes.
       allow get: if isSignedIn();
-      allow list: if isAdmin();
+      allow list: if isAdmin() && request.query.limit != null && request.query.limit <= 100;
       allow create: if isAdmin() &&
         isValidGiftKey(request.resource.data, code) &&
         request.resource.data.usedCount == 0;

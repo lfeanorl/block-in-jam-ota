@@ -9,7 +9,6 @@ import { getShape, getSpanForWall, stepContinuousDrag } from '../src/core/GridEn
 import { checkGateEntry, commitGateEntry, gatesOverlapOnWall } from '../src/core/GateSystem';
 import { GameController } from '../src/core/GameController';
 import {
-  ACHIEVEMENT_CATALOG,
   DAILY_LOGIN_REWARDS,
   EconomyStore,
   SHOP_AD_TRACK_STEPS,
@@ -64,7 +63,7 @@ import {
 } from '../src/core/CosmeticRegistry';
 import type { GateState, PlacedPiece } from '../src/core/types';
 
-console.log('=== BLOCK IN JAM v1.0.1 Verification Suite ===\n');
+console.log('=== BLOCK IN JAM v1.0.5 Verification Suite ===\n');
 
 // 1. 200 Levels: strictly `moves` mode (zero timers!) + sawtooth curve
 const metaList = getCampaignMetaList();
@@ -170,7 +169,9 @@ const eco = new EconomyStore();
 eco.resetEconomy();
 assert.equal(eco.getState().coins, 250);
 assert.equal(eco.getState().gems, 20);
+assert.equal(getStreakBonus(1).labelKey, null);
 assert.equal(getStreakBonus(2).extraMoves, 1);
+assert.equal(getStreakBonus(2).labelKey, 'topbar.streakBonus');
 assert.equal(getStreakBonus(5).extraMoves, 4);
 eco.addStarChestProgress(12);
 const chest = eco.claimStarChest();
@@ -187,8 +188,7 @@ assert.equal(l10Ctrl.getState().lastWinReward?.gemsEarned, 5);
 assert.equal(DAILY_LOGIN_REWARDS.length, 7);
 assert.equal(SPIN_WHEEL_SLICES.reduce((s, sl) => s + sl.weight, 0), 100);
 assert.equal(SHOP_AD_TRACK_STEPS.length, 5);
-assert.equal(ACHIEVEMENT_CATALOG.length, 8);
-console.log('[4] Mechanics, Dual Currency, StarChest, Boss Gems, Login, Spin, AdTrack & Achievements passed');
+console.log('[4] Mechanics, Dual Currency, StarChest, Boss Gems, Login, Spin & AdTrack passed');
 
 // 4. Redesigned 9×9 Endless Mode (3-slot Vault Dock, 1×1 crumb auto-clear, tactical slides, deadlock)
 assert.equal(ENDLESS_GRID_SIZE, 9);
@@ -273,24 +273,44 @@ function contrastRatio(hexA: string, hexB: string): number {
   const lo = Math.min(l1, l2);
   return (hi + 0.05) / (lo + 0.05);
 }
-const NEW_THEME_IDS = [
+const NEW_THEME_IDS = new Set<string>([
   'obsidian-gold',
   'aurora-borealis',
   'glacier-crystal',
   'sahara-sunset',
   'abyssal-coral',
   'minimal-studio',
-] as const;
-for (const id of NEW_THEME_IDS) {
-  const tm = THEME_REGISTRY[id];
+]);
+const legacyContrastWarnings: string[] = [];
+for (const entry of THEME_CATALOG) {
+  const tm = THEME_REGISTRY[entry.id];
   const primaryBg = contrastRatio(tm.text.primary, tm.background.app);
   const primaryCard = contrastRatio(tm.text.primary, tm.surface.modalCard);
   const secondaryBg = contrastRatio(tm.text.secondary, tm.background.app);
   const secondaryCard = contrastRatio(tm.text.secondary, tm.surface.modalCard);
-  assert(primaryBg >= 4.5, `${id} text.primary on bg failed AA (${primaryBg.toFixed(2)})`);
-  assert(primaryCard >= 4.5, `${id} text.primary on modal failed AA (${primaryCard.toFixed(2)})`);
-  assert(secondaryBg >= 4.5, `${id} text.secondary on bg failed AA (${secondaryBg.toFixed(2)})`);
-  assert(secondaryCard >= 4.5, `${id} text.secondary on modal failed AA (${secondaryCard.toFixed(2)})`);
+  assert(primaryBg >= 4.5, `${entry.id} text.primary on bg failed AA (${primaryBg.toFixed(2)})`);
+  assert(primaryCard >= 4.5, `${entry.id} text.primary on modal failed AA (${primaryCard.toFixed(2)})`);
+  if (NEW_THEME_IDS.has(entry.id)) {
+    assert(secondaryBg >= 4.5, `${entry.id} text.secondary on bg failed AA (${secondaryBg.toFixed(2)})`);
+    assert(secondaryCard >= 4.5, `${entry.id} text.secondary on modal failed AA (${secondaryCard.toFixed(2)})`);
+  } else {
+    if (secondaryBg < 4.5) {
+      legacyContrastWarnings.push(
+        `  - ${entry.id}: text.secondary (${tm.text.secondary}) on background.app (${tm.background.app}) = ${secondaryBg.toFixed(2)}:1 (< 4.5)`
+      );
+    }
+    if (secondaryCard < 4.5) {
+      legacyContrastWarnings.push(
+        `  - ${entry.id}: text.secondary (${tm.text.secondary}) on surface.modalCard (${tm.surface.modalCard}) = ${secondaryCard.toFixed(2)}:1 (< 4.5)`
+      );
+    }
+  }
+}
+if (legacyContrastWarnings.length > 0) {
+  console.log(`[6a] Legacy theme WCAG AA warnings (${legacyContrastWarnings.length}, unchanged colors):`);
+  for (const line of legacyContrastWarnings) {
+    console.log(line);
+  }
 }
 // Verify all procedural sound signatures are callable safely in headless Node
 soundEngine.playSlideStep();

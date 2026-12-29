@@ -7,6 +7,7 @@ import {
 } from '../../core/progression/achievements';
 import type { ThemeDefinition } from '../../core/ThemeConfig';
 import { useI18n } from '../../i18n';
+import { AchievementMedallion, CoinIcon, GemIcon, TrophyCupIcon } from '../art/UiIllustrationKit';
 
 interface AchievementToastProps {
   theme: ThemeDefinition;
@@ -59,22 +60,7 @@ export function AchievementToast({ theme }: AchievementToastProps) {
         gap: 10,
       }}
     >
-      <div
-        style={{
-          width: 38,
-          height: 38,
-          borderRadius: 11,
-          backgroundColor: tier.bg,
-          border: `1.5px solid ${tier.border}`,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: 19,
-          flexShrink: 0,
-        }}
-      >
-        {active.icon}
-      </div>
+      <AchievementMedallion tier={active.tier} category={active.category} unlocked size={40} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div
           style={{
@@ -83,9 +69,12 @@ export function AchievementToast({ theme }: AchievementToastProps) {
             letterSpacing: '0.06em',
             textTransform: 'uppercase',
             color: theme.isDark ? tier.border : tier.text,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
           }}
         >
-          🏆 {t('ach.toastUnlocked')}
+          <TrophyCupIcon size={12} /> {t('ach.toastUnlocked')}
         </div>
         <div
           style={{
@@ -108,10 +97,14 @@ export function AchievementToast({ theme }: AchievementToastProps) {
           whiteSpace: 'nowrap',
           flexShrink: 0,
           textAlign: 'right',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-end',
+          gap: 2,
         }}
       >
-        <div>+{active.coins} ●</div>
-        <div>+{active.gems} 💎</div>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>+{active.coins} <CoinIcon size={11} /></div>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>+{active.gems} <GemIcon size={11} /></div>
       </div>
     </div>
   );

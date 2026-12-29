@@ -1,0 +1,295 @@
+/* BLOCK IN JAM — GPU-friendly tactile acrylic & mechanical vault animations */
+
+@keyframes taSettleGlow {
+  0% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+  45% {
+    opacity: 0.72;
+    transform: scale(1.035);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes taSpinSlow {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes taCorePulse {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes taSparkFlicker {
+  0% {
+    opacity: 0.25;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes taPrismSweep {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  45% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(400%);
+    opacity: 0;
+  }
+}
+
+@keyframes taGateFlow {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes taGateEnergize {
+  0% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes taWaveFlow {
+  0% {
+    transform: translate(var(--tw0x, 0px), var(--tw0y, 0px));
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(var(--tw1x, 0px), var(--tw1y, 0px));
+    opacity: 0;
+  }
+}
+
+@keyframes taSeamGlint {
+  0% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes taClearFlash {
+  0% {
+    transform: translate(-50%, -50%) scale(0.3);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.45);
+    opacity: 0;
+  }
+}
+
+@keyframes taSparkFly {
+  0% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--sx, 0px)), calc(-50% + var(--sy, 0px))) scale(0.4);
+    opacity: 0;
+  }
+}
+
+@keyframes taPlusOne {
+  0% {
+    transform: translate(-50%, 0px) scale(0.7);
+    opacity: 0;
+  }
+  20% {
+    transform: translate(-50%, -8px) scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -36px) scale(0.95);
+    opacity: 0;
+  }
+}
+
+.ta-settle-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: taSettleGlow 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ta-spin-slow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: taSpinSlow 6s linear infinite;
+}
+
+.ta-core-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: taCorePulse 1.2s ease-in-out infinite alternate;
+}
+
+.ta-spark-flicker {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: taSparkFlicker 0.9s ease-in-out infinite alternate;
+}
+
+.ta-prism-sweep {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: taPrismSweep 2.8s ease-in-out infinite;
+}
+
+.ta-gate-flow > * {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: taGateFlow 0.9s ease-in-out infinite;
+}
+
+.ta-gate-flow > *:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.ta-gate-flow > *:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.ta-gate-energize {
+  animation: taGateEnergize 0.8s ease-in-out infinite alternate;
+}
+
+.ta-wave-flow {
+  animation: taWaveFlow 0.95s ease-out infinite;
+}
+
+.ta-seam-glint {
+  animation: taSeamGlint 2.4s ease-in-out infinite alternate;
+}
+
+.ta-clear-flash {
+  animation: taClearFlash 360ms ease-out forwards;
+}
+
+.ta-spark-fly {
+  animation: taSparkFly 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ta-plus-one {
+  animation: taPlusOne 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes taLogoSheen {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.72;
+  }
+  42% {
+    transform: translateX(260%) skewX(-18deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(260%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes taVictorySunburst {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg) scale(0.85);
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg) scale(1);
+    opacity: 0.65;
+  }
+}
+
+@keyframes taVictoryConfetti {
+  0% {
+    transform: translate(-50%, -50%) scale(0.4) rotate(0deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--cx, 0px)), calc(-50% + var(--cy, 0px))) scale(0.75) rotate(var(--cr, 180deg));
+    opacity: 0;
+  }
+}
+
+@keyframes taStarShimmer {
+  0%, 100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.06);
+    filter: brightness(1.18);
+  }
+}
+
+.ta-logo-sheen {
+  animation: taLogoSheen 4.4s ease-in-out infinite;
+}
+
+.ta-victory-sunburst {
+  animation: taVictorySunburst 14s linear infinite;
+}
+
+.ta-victory-confetti {
+  animation: taVictoryConfetti 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ta-star-shimmer {
+  animation: taStarShimmer 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ta-spin-slow,
+  .ta-core-pulse,
+  .ta-spark-flicker,
+  .ta-prism-sweep,
+  .ta-gate-flow > *,
+  .ta-gate-energize,
+  .ta-wave-flow,
+  .ta-seam-glint,
+  .ta-logo-sheen,
+  .ta-victory-sunburst,
+  .ta-star-shimmer {
+    animation: none;
+  }
+}

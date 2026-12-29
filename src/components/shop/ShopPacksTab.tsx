@@ -9,10 +9,19 @@ import {
 import {
   GEM_PACK_CATALOG,
   IAP_SHOP_CATALOG,
+  formatSkuPrice,
+  type PurchaseResult,
   type ShopSku,
 } from '../../core/EconomyHook';
 import type { ThemeDefinition } from '../../core/ThemeConfig';
 import { useI18n } from '../../i18n';
+import {
+  CoinIcon,
+  GemIcon,
+  GemPackArt,
+  GiftKeyIcon,
+  TreasurePackArt,
+} from '../art/UiIllustrationKit';
 
 interface ShopPacksTabProps {
   economy: EconomyState;
@@ -22,7 +31,7 @@ interface ShopPacksTabProps {
   runLockedPurchase: (action: () => void | Promise<void>) => void;
   onAdvanceAdTrack: () => Promise<ShopAdTrackStep | null>;
   onBuySpecialBundle: (bundleId: SpecialBundleId) => boolean;
-  onPurchaseSku: (sku: ShopSku) => Promise<void>;
+  onPurchaseSku: (sku: ShopSku) => Promise<PurchaseResult>;
   onOpenRedeemKey: () => void;
   notifySuccess: (msg: string, playBuySound?: boolean) => void;
   triggerShake: (id: string, warnMsg: string) => void;
@@ -85,22 +94,7 @@ export function ShopPacksTab({
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-                <span
-                  style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 11,
-                    backgroundColor: `${bundle.accentHex}28`,
-                    border: `1.5px solid ${bundle.accentHex}`,
-                    fontSize: 19,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  {bundle.icon}
-                </span>
+                <TreasurePackArt bundleId={bundle.id} accent={bundle.accentHex} size={46} />
                 <div style={{ minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 13.2, fontWeight: 900, color: theme.text.primary }}>
@@ -136,9 +130,12 @@ export function ShopPacksTab({
                   fontWeight: 800,
                   color: theme.text.muted,
                   textDecoration: 'line-through',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3,
                 }}
               >
-                {bundle.originalPrice} {isGems ? '💎' : '●'}
+                {bundle.originalPrice} {isGems ? <GemIcon size={12} /> : <CoinIcon size={12} />}
               </span>
               <button
                 type="button"
@@ -170,10 +167,13 @@ export function ShopPacksTab({
                   color: afford ? '#FFFFFF' : theme.text.muted,
                   fontSize: 11.5,
                   fontWeight: 900,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
                   whiteSpace: 'nowrap',
                 }}
               >
-                {t('common.buyPrice', { price: `${bundle.price} ${isGems ? '💎' : '●'}` })}
+                {bundle.price} {isGems ? <GemIcon size={13} /> : <CoinIcon size={13} />}
               </button>
             </div>
           </div>
@@ -197,13 +197,18 @@ export function ShopPacksTab({
           color: theme.text.primary,
           fontSize: 12,
           fontWeight: 900,
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 6,
           flexShrink: 0,
           whiteSpace: 'nowrap',
           overflow: 'hidden',
           textOverflow: 'ellipsis',
         }}
       >
-        🎁 {t('redeem.openBtn')}
+        <GiftKeyIcon size={16} />
+        {t('redeem.openBtn')}
       </button>
 
       {/* 5-Step Daily Ad Track */}
@@ -264,7 +269,7 @@ export function ShopPacksTab({
               setBusyTrack(true);
               const res = await onAdvanceAdTrack();
               setBusyTrack(false);
-              if (res) notifySuccess(t('shop.stepToast', { step: res.step, label: res.label }), true);
+              if (res) notifySuccess(t('shop.stepToast', { step: res.step, label: t(res.labelKey) }), true);
             });
           }}
           style={{
@@ -287,7 +292,7 @@ export function ShopPacksTab({
       <h3 style={{ fontSize: 10.2, fontWeight: 900, letterSpacing: '0.07em', color: theme.text.secondary, textTransform: 'uppercase' }}>
         {t('shop.gemPacks')}
       </h3>
-      {GEM_PACK_CATALOG.map((pkg) => (
+      {GEM_PACK_CATALOG.map((pkg, idx) => (
         <div
           key={pkg.sku}
           style={{
@@ -298,19 +303,22 @@ export function ShopPacksTab({
             padding: '9px 11px',
             borderRadius: 13,
             backgroundColor: theme.shell.cardTop,
-            border: `1.5px solid ${pkg.badge ? '#0EA5B7' : theme.surface.panelBorder}`,
+            border: `1.5px solid ${pkg.badgeKey ? '#0EA5B7' : theme.surface.panelBorder}`,
           }}
         >
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 13, fontWeight: 900, color: theme.text.primary }}>{t(`shop.sku.${pkg.sku}`)}</span>
-              {pkg.badge && (
-                <span style={{ fontSize: 8.2, fontWeight: 900, padding: '2px 5px', borderRadius: 5, backgroundColor: '#0EA5B7', color: '#FFFFFF', whiteSpace: 'nowrap' }}>
-                  {pkg.sku === 'gems_pouch' ? t('shop.popular') : t('shop.bestValue')}
-                </span>
-              )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+            <GemPackArt tier={(idx === 0 ? 1 : idx === 1 ? 2 : 3)} size={34} />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 13, fontWeight: 900, color: theme.text.primary }}>{t(pkg.titleKey)}</span>
+                {pkg.badgeKey && (
+                  <span style={{ fontSize: 8.2, fontWeight: 900, padding: '2px 5px', borderRadius: 5, backgroundColor: '#0EA5B7', color: '#FFFFFF', whiteSpace: 'nowrap' }}>
+                    {t(pkg.badgeKey)}
+                  </span>
+                )}
+              </div>
+              <div style={{ fontSize: 10.2, color: theme.text.secondary }}>{t(pkg.subtitleKey)}</div>
             </div>
-            <div style={{ fontSize: 10.2, color: theme.text.secondary }}>{t(`shop.sku.${pkg.sku}.sub`)}</div>
           </div>
           <button
             type="button"
@@ -320,9 +328,9 @@ export function ShopPacksTab({
             onClick={() => {
               runLockedPurchase(async () => {
                 setBusySku(pkg.sku);
-                await onPurchaseSku(pkg.sku);
+                const res = await onPurchaseSku(pkg.sku);
                 setBusySku(null);
-                notifySuccess(t('shop.added', { name: t(`shop.sku.${pkg.sku}`) }), true);
+                if (res.ok) notifySuccess(t('shop.added', { name: t(pkg.titleKey) }), true);
               });
             }}
             style={{
@@ -337,7 +345,7 @@ export function ShopPacksTab({
               flexShrink: 0,
             }}
           >
-            {pkg.priceLabel}
+            {formatSkuPrice(pkg, t('common.test'))}
           </button>
         </div>
       ))}
@@ -361,8 +369,8 @@ export function ShopPacksTab({
           }}
         >
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 900, color: theme.text.primary }}>{t(`shop.sku.${pkg.sku}`)}</div>
-            <div style={{ fontSize: 10.2, color: theme.text.secondary }}>{t(`shop.sku.${pkg.sku}.sub`)}</div>
+            <div style={{ fontSize: 13, fontWeight: 900, color: theme.text.primary }}>{t(pkg.titleKey)}</div>
+            <div style={{ fontSize: 10.2, color: theme.text.secondary }}>{t(pkg.subtitleKey)}</div>
           </div>
           <button
             type="button"
@@ -372,9 +380,9 @@ export function ShopPacksTab({
             onClick={() => {
               runLockedPurchase(async () => {
                 setBusySku(pkg.sku);
-                await onPurchaseSku(pkg.sku);
+                const res = await onPurchaseSku(pkg.sku);
                 setBusySku(null);
-                notifySuccess(t('shop.added', { name: t(`shop.sku.${pkg.sku}`) }), true);
+                if (res.ok) notifySuccess(t('shop.added', { name: t(pkg.titleKey) }), true);
               });
             }}
             style={{
@@ -389,7 +397,7 @@ export function ShopPacksTab({
               flexShrink: 0,
             }}
           >
-            {pkg.isAd ? t('shop.sku.ad_coins.btn') : pkg.priceLabel.replace('(Test)', `(${t('common.test')})`)}
+            {pkg.actionLabelKey ? t(pkg.actionLabelKey) : formatSkuPrice(pkg, t('common.test'))}
           </button>
         </div>
       ))}

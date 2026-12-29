@@ -1,9 +1,11 @@
+import { Suspense, lazy } from 'react';
+import { ENABLE_ADMIN_PANEL, ENABLE_OTA_UPDATES } from '../config/featureFlags';
 import {
   TOTAL_CAMPAIGN_LEVELS,
   getBoardFillPercent,
   type GameController,
 } from '../core/GameController';
-import type { GameState } from '../core/types';
+import type { GameState, WinRewardSummary } from '../core/types';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import {
   CONTINUE_COST_COINS,
@@ -13,7 +15,7 @@ import {
   type StarChestReward,
 } from '../core/EconomyStore';
 import { dailyStore } from '../core/DailyChallenge';
-import { defaultEconomyService, type ShopSku } from '../core/EconomyHook';
+import { defaultEconomyService, type PurchaseResult, type ShopSku } from '../core/EconomyHook';
 import { wipeAllSavedData } from '../services/persistenceService';
 import { loadPlayerProfile } from '../core/LeaderboardService';
 import { settingsStore, type GameSettings } from '../core/SettingsStore';
@@ -43,8 +45,11 @@ import {
 import { LeaderboardModal } from './LeaderboardModal';
 import { AnnouncementModal } from './AnnouncementModal';
 import { RedeemKeyModal } from './RedeemKeyModal';
-import { AdminPanelModal } from './AdminPanelModal';
 import { NicknameModal } from './NicknameModal';
+
+const LazyAdminPanelModal = ENABLE_ADMIN_PANEL
+  ? lazy(() => import('./AdminPanelModal').then((m) => ({ default: m.AdminPanelModal })))
+  : null;
 import { FailRescueModal, OutOfLivesModal, StarChestModal } from './EconomyModals';
 import { WinModal } from './Modals';
 
@@ -81,6 +86,7 @@ interface AppModalsProps {
   seenAnnouncementIds: string[];
   showOutOfLives: boolean;
   showWinModal: boolean;
+  dailyWinReward: WinRewardSummary | null;
   starChestReward: StarChestReward | null;
   dailyLoginReady: boolean;
   nextDailyLoginDay: number;
@@ -116,7 +122,7 @@ interface AppModalsProps {
   setScreen: (s: 'splash' | 'home' | 'levels' | 'game' | 'endless' | 'color_exit' | 'color_clash' | 'vault_marathon' | 'color_tiles' | 'daily') => void;
   tryStartLevel: (levelId: number) => void;
   handleAbandonOrGiveUp: (after: 'restart' | 'levels' | 'home') => void;
-  handlePurchaseSku: (sku: ShopSku) => Promise<void>;
+  handlePurchaseSku: (sku: ShopSku) => Promise<PurchaseResult>;
 }
 
 export function AppModals(p: AppModalsProps) {
@@ -151,12 +157,14 @@ export function AppModals(p: AppModalsProps) {
           }}
           onOpenRedeemKey={() => p.setShowRedeemKey(true)}
           onUpdateAvailable={p.onManualOtaFound}
-          onSecretAdminTrigger={() => p.setShowAdminPanel(true)}
+          onSecretAdminTrigger={() => {
+            if (ENABLE_ADMIN_PANEL) p.setShowAdminPanel(true);
+          }}
           onClose={() => p.setShowSettings(false)}
         />
       )}
 
-      {p.pendingOtaUpdate && (
+      {ENABLE_OTA_UPDATES && p.pendingOtaUpdate && (
         <OtaUpdateModal
           update={p.pendingOtaUpdate}
           theme={p.theme}
@@ -172,7 +180,8 @@ export function AppModals(p: AppModalsProps) {
           initialTab={p.shopInitialTab}
           adTrackClaimedStep={p.adTrackClaimedStep}
           onAdvanceAdTrack={async () => {
-            await defaultEconomyService.watchAd('ad_track');
+            const adRes = await defaultEconomyService.watchAd('ad_track');
+            if (!adRes.ok) return null;
             const reward = economyStore.claimNextShopAdStep(p.todayKey);
             if (reward) soundEngine.playWinChord();
             return reward;
@@ -180,10 +189,10 @@ export function AppModals(p: AppModalsProps) {
           onBuyCoinItem={(id) => economyStore.buyShopItem(id)}
           onBuySpecialBundle={(id) => economyStore.buySpecialBundle(id)}
           onPurchaseSku={p.handlePurchaseSku}
-          onBuyOrSelectTheme={(themeId, price, currency) => economyStore.buyTheme(themeId, price, currency)}
-          onBuyOrSelectSkin={(skinId, price, currency) => economyStore.buyOrSelectSkin(skinId, price, currency)}
-          onBuyOrSelectEffect={(effectId, price, currency) => economyStore.buyOrSelectEffect(effectId, price, currency)}
-          onBuyOrSelectFrame={(frameId, price, currency) => economyStore.buyOrSelectFrame(frameId, price, currency)}
+          onBuyOrSelectTheme={(themeId) => economyStore.buyTheme(themeId)}
+          onBuyOrSelectSkin={(skinId) => economyStore.buyOrSelectSkin(skinId)}
+          onBuyOrSelectEffect={(effectId) => economyStore.buyOrSelectEffect(effectId)}
+          onBuyOrSelectFrame={(frameId) => economyStore.buyOrSelectFrame(frameId)}
           onOpenRedeemKey={() => p.setShowRedeemKey(true)}
           onClose={() => p.setShowShop(false)}
         />
@@ -224,13 +233,15 @@ export function AppModals(p: AppModalsProps) {
         />
       )}
 
-      {p.showAdminPanel && (
-        <AdminPanelModal
-          theme={p.theme}
-          unlockAllLevels={p.adminUnlockAllLevels}
-          onToggleUnlockAllLevels={p.onToggleAdminUnlockAllLevels}
-          onClose={() => p.setShowAdminPanel(false)}
-        />
+      {ENABLE_ADMIN_PANEL && LazyAdminPanelModal && p.showAdminPanel && (
+        <Suspense fallback={null}>
+          <LazyAdminPanelModal
+            theme={p.theme}
+            unlockAllLevels={p.adminUnlockAllLevels}
+            onToggleUnlockAllLevels={p.onToggleAdminUnlockAllLevels}
+            onClose={() => p.setShowAdminPanel(false)}
+          />
+        </Suspense>
       )}
 
       {p.showNicknameModal && (
@@ -262,10 +273,13 @@ export function AppModals(p: AppModalsProps) {
           freeAvailable={p.spinStatus.freeAvailable}
           adSpinsLeft={p.spinStatus.adSpinsLeft}
           onConsumeSpin={async (mode) => {
-            if (mode === 'ad') await defaultEconomyService.watchAd('ad_spin');
+            if (mode === 'ad') {
+              const adRes = await defaultEconomyService.watchAd('ad_spin');
+              if (!adRes.ok) return null;
+            }
             return economyStore.consumeSpinCost(mode, p.todayKey);
           }}
-          onGrantReward={(sliceIdx) => economyStore.grantSpinSliceReward(sliceIdx)}
+          onGrantReward={(sliceIdx, spinToken) => economyStore.grantSpinSliceReward(sliceIdx, spinToken)}
           onClose={() => p.setShowSpinWheel(false)}
         />
       )}
@@ -305,8 +319,8 @@ export function AppModals(p: AppModalsProps) {
             }
           }}
           onWatchAdForLife={async () => {
-            await p.handlePurchaseSku('ad_life');
-            p.setShowOutOfLives(false);
+            const res = await p.handlePurchaseSku('ad_life');
+            if (res.ok) p.setShowOutOfLives(false);
           }}
           onClose={() => p.setShowOutOfLives(false)}
         />
@@ -325,7 +339,7 @@ export function AppModals(p: AppModalsProps) {
           level={p.state.level}
           movesUsed={p.state.movesUsed}
           stars={p.state.lastWonStars}
-          reward={p.state.lastWinReward}
+          reward={p.activeDailyDateKey ? p.dailyWinReward : p.state.lastWinReward}
           streak={p.economy.streak}
           theme={p.theme}
           onNext={() => {
@@ -358,8 +372,8 @@ export function AppModals(p: AppModalsProps) {
             }
           }}
           onContinueWithAd={async () => {
-            await p.handlePurchaseSku('ad_continue');
-            p.controller.continueAfterFail(5);
+            const res = await p.handlePurchaseSku('ad_continue');
+            if (res.ok) p.controller.continueAfterFail(5);
           }}
           onGiveUp={() => p.handleAbandonOrGiveUp('restart')}
         />

@@ -11,6 +11,7 @@ import { getShape } from '../../core/GridEngine';
 import { checkGateEntry, isGateLockedByPlate } from '../../core/GateSystem';
 import type { ThemeDefinition } from '../../core/ThemeConfig';
 import { MiniPolyominoIcon, PolyominoSvg } from '../PolyominoSvg';
+import { GateLightStrip } from '../art/VaultFrameArt';
 import { useI18n } from '../../i18n';
 
 export interface BoardLayoutMetrics {
@@ -126,22 +127,6 @@ export function BoardGates({
               : theme.mechanics.ledActive
             : theme.gate.closedLatchColor;
 
-        const accentBarStyle: CSSProperties = {
-          position: 'absolute',
-          backgroundColor: isOpen && tokens ? tokens.face : theme.gate.closedLatchColor,
-          borderRadius: 999,
-          pointerEvents: 'none',
-        };
-        if (gate.wall === 'top') {
-          Object.assign(accentBarStyle, { bottom: 3, left: 10, right: 10, height: 3.5 });
-        } else if (gate.wall === 'bottom') {
-          Object.assign(accentBarStyle, { top: 3, left: 10, right: 10, height: 3.5 });
-        } else if (gate.wall === 'left') {
-          Object.assign(accentBarStyle, { right: 3, top: 10, bottom: 10, width: 3.5 });
-        } else {
-          Object.assign(accentBarStyle, { left: 3, top: 10, bottom: 10, width: 3.5 });
-        }
-
         const railTrackStyle: CSSProperties = {
           position: 'absolute',
           backgroundColor: theme.isDark ? 'rgba(255,255,255,0.16)' : 'rgba(35,38,43,0.16)',
@@ -228,7 +213,13 @@ export function BoardGates({
             <div style={railTrackStyle} aria-hidden="true" />
             {isOpen && nextBlock ? (
               <>
-                <div style={accentBarStyle} />
+                <GateLightStrip
+                  wall={gate.wall}
+                  color={tokens!.face}
+                  active={isHovered || isHinted}
+                  flow={!isLocked}
+                  locked={isLocked}
+                />
                 {/* Recessed LED housing + bloom halo + bright pinpoint core */}
                 <span
                   style={{
@@ -288,14 +279,32 @@ export function BoardGates({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      gap: 2,
+                      gap: 2.5,
                       fontSize: 11,
                       fontWeight: 900,
                       color: theme.text.primary,
                       pointerEvents: 'none',
                     }}
                   >
-                    <span>🔒</span>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect
+                        x="5"
+                        y="11"
+                        width="14"
+                        height="10"
+                        rx="2.4"
+                        fill={theme.mechanics.ledAlert}
+                        fillOpacity="0.24"
+                        stroke={theme.mechanics.ledAlert}
+                        strokeWidth="2.4"
+                      />
+                      <path
+                        d="M8 11V7C8 4.79 9.79 3 12 3C14.21 3 16 4.79 16 7V11"
+                        stroke={theme.mechanics.ledAlert}
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                      />
+                    </svg>
                     <span>{counterVal}</span>
                   </div>
                 ) : isLocked ? (

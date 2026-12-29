@@ -70,7 +70,7 @@ export function CampaignGameView({
           width: '100%',
         }}
       >
-        {state.streakBonusLabel && !activeDailyDateKey && state.movesUsed === 0 && (
+        {state.streakBonusKey && state.streakBonusExtraMoves > 0 && !activeDailyDateKey && state.movesUsed === 0 && (
           <div
             style={{
               padding: '3px 10px',
@@ -84,7 +84,7 @@ export function CampaignGameView({
               flexShrink: 0,
             }}
           >
-            🔥 {t('topbar.streakBonus', { n: economy.streak, m: economy.streak >= 5 ? 4 : economy.streak === 4 ? 3 : economy.streak === 3 ? 2 : 1 })}
+            🔥 {t(state.streakBonusKey, { n: economy.streak, m: state.streakBonusExtraMoves })}
           </div>
         )}
 
@@ -160,7 +160,7 @@ export function CampaignGameView({
               ? t('hint.3')
               : state.level.hint
         }
-        hintMessage={state.hintMessage ? t('hint.undoFirst') : null}
+        hintMessage={state.hintMessage ? t(state.hintMessage) : null}
         movesUsed={state.movesUsed}
         theme={theme}
         onUndo={() => {

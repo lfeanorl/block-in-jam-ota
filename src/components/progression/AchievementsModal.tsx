@@ -9,6 +9,7 @@ import {
 } from '../../core/progression/achievements';
 import type { ThemeDefinition } from '../../core/ThemeConfig';
 import { useI18n } from '../../i18n';
+import { AchievementMedallion, CoinIcon, GemIcon } from '../art/UiIllustrationKit';
 
 interface AchievementsModalProps {
   theme: ThemeDefinition;
@@ -260,22 +261,12 @@ export function AchievementsModal({
                   gap: 9,
                 }}
               >
-                <div
-                  style={{
-                    width: 38,
-                    height: 38,
-                    borderRadius: 11,
-                    backgroundColor: tierStyle.bg,
-                    border: `1.5px solid ${tierStyle.border}`,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 17,
-                    flexShrink: 0,
-                  }}
-                >
-                  {def.icon}
-                </div>
+                <AchievementMedallion
+                  tier={def.tier}
+                  category={def.category}
+                  unlocked={ready || claimed}
+                  size={40}
+                />
 
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
@@ -316,7 +307,7 @@ export function AchievementsModal({
                         flex: 1,
                         height: 6,
                         borderRadius: 99,
-                        backgroundColor: theme.board.cavityBg,
+                        backgroundColor: theme.surface.button,
                         overflow: 'hidden',
                       }}
                     >
@@ -361,8 +352,9 @@ export function AchievementsModal({
                       ? 'linear-gradient(180deg, #22D3EE, #0891B2)'
                       : claimed
                         ? theme.mechanics.ledActive
-                        : theme.board.cavityBg,
-                    color: ready || claimed ? '#FFFFFF' : theme.text.secondary,
+                        : theme.surface.button,
+                    border: ready || claimed ? 'none' : `1px solid ${theme.surface.panelBorder}`,
+                    color: ready || claimed ? '#FFFFFF' : theme.text.primary,
                     fontSize: 9.2,
                     fontWeight: 900,
                     cursor: ready ? 'pointer' : 'default',
@@ -379,8 +371,12 @@ export function AchievementsModal({
                     <span>{t('ach.claimedReward')} ✓</span>
                   ) : (
                     <>
-                      <span>{ready ? t('ach.claimBtn') : `${def.coins}●`}</span>
-                      <span style={{ fontSize: 8.6 }}>{ready ? `+${def.gems}💎` : `+${def.gems}💎`}</span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                        {ready ? t('ach.claimBtn') : <>{def.coins}<CoinIcon size={10} /></>}
+                      </span>
+                      <span style={{ fontSize: 8.6, display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                        +{def.gems}<GemIcon size={9} />
+                      </span>
                     </>
                   )}
                 </button>

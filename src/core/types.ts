@@ -208,7 +208,10 @@ export interface WinRewardSummary {
   gemsEarned: number;
   newStars: number;
   isReplay: boolean;
+  boosterEarned?: BoosterType;
 }
+
+export type HintMessageKey = 'hint.undoFirst' | 'hint.noHoldSpace' | 'hint.placeHeldFirst';
 
 export interface GameState {
   level: LevelConfig;
@@ -220,9 +223,10 @@ export interface GameState {
   movesUsed: number;
   undosUsed: number;
   effectiveMoveLimit?: number;
-  streakBonusLabel: string | null;
+  streakBonusKey: 'topbar.streakBonus' | null;
+  streakBonusExtraMoves: number;
   activeHint: ActiveHint | null;
-  hintMessage: string | null;
+  hintMessage: HintMessageKey | null;
   status: GameStatus;
   lastWonStars: 1 | 2 | 3;
   lastWinReward: WinRewardSummary | null;

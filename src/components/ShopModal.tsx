@@ -6,7 +6,7 @@ import type {
   ShopAdTrackStep,
   SpecialBundleId,
 } from '../core/EconomyStore';
-import type { ShopSku } from '../core/EconomyHook';
+import type { PurchaseResult, ShopSku } from '../core/EconomyHook';
 import type { ThemeDefinition, ThemeId } from '../core/ThemeConfig';
 import type {
   BlockSkinId,
@@ -18,6 +18,7 @@ import { ShopThemesTab } from './shop/ShopThemesTab';
 import { ShopCosmeticsTab } from './shop/ShopCosmeticsTab';
 import { ShopBoostersTab } from './shop/ShopBoostersTab';
 import { ShopPacksTab } from './shop/ShopPacksTab';
+import { CoinIcon, GemIcon } from './art/UiIllustrationKit';
 
 export type ShopTab = 'themes' | 'cosmetics' | 'boosters' | 'packs';
 
@@ -34,11 +35,11 @@ interface ShopModalProps {
   onAdvanceAdTrack: () => Promise<ShopAdTrackStep | null>;
   onBuyCoinItem: (itemId: CoinShopItemId) => boolean;
   onBuySpecialBundle: (bundleId: SpecialBundleId) => boolean;
-  onPurchaseSku: (sku: ShopSku) => Promise<void>;
-  onBuyOrSelectTheme: (themeId: ThemeId, price: number, currency: 'coins' | 'gems') => boolean;
-  onBuyOrSelectSkin: (skinId: BlockSkinId, price: number, currency: 'coins' | 'gems') => boolean;
-  onBuyOrSelectEffect: (effectId: ClearEffectId, price: number, currency: 'coins' | 'gems') => boolean;
-  onBuyOrSelectFrame: (frameId: ProfileFrameId, price: number, currency: 'coins' | 'gems') => boolean;
+  onPurchaseSku: (sku: ShopSku) => Promise<PurchaseResult>;
+  onBuyOrSelectTheme: (themeId: ThemeId) => boolean;
+  onBuyOrSelectSkin: (skinId: BlockSkinId) => boolean;
+  onBuyOrSelectEffect: (effectId: ClearEffectId) => boolean;
+  onBuyOrSelectFrame: (frameId: ProfileFrameId) => boolean;
   onOpenRedeemKey: () => void;
   onClose: () => void;
 }
@@ -198,15 +199,15 @@ export function ShopModal({
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 3 }}>
               <span
                 data-testid="shop-coin-balance"
-                style={{ fontSize: 12, fontWeight: 900, color: theme.mechanics.coinGold }}
+                style={{ fontSize: 12, fontWeight: 900, color: theme.mechanics.coinGold, display: 'inline-flex', alignItems: 'center', gap: 4 }}
               >
-                ● {economy.coins}
+                <CoinIcon size={14} /> {economy.coins}
               </span>
               <span
                 data-testid="shop-gem-balance"
-                style={{ fontSize: 12, fontWeight: 900, color: '#0EA5B7' }}
+                style={{ fontSize: 12, fontWeight: 900, color: '#0EA5B7', display: 'inline-flex', alignItems: 'center', gap: 4 }}
               >
-                💎 {economy.gems}
+                <GemIcon size={14} /> {economy.gems}
               </span>
             </div>
           </div>

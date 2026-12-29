@@ -2,6 +2,12 @@ import type { BoosterMode, BoosterType } from '../core/types';
 import type { BoosterInventory } from '../core/EconomyStore';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import { useI18n } from '../i18n';
+import {
+  BoosterHammerIcon,
+  BoosterHintIcon,
+  BoosterHoldIcon,
+  BoosterUndoIcon,
+} from './art/UiIllustrationKit';
 
 interface BottomBarProps {
   boosters: BoosterInventory;
@@ -253,7 +259,7 @@ export function BottomBar({
           style={btnStyle(false, false, boosters.undo > 0 && !canUndoHistory)}
         >
           {renderBadge(boosters.undo, false)}
-          <span style={{ fontSize: 15, lineHeight: 1 }}>↩</span>
+          <BoosterUndoIcon size={18} />
           <span style={{ fontSize: 10, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{t('booster.undo')}</span>
         </button>
 
@@ -270,7 +276,7 @@ export function BottomBar({
           style={btnStyle(boosterMode === 'hold_pick' || boosterMode === 'hold_place', false, false)}
         >
           {renderBadge(boosters.hold, boosterMode === 'hold_pick' || boosterMode === 'hold_place')}
-          <span style={{ fontSize: 14, lineHeight: 1 }}>🧲</span>
+          <BoosterHoldIcon size={18} />
           <span style={{ fontSize: 10, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{t('booster.hold')}</span>
         </button>
 
@@ -285,7 +291,7 @@ export function BottomBar({
           style={btnStyle(boosterMode === 'override_pick', false, false)}
         >
           {renderBadge(boosters.override, boosterMode === 'override_pick')}
-          <span style={{ fontSize: 14, lineHeight: 1 }}>⚡</span>
+          <BoosterHammerIcon size={18} />
           <span style={{ fontSize: 10, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{t('booster.override')}</span>
         </button>
 
@@ -298,7 +304,7 @@ export function BottomBar({
           style={btnStyle(false, true, false)}
         >
           {renderBadge(boosters.hint, true)}
-          <span style={{ fontSize: 14, lineHeight: 1 }}>💡</span>
+          <BoosterHintIcon size={18} />
           <span style={{ fontSize: 10, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{t('booster.hint')}</span>
         </button>
       </div>

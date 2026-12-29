@@ -14,8 +14,8 @@ interface SpinWheelModalProps {
   gems: number;
   freeAvailable: boolean;
   adSpinsLeft: number;
-  onConsumeSpin: (mode: 'free' | 'ad' | 'gems') => Promise<boolean>;
-  onGrantReward: (sliceIndex: number) => SpinSliceSpec;
+  onConsumeSpin: (mode: 'free' | 'ad' | 'gems') => Promise<string | null>;
+  onGrantReward: (sliceIndex: number, spinToken: string) => SpinSliceSpec | null;
   onClose: () => void;
 }
 
@@ -75,8 +75,8 @@ export function SpinWheelModal({
     setLastReward(null);
     soundEngine.unlock();
 
-    const ok = await onConsumeSpin(mode);
-    if (!ok) {
+    const spinToken = await onConsumeSpin(mode);
+    if (!spinToken) {
       setNotice(
         mode === 'gems' ? t('spin.lowGems', { cost: SPIN_GEM_COST }) : t('spin.unavail')
       );
@@ -120,9 +120,11 @@ export function SpinWheelModal({
       } else {
         rafRef.current = null;
         setIsSpinning(false);
-        const granted = onGrantReward(targetIdx);
-        soundEngine.playWinChord();
-        setLastReward(granted);
+        const granted = onGrantReward(targetIdx, spinToken);
+        if (granted) {
+          soundEngine.playWinChord();
+          setLastReward(granted);
+        }
       }
     };
 
@@ -304,7 +306,7 @@ export function SpinWheelModal({
               textAlign: 'center',
             }}
           >
-            {t('spin.won', { label: t(`spin.s.${lastReward.id}`) })}
+            {t('spin.won', { label: t(lastReward.labelKey) })}
           </div>
         )}
 

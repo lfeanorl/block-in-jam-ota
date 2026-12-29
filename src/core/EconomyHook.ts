@@ -10,7 +10,22 @@ export type ShopSku =
   | 'ad_life'
   | 'ad_continue'
   | 'ad_spin'
-  | 'ad_track';
+  | 'ad_track'
+  | 'ad_daily_unlock';
+
+export type AdPlacementSku =
+  | 'ad_coins'
+  | 'ad_life'
+  | 'ad_continue'
+  | 'ad_spin'
+  | 'ad_track'
+  | 'ad_daily_unlock';
+
+/**
+ * Policy cap for daily rewarded-ad coin claims (`ad_coins`).
+ * Enforced by real Ad SDK adapter once wired to native AdMob/AppLovin.
+ */
+export const AD_COINS_DAILY_LIMIT = 5;
 
 export interface PurchaseResult {
   ok: boolean;
@@ -20,15 +35,21 @@ export interface PurchaseResult {
   gemsAdded: number;
   livesAdded: number;
   boostersAdded: Partial<Record<BoosterType, number>>;
-  message: string;
+  messageKey: string;
 }
 
 export interface ShopSkuCatalogItem {
   sku: ShopSku;
-  title: string;
-  subtitle: string;
-  priceLabel: string;
-  badge?: string;
+  titleKey: string;
+  subtitleKey: string;
+  badgeKey?: string;
+  /** Fallback USD reference price used before native store SDK provides localized pricing. */
+  fallbackUsdPrice?: number;
+  /** Optional localized price string injected from StoreKit / Google Play Billing SDK. */
+  dynamicPriceLabel?: string;
+  isTestSku?: boolean;
+  actionLabelKey?: string;
+  dailyAdLimit?: number;
   isGemPack?: boolean;
   isAd: boolean;
 }
@@ -36,27 +57,27 @@ export interface ShopSkuCatalogItem {
 export const GEM_PACK_CATALOG: ReadonlyArray<ShopSkuCatalogItem> = [
   {
     sku: 'gems_handful',
-    title: 'Avuç Elmas',
-    subtitle: '80 💎 anında kasada',
-    priceLabel: '₺39,99',
+    titleKey: 'shop.sku.gems_handful',
+    subtitleKey: 'shop.sku.gems_handful.sub',
+    fallbackUsdPrice: 0.99,
     isGemPack: true,
     isAd: false,
   },
   {
     sku: 'gems_pouch',
-    title: 'Elmas Kesesi',
-    subtitle: '250 💎 (+%20 Bonus)',
-    priceLabel: '₺99,99',
-    badge: 'En Popüler',
+    titleKey: 'shop.sku.gems_pouch',
+    subtitleKey: 'shop.sku.gems_pouch.sub',
+    badgeKey: 'shop.popular',
+    fallbackUsdPrice: 2.99,
     isGemPack: true,
     isAd: false,
   },
   {
     sku: 'gems_vault',
-    title: 'Elmas Kasası',
-    subtitle: '700 💎 + Her Booster ×3',
-    priceLabel: '₺249,99',
-    badge: 'En İyi Değer',
+    titleKey: 'shop.sku.gems_vault',
+    subtitleKey: 'shop.sku.gems_vault.sub',
+    badgeKey: 'shop.bestValue',
+    fallbackUsdPrice: 6.99,
     isGemPack: true,
     isAd: false,
   },
@@ -65,29 +86,45 @@ export const GEM_PACK_CATALOG: ReadonlyArray<ShopSkuCatalogItem> = [
 export const IAP_SHOP_CATALOG: ReadonlyArray<ShopSkuCatalogItem> = [
   {
     sku: 'starter_pack',
-    title: 'Başlangıç Paketi',
-    subtitle: '500 ● + 100 💎 + Her Booster ×2',
-    priceLabel: '₺49,99 (Test)',
+    titleKey: 'shop.sku.starter_pack',
+    subtitleKey: 'shop.sku.starter_pack.sub',
+    fallbackUsdPrice: 1.49,
+    isTestSku: true,
     isAd: false,
   },
   {
     sku: 'gold_vault',
-    title: 'Altın Kasası',
-    subtitle: '1500 ● anında kasada',
-    priceLabel: '₺89,99 (Test)',
+    titleKey: 'shop.sku.gold_vault',
+    subtitleKey: 'shop.sku.gold_vault.sub',
+    fallbackUsdPrice: 2.49,
+    isTestSku: true,
     isAd: false,
   },
   {
     sku: 'ad_coins',
-    title: 'Ücretsiz Altın',
-    subtitle: 'Kısa reklam izle: +75 Altın',
-    priceLabel: 'İzle +75',
+    titleKey: 'shop.sku.ad_coins',
+    subtitleKey: 'shop.sku.ad_coins.sub',
+    actionLabelKey: 'shop.sku.ad_coins.btn',
+    dailyAdLimit: AD_COINS_DAILY_LIMIT,
     isAd: true,
   },
 ];
 
+export function formatSkuPrice(item: ShopSkuCatalogItem, testLabel: string): string {
+  if (item.dynamicPriceLabel && item.dynamicPriceLabel.trim().length > 0) {
+    return item.dynamicPriceLabel.trim();
+  }
+  if (typeof item.fallbackUsdPrice === 'number' && Number.isFinite(item.fallbackUsdPrice)) {
+    const base = `$${item.fallbackUsdPrice.toFixed(2)}`;
+    return item.isTestSku ? `${base} (${testLabel})` : base;
+  }
+  return '';
+}
+
 export interface EconomyProvider {
   purchase(sku: ShopSku): Promise<PurchaseResult>;
+  restorePurchases(): Promise<boolean>;
+  getRemainingDailyAdCoins?(todayKey: string): number;
 }
 
 /**
@@ -106,7 +143,7 @@ export class EconomyService implements EconomyProvider {
           gemsAdded: 80,
           livesAdded: 0,
           boostersAdded: {},
-          message: 'Avuç Elmas eklendi! (+80 💎)',
+          messageKey: 'shop.sku.gems_handful',
         };
       case 'gems_pouch':
         return {
@@ -117,7 +154,7 @@ export class EconomyService implements EconomyProvider {
           gemsAdded: 250,
           livesAdded: 0,
           boostersAdded: {},
-          message: 'Elmas Kesesi eklendi! (+250 💎)',
+          messageKey: 'shop.sku.gems_pouch',
         };
       case 'gems_vault':
         return {
@@ -128,7 +165,7 @@ export class EconomyService implements EconomyProvider {
           gemsAdded: 700,
           livesAdded: 0,
           boostersAdded: { undo: 3, hold: 3, override: 3, hint: 3 },
-          message: 'Elmas Kasası açıldı! (+700 💎 & Booster ×3)',
+          messageKey: 'shop.sku.gems_vault',
         };
       case 'starter_pack':
         return {
@@ -139,7 +176,7 @@ export class EconomyService implements EconomyProvider {
           gemsAdded: 100,
           livesAdded: 0,
           boostersAdded: { undo: 2, hold: 2, override: 2, hint: 2 },
-          message: 'Başlangıç Paketi eklendi! (+500 ● +100 💎)',
+          messageKey: 'shop.sku.starter_pack',
         };
       case 'gold_vault':
         return {
@@ -150,7 +187,7 @@ export class EconomyService implements EconomyProvider {
           gemsAdded: 0,
           livesAdded: 0,
           boostersAdded: {},
-          message: 'Altın Kasası açıldı! (+1500 ●)',
+          messageKey: 'shop.sku.gold_vault',
         };
       case 'ad_coins':
         return {
@@ -161,7 +198,7 @@ export class EconomyService implements EconomyProvider {
           gemsAdded: 0,
           livesAdded: 0,
           boostersAdded: {},
-          message: 'Reklam ödülü eklendi! (+75 ●)',
+          messageKey: 'shop.sku.ad_coins',
         };
       case 'ad_life':
         return {
@@ -172,7 +209,7 @@ export class EconomyService implements EconomyProvider {
           gemsAdded: 0,
           livesAdded: 1,
           boostersAdded: {},
-          message: '+1 Can eklendi!',
+          messageKey: 'lives.watchAd',
         };
       case 'ad_continue':
         return {
@@ -183,7 +220,7 @@ export class EconomyService implements EconomyProvider {
           gemsAdded: 0,
           livesAdded: 0,
           boostersAdded: {},
-          message: 'Reklamla devam hakkı onaylandı!',
+          messageKey: 'fail.watchAd',
         };
       case 'ad_spin':
         return {
@@ -194,7 +231,7 @@ export class EconomyService implements EconomyProvider {
           gemsAdded: 0,
           livesAdded: 0,
           boostersAdded: {},
-          message: 'Reklamla çark çevirme hakkı onaylandı!',
+          messageKey: 'spin.title',
         };
       case 'ad_track':
         return {
@@ -205,13 +242,36 @@ export class EconomyService implements EconomyProvider {
           gemsAdded: 0,
           livesAdded: 0,
           boostersAdded: {},
-          message: 'Reklam izlendi, kademe ödülü açıldı!',
+          messageKey: 'shop.adTrack',
+        };
+      case 'ad_daily_unlock':
+        return {
+          ok: true,
+          sku,
+          source: 'rewarded_ad_sim',
+          coinsAdded: 0,
+          gemsAdded: 0,
+          livesAdded: 0,
+          boostersAdded: {},
+          messageKey: 'daily.unlockedMsg',
         };
     }
   }
 
-  async watchAd(placement: 'ad_coins' | 'ad_life' | 'ad_continue' | 'ad_spin' | 'ad_track'): Promise<PurchaseResult> {
+  async watchAd(placement: AdPlacementSku): Promise<PurchaseResult> {
     return this.purchase(placement);
+  }
+
+  /**
+   * Safe stub for future native StoreKit / Google Play Billing restorePurchases flow.
+   */
+  async restorePurchases(): Promise<boolean> {
+    return false;
+  }
+
+  getRemainingDailyAdCoins(_todayKey: string): number {
+    // Simulation stub: real daily counter persists alongside native ad SDK callback.
+    return AD_COINS_DAILY_LIMIT;
   }
 }
 

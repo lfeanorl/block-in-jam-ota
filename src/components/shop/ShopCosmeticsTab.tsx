@@ -10,6 +10,7 @@ import {
 } from '../../core/CosmeticRegistry';
 import { PolyominoSvg } from '../PolyominoSvg';
 import { useI18n } from '../../i18n';
+import { CoinIcon, GemIcon } from '../art/UiIllustrationKit';
 
 interface ShopCosmeticsTabProps {
   economy: EconomyState;
@@ -17,9 +18,9 @@ interface ShopCosmeticsTabProps {
   canAfford: (price: number, currency: 'coins' | 'gems') => boolean;
   shakingId: string | null;
   runLockedPurchase: (action: () => void | Promise<void>) => void;
-  onBuyOrSelectSkin: (skinId: BlockSkinId, price: number, currency: 'coins' | 'gems') => boolean;
-  onBuyOrSelectEffect: (effectId: ClearEffectId, price: number, currency: 'coins' | 'gems') => boolean;
-  onBuyOrSelectFrame: (frameId: ProfileFrameId, price: number, currency: 'coins' | 'gems') => boolean;
+  onBuyOrSelectSkin: (skinId: BlockSkinId) => boolean;
+  onBuyOrSelectEffect: (effectId: ClearEffectId) => boolean;
+  onBuyOrSelectFrame: (frameId: ProfileFrameId) => boolean;
   notifySuccess: (msg: string, playBuySound?: boolean) => void;
   triggerShake: (id: string, warnMsg: string) => void;
 }
@@ -59,6 +60,10 @@ function actionBtnStyle(
     fontWeight: 900,
     whiteSpace: 'nowrap' as const,
     flexShrink: 0,
+    display: 'inline-flex' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: 4,
   };
 }
 
@@ -133,7 +138,7 @@ export function ShopCosmeticsTab({
                     triggerShake(shakeKey, sk.currency === 'gems' ? t('common.lowGems') : t('common.lowCoins'));
                     return;
                   }
-                  const ok = onBuyOrSelectSkin(sk.id, sk.price, sk.currency);
+                  const ok = onBuyOrSelectSkin(sk.id);
                   if (!ok) {
                     triggerShake(shakeKey, sk.currency === 'gems' ? t('common.lowGems') : t('common.lowCoins'));
                     return;
@@ -143,7 +148,7 @@ export function ShopCosmeticsTab({
               }}
               style={actionBtnStyle(theme, active, owned, afford, sk.currency)}
             >
-              {active ? t('common.active') : owned ? t('common.use') : `${sk.price} ${sk.currency === 'gems' ? '💎' : '●'}`}
+              {active ? t('common.active') : owned ? t('common.use') : <>{sk.price} {sk.currency === 'gems' ? <GemIcon size={12} /> : <CoinIcon size={12} />}</>}
             </button>
           </div>
         );
@@ -208,7 +213,7 @@ export function ShopCosmeticsTab({
                     triggerShake(shakeKey, ef.currency === 'gems' ? t('common.lowGems') : t('common.lowCoins'));
                     return;
                   }
-                  const ok = onBuyOrSelectEffect(ef.id, ef.price, ef.currency);
+                  const ok = onBuyOrSelectEffect(ef.id);
                   if (!ok) {
                     triggerShake(shakeKey, ef.currency === 'gems' ? t('common.lowGems') : t('common.lowCoins'));
                     return;
@@ -218,7 +223,7 @@ export function ShopCosmeticsTab({
               }}
               style={actionBtnStyle(theme, active, owned, afford, ef.currency)}
             >
-              {active ? t('common.active') : owned ? t('common.use') : `${ef.price} ${ef.currency === 'gems' ? '💎' : '●'}`}
+              {active ? t('common.active') : owned ? t('common.use') : <>{ef.price} {ef.currency === 'gems' ? <GemIcon size={12} /> : <CoinIcon size={12} />}</>}
             </button>
           </div>
         );
@@ -291,7 +296,7 @@ export function ShopCosmeticsTab({
                     triggerShake(shakeKey, fr.currency === 'gems' ? t('common.lowGems') : t('common.lowCoins'));
                     return;
                   }
-                  const ok = onBuyOrSelectFrame(fr.id, fr.price, fr.currency);
+                  const ok = onBuyOrSelectFrame(fr.id);
                   if (!ok) {
                     triggerShake(shakeKey, fr.currency === 'gems' ? t('common.lowGems') : t('common.lowCoins'));
                     return;
@@ -301,7 +306,7 @@ export function ShopCosmeticsTab({
               }}
               style={actionBtnStyle(theme, active, owned, afford, fr.currency)}
             >
-              {active ? t('common.active') : owned ? t('common.use') : `${fr.price} ${fr.currency === 'gems' ? '💎' : '●'}`}
+              {active ? t('common.active') : owned ? t('common.use') : <>{fr.price} {fr.currency === 'gems' ? <GemIcon size={12} /> : <CoinIcon size={12} />}</>}
             </button>
           </div>
         );

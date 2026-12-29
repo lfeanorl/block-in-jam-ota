@@ -8,8 +8,14 @@ import androidx.activity.EdgeToEdge;
 import androidx.core.view.ViewCompat;
 import com.getcapacitor.BridgeActivity;
 import java.util.Arrays;
+import java.util.List;
 
 public class MainActivity extends BridgeActivity {
+    private final Rect leftExclusionRect = new Rect();
+    private final Rect rightExclusionRect = new Rect();
+    private final List<Rect> exclusionRects = Arrays.asList(leftExclusionRect, rightExclusionRect);
+    private int lastWidth = -1;
+    private int lastHeight = -1;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -21,15 +27,23 @@ public class MainActivity extends BridgeActivity {
             rootView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
                 int w = r - l;
                 int h = b - t;
-                if (w <= 0 || h <= 0) return;
+                if (w <= 0 || h <= 0 || (w == lastWidth && h == lastHeight)) return;
+                lastWidth = w;
+                lastHeight = h;
+
                 float density = getResources().getDisplayMetrics().density;
-                int edgePx = Math.round(60f * density);
+                int edgePx = Math.min(Math.round(52f * density), w / 4);
+                // Android enforces max 200dp per edge for system gesture exclusion.
+                // Anchor the strip around the lower-middle board/drag corridor so the
+                // top header and bottom navigation bar remain clear for system gestures.
                 int stripPx = Math.round(200f * density);
-                int top = Math.max(0, (h - stripPx) / 2);
+                int centerY = Math.round(h * 0.54f);
+                int top = Math.max(0, Math.min(h - stripPx, centerY - stripPx / 2));
                 int bottom = Math.min(h, top + stripPx);
-                Rect leftRect = new Rect(0, top, Math.min(edgePx, w), bottom);
-                Rect rightRect = new Rect(Math.max(0, w - edgePx), top, w, bottom);
-                ViewCompat.setSystemGestureExclusionRects(v, Arrays.asList(leftRect, rightRect));
+
+                leftExclusionRect.set(0, top, edgePx, bottom);
+                rightExclusionRect.set(Math.max(0, w - edgePx), top, w, bottom);
+                ViewCompat.setSystemGestureExclusionRects(v, exclusionRects);
             });
         }
     }

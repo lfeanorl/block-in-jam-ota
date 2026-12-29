@@ -31,17 +31,30 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Run typecheck and verification suites
+        run: |
+          npx tsc --noEmit
+          npm run verify
+          npm run verify:i18n
+          npm run verify:core
+
       - name: Build production bundle
         run: npm run build
 
       - name: Package ZIP OTA bundle
         run: |
+          set -euo pipefail
+          test -f dist/index.html
+          test -d dist/assets
           rm -rf ota-out
           mkdir -p ota-out
           (cd dist && zip -r ../ota-out/bundle.zip .)
+          test -s ota-out/bundle.zip
           touch ota-out/.nojekyll
           OTA_VERSION="$(node -p "require('./package.json').version.trim()")"
+          test -n "$OTA_VERSION"
           OTA_CHECKSUM="$(node -e "const fs=require('fs'),c=require('crypto'); process.stdout.write(c.createHash('sha256').update(fs.readFileSync('ota-out/bundle.zip')).digest('hex'));")"
+          echo "$OTA_CHECKSUM" | grep -Eq '^[0-9a-f]{64}$'
           node -e "const fs=require('fs'); fs.writeFileSync('ota-out/version.json', JSON.stringify({ version: process.argv[1], url: 'https://lfeanorl.github.io/block-in-jam-ota/bundle.zip', checksum: process.argv[2] }, null, 2));" "$OTA_VERSION" "$OTA_CHECKSUM"
           cat <<'EOF' > ota-out/index.html
           <!doctype html>

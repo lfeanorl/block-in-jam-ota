@@ -1,16 +1,20 @@
 import { Capacitor } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
+import { ENABLE_OTA_UPDATES } from '../config/featureFlags';
 
 declare const __APP_VERSION__: string;
 
 const BUILD_STORAGE_KEY = 'block_in_jam_build_id_v1';
 const UPDATED_FLAG_KEY = 'block_in_jam_just_updated_v1';
-const OTA_VERSION_URL = 'https://lfeanorl.github.io/block-in-jam-ota/version.json';
+const ALLOWED_OTA_ORIGIN = 'https://lfeanorl.github.io';
+const ALLOWED_OTA_PATH_PREFIX = '/block-in-jam-ota/';
+const OTA_VERSION_URL = `${ALLOWED_OTA_ORIGIN}${ALLOWED_OTA_PATH_PREFIX}version.json`;
 const APP_VERSION =
   typeof __APP_VERSION__ === 'string' && __APP_VERSION__.trim().length > 0
     ? __APP_VERSION__.trim()
     : '1.0.0';
 const FETCH_TIMEOUT_MS = 5000;
+const VISIBILITY_CHECK_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes
 
 export interface OtaUpdateInfo {
   version: string;
@@ -67,6 +71,23 @@ export function isNewerVersion(remote: string, current: string): boolean {
   return false;
 }
 
+/**
+ * Enforces strict HTTPS + exact origin + path-prefix allowlist for OTA bundle URLs.
+ * Rejects HTTP, third-party origins, embedded credentials, and path traversal.
+ */
+export function isAllowedOtaUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.origin !== ALLOWED_OTA_ORIGIN) return false;
+    if (parsed.username || parsed.password) return false;
+    if (!parsed.pathname.startsWith(ALLOWED_OTA_PATH_PREFIX)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function isSha256Hex(value: string): boolean {
   return /^[0-9a-fA-F]{64}$/.test(value);
 }
@@ -83,6 +104,18 @@ function formatShortError(err: unknown): string {
   const clean = raw.replace(/\s+/g, ' ').trim();
   if (!clean) return 'Unknown update error';
   return clean.length > 140 ? `${clean.slice(0, 137)}...` : clean;
+}
+
+function restoreBuildId(prevBuildId: string | null): void {
+  try {
+    if (prevBuildId === null) {
+      window.localStorage.removeItem(BUILD_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(BUILD_STORAGE_KEY, prevBuildId);
+    }
+  } catch {
+    // Ignore storage issues
+  }
 }
 
 /**
@@ -122,6 +155,9 @@ export async function getCurrentAppVersion(): Promise<string> {
  * NEVER downloads or reloads automatically; returns `'offline'` silently on any error.
  */
 export async function checkForOtaUpdate(): Promise<OtaCheckResult> {
+  if (!ENABLE_OTA_UPDATES) {
+    return { status: 'up-to-date', currentVersion: APP_VERSION };
+  }
   if (typeof window === 'undefined') return { status: 'offline' };
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return { status: 'offline' };
@@ -141,7 +177,7 @@ export async function checkForOtaUpdate(): Promise<OtaCheckResult> {
     const remoteVersion = typeof data.version === 'string' ? data.version.trim() : '';
     const remoteUrl = typeof data.url === 'string' ? data.url.trim() : '';
     const remoteChecksum = typeof data.checksum === 'string' ? data.checksum.trim() : '';
-    if (!remoteVersion || !remoteUrl) {
+    if (!remoteVersion || !remoteUrl || !isAllowedOtaUrl(remoteUrl)) {
       return { status: 'offline' };
     }
 
@@ -171,11 +207,24 @@ export async function checkForOtaUpdate(): Promise<OtaCheckResult> {
  * Returns exact error details instead of assuming every failure is an offline issue.
  */
 export async function applyOtaUpdate(update: OtaUpdateInfo): Promise<OtaApplyResult> {
+  if (!ENABLE_OTA_UPDATES) {
+    return { ok: false, isOffline: false, errorMessage: 'OTA updates are disabled in this build' };
+  }
   if (typeof window === 'undefined') {
     return { ok: false, isOffline: false, errorMessage: 'Unavailable outside browser' };
   }
+  if (!isAllowedOtaUrl(update.url)) {
+    return { ok: false, isOffline: false, errorMessage: 'Rejected untrusted OTA bundle URL' };
+  }
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return { ok: false, isOffline: true, errorMessage: '' };
+  }
+
+  let prevBuildId: string | null = null;
+  try {
+    prevBuildId = window.localStorage.getItem(BUILD_STORAGE_KEY);
+  } catch {
+    prevBuildId = null;
   }
 
   if (Capacitor.isNativePlatform()) {
@@ -223,6 +272,7 @@ export async function applyOtaUpdate(update: OtaUpdateInfo): Promise<OtaApplyRes
       await CapacitorUpdater.set({ id: bundle.id });
       return { ok: true };
     } catch (err) {
+      restoreBuildId(prevBuildId);
       try {
         window.sessionStorage.removeItem(UPDATED_FLAG_KEY);
       } catch {
@@ -247,6 +297,12 @@ export async function applyOtaUpdate(update: OtaUpdateInfo): Promise<OtaApplyRes
     window.location.reload();
     return { ok: true };
   } catch (err) {
+    restoreBuildId(prevBuildId);
+    try {
+      window.sessionStorage.removeItem(UPDATED_FLAG_KEY);
+    } catch {
+      // Ignore
+    }
     const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
     return {
       ok: false,
@@ -260,6 +316,7 @@ export async function applyOtaUpdate(update: OtaUpdateInfo): Promise<OtaApplyRes
  * Initializes offline-first startup:
  * - Calls `CapacitorUpdater.notifyAppReady()` on native platforms so rollback never triggers.
  * - Checks remote `version.json` silently without blocking launch or auto-downloading.
+ * - Throttles `visibilitychange` checks with a 30-minute cooldown.
  * - Prompts user via `onUpdateAvailable` ONLY when remote semver is strictly newer.
  */
 export function initOtaUpdater({
@@ -277,6 +334,10 @@ export function initOtaUpdater({
     } catch {
       // Non-fatal
     }
+  }
+
+  if (!ENABLE_OTA_UPDATES) {
+    return () => {};
   }
 
   try {
@@ -298,10 +359,15 @@ export function initOtaUpdater({
 
   let cancelled = false;
   let checking = false;
+  let lastCheckAtMs = 0;
 
-  const runSilentCheck = async () => {
+  const runSilentCheck = async (force = false) => {
     if ((!isProd && !isNative) || checking || cancelled) return;
+    if (!force && lastCheckAtMs > 0 && Date.now() - lastCheckAtMs < VISIBILITY_CHECK_COOLDOWN_MS) {
+      return;
+    }
     checking = true;
+    lastCheckAtMs = Date.now();
     try {
       const result = await checkForOtaUpdate();
       if (!cancelled && result.status === 'available') {
@@ -314,11 +380,11 @@ export function initOtaUpdater({
     }
   };
 
-  void runSilentCheck();
+  void runSilentCheck(true);
 
   const onVis = () => {
     if (document.visibilityState === 'visible') {
-      void runSilentCheck();
+      void runSilentCheck(false);
     }
   };
   document.addEventListener('visibilitychange', onVis);

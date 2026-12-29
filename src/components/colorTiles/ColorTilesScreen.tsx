@@ -40,9 +40,10 @@ import { useI18n } from '../../i18n';
 import {
   ColorTileGlyph,
   ObstacleTileCell,
-  TILE_VISUALS,
   type TileLinkFlags,
 } from './ColorTileCell';
+import { TileClearBurst, TileClearPlusOne } from '../art/CeramicTileArt';
+import { RecessedCellGrid, VaultFrameArt } from '../art/VaultFrameArt';
 import { ColorTilesMapModal } from './ColorTilesMapModal';
 import { ColorTilesControls, type ActiveCtBooster } from './ColorTilesControls';
 
@@ -482,6 +483,28 @@ export function ColorTilesScreen({
     return links;
   }, [state.level.size, state.tiles]);
 
+  const clearedGroupBadges = useMemo(() => {
+    if (state.lastCleared.length === 0) return [];
+    const groups = new Map<string, { color: typeof state.lastCleared[number]['color']; nonce: number; sumCol: number; sumRow: number; count: number }>();
+    for (const b of state.lastCleared) {
+      const k = `${b.color}-${b.nonce}`;
+      const g = groups.get(k);
+      if (g) {
+        g.sumCol += b.col;
+        g.sumRow += b.row;
+        g.count += 1;
+      } else {
+        groups.set(k, { color: b.color, nonce: b.nonce, sumCol: b.col, sumRow: b.row, count: 1 });
+      }
+    }
+    return Array.from(groups.entries()).map(([key, g]) => ({
+      key,
+      color: g.color,
+      avgCol: g.sumCol / g.count,
+      avgRow: g.sumRow / g.count,
+    }));
+  }, [state.lastCleared]);
+
   const groupStart = Math.floor((state.level.id - 1) / 10) * 10 + 1;
   const completedSet = useMemo(() => new Set(progress.completedLevels), [progress.completedLevels]);
   const isLowMoves = state.movesLeft <= 1 && state.status === 'playing';
@@ -615,14 +638,15 @@ export function ColorTilesScreen({
             flexShrink: 0,
           }}
         >
+          <VaultFrameArt
+            size={layout.framePx}
+            radius={20}
+            framePad={layout.pad}
+            innerRadius={12}
+            theme={theme}
+          />
           <div style={{ position: 'relative', width: layout.gridPx, height: layout.gridPx, borderRadius: 12, backgroundColor: theme.board.cavityBg, boxShadow: `inset 0 3px 8px ${theme.board.cavityShadow}`, overflow: 'hidden' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: `repeat(${state.level.size}, ${layout.cellSize}px)`, gridTemplateRows: `repeat(${state.level.size}, ${layout.cellSize}px)` }}>
-              {Array.from({ length: state.level.size * state.level.size }).map((_, i) => (
-                <div key={i} style={{ width: layout.cellSize, height: layout.cellSize, padding: 2 }}>
-                  <div style={{ width: '100%', height: '100%', borderRadius: 8, backgroundColor: theme.board.cellSocketBg, border: `1px solid ${theme.board.cellSocketBorder}` }} />
-                </div>
-              ))}
-            </div>
+            <RecessedCellGrid size={state.level.size} cellSize={layout.cellSize} pad={2} radius={8} theme={theme} />
 
             {state.obstacles.map((obs) => (
               <div key={`obs-${obs.row}-${obs.col}`} style={{ position: 'absolute', left: obs.col * layout.cellSize + 3, top: obs.row * layout.cellSize + 3, width: layout.cellSize - 6, height: layout.cellSize - 6, zIndex: 8, pointerEvents: 'none' }}>
@@ -632,10 +656,10 @@ export function ColorTilesScreen({
 
             {state.tiles.map((tile) => {
               const lk = tileLinks.get(tile.id);
-              const padT = lk?.up ? 0.5 : 4;
-              const padB = lk?.down ? 0.5 : 4;
-              const padL = lk?.left ? 0.5 : 4;
-              const padR = lk?.right ? 0.5 : 4;
+              const padT = lk?.up ? 0 : 4;
+              const padB = lk?.down ? 0 : 4;
+              const padL = lk?.left ? 0 : 4;
+              const padR = lk?.right ? 0 : 4;
               const isSelected = swapFirstTileId === tile.id;
               const isPickable = activeBooster !== null;
               return (
@@ -674,7 +698,7 @@ export function ColorTilesScreen({
                     style={{
                       width: '100%',
                       height: '100%',
-                      borderRadius: 9,
+                      borderRadius: isSelected ? 9 : 0,
                       outline:
                         isPickable && !isSelected
                           ? `1.5px dashed ${activeBooster === 'swap' ? 'rgba(96,165,250,0.85)' : 'rgba(251,113,133,0.9)'}`
@@ -707,9 +731,12 @@ export function ColorTilesScreen({
                 >
                   <ColorTileGlyph color={b.color} size={layout.cellSize - 8} />
                 </div>
-                <div
-                  className="crumb-pop-burst"
-                  style={{ position: 'absolute', left: (b.col + 0.5) * layout.cellSize, top: (b.row + 0.5) * layout.cellSize, width: layout.cellSize * 0.88, height: layout.cellSize * 0.88, borderRadius: 12, background: `radial-gradient(circle, #FFFFFF, ${TILE_VISUALS[b.color].face})`, boxShadow: `0 0 18px ${TILE_VISUALS[b.color].glow}`, pointerEvents: 'none', zIndex: 24 }}
+                <TileClearBurst
+                  col={b.col}
+                  row={b.row}
+                  cellSize={layout.cellSize}
+                  color={b.color}
+                  showPlusOne={false}
                 />
               </div>
             ))}
@@ -731,6 +758,16 @@ export function ColorTilesScreen({
               </div>
             )}
           </div>
+
+          {/* Unclipped single +1 badge per cleared color group */}
+          {clearedGroupBadges.map((gb) => (
+            <TileClearPlusOne
+              key={`po-${gb.key}`}
+              cx={layout.pad + (gb.avgCol + 0.5) * layout.cellSize}
+              cy={layout.pad + (gb.avgRow + 0.5) * layout.cellSize - 8}
+              color={gb.color}
+            />
+          ))}
         </div>
 
         {/* Under-board Move Counter Pill */}

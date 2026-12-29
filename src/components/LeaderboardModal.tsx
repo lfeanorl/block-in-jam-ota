@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
   COUNTRY_LIST,
+  DEFAULT_NICKNAME_KEY,
   fetchLeaderboard,
   getCountryInfo,
+  isNicknameAllowed,
+  isPlaceholderNickname,
+  sanitizeNickname,
   type LeaderboardResult,
   type LeaderboardScope,
   type PlayerProfile,
@@ -90,6 +94,7 @@ export function LeaderboardModal({
   const [draftName, setDraftName] = useState(profile.nickname);
   const [draftCountry, setDraftCountry] = useState(profile.countryCode);
   const [draftFrame, setDraftFrame] = useState<ProfileFrameId>(activeFrameId);
+  const [nameError, setNameError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -106,19 +111,30 @@ export function LeaderboardModal({
   }, [scope, profile, activeFrameId, endlessHighScore]);
 
   const country = getCountryInfo(profile.countryCode);
+  const displayNick = isPlaceholderNickname(profile.nickname)
+    ? t(DEFAULT_NICKNAME_KEY)
+    : profile.nickname.trim();
 
   const handleOpenEdit = () => {
-    setDraftName(profile.nickname);
+    setDraftName(isPlaceholderNickname(profile.nickname) ? '' : profile.nickname);
     setDraftCountry(profile.countryCode);
     setDraftFrame(activeFrameId);
+    setNameError(null);
     setEditing((v) => !v);
   };
 
   const handleSave = () => {
+    const cleaned = sanitizeNickname(draftName);
+    if (cleaned.length > 0 && !isNicknameAllowed(cleaned)) {
+      setNameError(cleaned.length < 3 ? t('nickname.minLenError') : t('nickname.invalidError'));
+      return;
+    }
+    setNameError(null);
     onSaveProfile(
       {
-        nickname: draftName.trim().slice(0, 16) || 'Feanor Oyuncusu',
+        nickname: cleaned || t(DEFAULT_NICKNAME_KEY),
         countryCode: draftCountry,
+        hasCustomNickname: Boolean(cleaned),
       },
       draftFrame
     );
@@ -209,7 +225,7 @@ export function LeaderboardModal({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-            <AvatarBadge nickname={profile.nickname} frameId={activeFrameId} size={34} />
+            <AvatarBadge nickname={displayNick} frameId={activeFrameId} size={34} />
             <div style={{ minWidth: 0 }}>
               <div
                 data-testid="leaderboard-profile-name"
@@ -222,7 +238,7 @@ export function LeaderboardModal({
                   textOverflow: 'ellipsis',
                 }}
               >
-                {country.flag} {profile.nickname}
+                {country.flag} {displayNick}
               </div>
               <div style={{ fontSize: 10.5, fontWeight: 700, color: theme.text.secondary }}>
                 {t('lb.best', { score: endlessHighScore.toLocaleString(lang) })}
@@ -333,6 +349,12 @@ export function LeaderboardModal({
                 </button>
               ))}
             </div>
+
+            {nameError && (
+              <span style={{ fontSize: 10.5, fontWeight: 700, color: theme.text.danger }}>
+                {nameError}
+              </span>
+            )}
 
             <button
               type="button"
@@ -564,7 +586,7 @@ export function LeaderboardModal({
                   ? `#${data.playerEntry.rank.toLocaleString(lang)}`
                   : t('lb.unranked')}
               </span>
-              <AvatarBadge nickname={profile.nickname} frameId={activeFrameId} size={30} />
+              <AvatarBadge nickname={displayNick} frameId={activeFrameId} size={30} />
               <div style={{ minWidth: 0 }}>
                 <div
                   style={{
@@ -576,7 +598,7 @@ export function LeaderboardModal({
                     textOverflow: 'ellipsis',
                   }}
                 >
-                  {country.flag} {profile.nickname}
+                  {country.flag} {displayNick}
                 </div>
                 {data.pointsToTop100 > 0 && (
                   <div

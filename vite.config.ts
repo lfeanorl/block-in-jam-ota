@@ -30,6 +30,35 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(appVersion),
   },
   plugins: [react(), versionJsonPlugin()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('firebase') || id.includes('@firebase')) return 'vendor-firebase';
+            if (id.includes('react-dom') || id.includes('/react/') || id.includes('\\react\\') || id.includes('scheduler')) {
+              return 'vendor-react';
+            }
+            if (id.includes('@capacitor') || id.includes('@capgo')) return 'vendor-capacitor';
+          }
+          if (id.includes('/src/i18n/locales/') || id.includes('\\src\\i18n\\locales\\')) {
+            return 'i18n-locales';
+          }
+          if (
+            id.includes('/src/core/themes/') ||
+            id.includes('\\src\\core\\themes\\') ||
+            id.includes('/src/components/visuals/') ||
+            id.includes('\\src\\components\\visuals\\') ||
+            id.includes('/src/components/art/') ||
+            id.includes('\\src\\components\\art\\')
+          ) {
+            return 'themes-visuals';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   server: {
     host: true,
     port: 5173,

@@ -3,7 +3,12 @@ import {
   type EconomyState,
 } from '../core/EconomyStore';
 import { getProfileFrameMeta } from '../core/CosmeticRegistry';
-import type { PlayerProfile } from '../core/LeaderboardService';
+import { ENABLE_ADMIN_PANEL } from '../config/featureFlags';
+import {
+  DEFAULT_NICKNAME_KEY,
+  isPlaceholderNickname,
+  type PlayerProfile,
+} from '../core/LeaderboardService';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import { useI18n } from '../i18n';
 import { APP_VERSION } from '../utils/appVersion';
@@ -11,6 +16,19 @@ import { useEasySecretAdminTrigger } from '../utils/secretAdminTrigger';
 import { BrandLogo } from './BrandLogo';
 import type { ShopTab } from './ShopModal';
 import { HomeModeCards } from './home/HomeModeCards';
+import {
+  CoinIcon,
+  GemIcon,
+  MetallicStar3D,
+  MissionsScrollIcon,
+  RankPodiumIcon,
+  RewardChestIcon,
+  ShopBagIcon,
+  SpinWheelIcon,
+  StreakFlameIcon,
+  TrophyCupIcon,
+} from './art/UiIllustrationKit';
+import type { ReactNode } from 'react';
 
 interface HomeScreenProps {
   theme: ThemeDefinition;
@@ -80,15 +98,17 @@ export function HomeScreen({
   onSecretAdminTrigger,
 }: HomeScreenProps) {
   const { t } = useI18n();
-  const secretTrigger = useEasySecretAdminTrigger(onSecretAdminTrigger);
+  const secretTrigger = useEasySecretAdminTrigger(onSecretAdminTrigger, ENABLE_ADMIN_PANEL);
   const chestReady = economy.starChestProgress >= STAR_CHEST_TARGET;
   const frameMeta = getProfileFrameMeta(economy.activeFrameId);
-  const displayNick = (profile.nickname || 'Oyuncu').trim();
+  const displayNick = isPlaceholderNickname(profile.nickname)
+    ? t(DEFAULT_NICKNAME_KEY)
+    : profile.nickname.trim();
   const avatarChar = displayNick.charAt(0).toUpperCase() || 'P';
 
   const dockItems: ReadonlyArray<{
     id: string;
-    icon: string;
+    icon: ReactNode;
     label: string;
     dot: boolean;
     badgeCount?: number;
@@ -96,10 +116,10 @@ export function HomeScreen({
     badgeColor?: string;
     onClick: () => void;
   }> = [
-    { id: 'home-shop-btn', icon: '🛍', label: t('home.dockShop'), dot: false, onClick: () => onOpenShop('themes') },
+    { id: 'home-shop-btn', icon: <ShopBagIcon size={21} />, label: t('home.dockShop'), dot: false, onClick: () => onOpenShop('themes') },
     {
       id: 'home-daily-btn',
-      icon: '📋',
+      icon: <MissionsScrollIcon size={21} />,
       label: t('home.dockDaily'),
       dot: !dailyCompletedToday && unclaimedMissionsCount === 0,
       badgeCount: unclaimedMissionsCount,
@@ -109,7 +129,7 @@ export function HomeScreen({
     },
     {
       id: 'home-achievements-btn',
-      icon: '🏆',
+      icon: <TrophyCupIcon size={21} />,
       label: t('home.dockAch'),
       dot: achievementReady && unclaimedAchievementsCount === 0,
       badgeCount: unclaimedAchievementsCount,
@@ -117,8 +137,8 @@ export function HomeScreen({
       badgeColor: '#23262B',
       onClick: onOpenAchievements,
     },
-    { id: 'home-leaderboard-btn', icon: '📊', label: t('home.dockRank'), dot: false, onClick: onOpenLeaderboard },
-    { id: 'home-spin-btn', icon: '🎡', label: t('home.dockSpin'), dot: spinFreeReady, onClick: onOpenSpin },
+    { id: 'home-leaderboard-btn', icon: <RankPodiumIcon size={21} />, label: t('home.dockRank'), dot: false, onClick: onOpenLeaderboard },
+    { id: 'home-spin-btn', icon: <SpinWheelIcon size={21} />, label: t('home.dockSpin'), dot: spinFreeReady, onClick: onOpenSpin },
   ];
 
   return (
@@ -250,7 +270,7 @@ export function HomeScreen({
               whiteSpace: 'nowrap',
             }}
           >
-            <span style={{ color: theme.mechanics.coinGold }}>●</span>
+            <CoinIcon size={14} />
             <span data-testid="home-coins-val">{economy.coins}</span>
           </button>
 
@@ -275,7 +295,7 @@ export function HomeScreen({
               whiteSpace: 'nowrap',
             }}
           >
-            <span style={{ fontSize: 10 }}>💎</span>
+            <GemIcon size={14} />
             <span data-testid="home-gems-val">{economy.gems}</span>
           </button>
 
@@ -409,7 +429,7 @@ export function HomeScreen({
               whiteSpace: 'nowrap',
             }}
           >
-            <span>🔥</span>
+            <StreakFlameIcon size={16} />
             <span data-testid="home-streak-val" style={{ color: theme.text.accent }}>
               {economy.streak}
             </span>
@@ -443,7 +463,7 @@ export function HomeScreen({
               overflow: 'hidden',
             }}
           >
-            <span>{chestReady ? '🎁' : '★'}</span>
+            {chestReady ? <RewardChestIcon tier="grand" state="ready" size={20} /> : <MetallicStar3D filled size={17} />}
             <span>
               {chestReady
                 ? t('home.chestReady')
@@ -489,7 +509,7 @@ export function HomeScreen({
                 }}
               />
             )}
-            <span>🎁</span>
+            <RewardChestIcon tier="mid" state={dailyLoginReady ? 'ready' : 'closed'} size={19} />
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{t('home.quickDaily')}</span>
           </button>
         </div>
@@ -605,7 +625,7 @@ export function HomeScreen({
                   }}
                 />
               ) : null}
-              <span style={{ fontSize: 17, lineHeight: 1 }}>{btn.icon}</span>
+              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 22 }}>{btn.icon}</span>
               <span
                 style={{
                   fontSize: 9,
@@ -625,7 +645,7 @@ export function HomeScreen({
 
         <footer
           data-testid="home-version-footer"
-          {...secretTrigger}
+          {...(ENABLE_ADMIN_PANEL ? secretTrigger : {})}
           style={{
             textAlign: 'center',
             fontSize: 10.5,

@@ -48,6 +48,12 @@ import {
 import { useI18n } from '../../i18n';
 import { renderEndlessPieceSvg } from './EndlessPieceSvg';
 import { BoardSurfaceTexture } from '../visuals/BoardSurfaceTexture';
+import {
+  GateFlowWave,
+  RecessedCellGrid,
+  VaultExitGate,
+  VaultFrameArt,
+} from '../art/VaultFrameArt';
 import { EndlessTopBar } from './EndlessHud';
 import { EndlessTempoBar } from './EndlessTempoBar';
 import { EndlessModeFooter } from './EndlessModeFooter';
@@ -62,7 +68,7 @@ interface ColorExitScreenProps {
   onSpendCoins: (amount: number) => boolean;
   onAddCoins: (amount: number) => void;
   onRecordEndlessProgress: (score: number, exits: number, combo: number) => void;
-  onRescueAd: () => Promise<void>;
+  onRescueAd: () => Promise<boolean>;
   onOpenShop: () => void;
   onOpenLeaderboard: () => void;
   onHaptic: (pattern?: number | number[]) => void;
@@ -132,7 +138,7 @@ export function ColorExitScreen({
   }, []);
 
   const layout = useMemo(() => {
-    const framePad = 18;
+    const framePad = 20;
     const maxSq = Math.min(Math.max(240, container.w - 14), Math.max(240, container.h - 68), 460);
     const cellSize = Math.floor((maxSq - framePad * 2) / MODE_GRID_SIZE);
     const gridPx = cellSize * MODE_GRID_SIZE;
@@ -363,67 +369,18 @@ export function ColorExitScreen({
     const isMatchGate = isOverdrive || (activeColor !== null && COLOR_EXIT_WALLS[wall] === activeColor);
     const isDimmed = activeColor !== null && !isMatchGate;
     const isOpen = isOverdrive || exitReadyWall === wall || gateProximityWall === wall;
-    const isHoriz = wall === 'top' || wall === 'bottom';
-    const shutterOffset = isOpen ? 16 : 0;
-
-    const frameStyle: CSSProperties = {
-      position: 'absolute',
-      pointerEvents: 'none',
-      borderRadius: 99,
-      overflow: 'hidden',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      opacity: isDimmed ? 0.24 : isMatchGate ? 1 : 0.85,
-      transition: 'opacity 140ms ease, box-shadow 160ms ease, transform 140ms ease',
-      background: isOverdrive
-        ? 'linear-gradient(90deg, #06B6D4, #A855F7, #F43F5E, #F59E0B, #10B981)'
-        : col,
-      boxShadow: isOpen || isMatchGate
-        ? `0 0 18px ${isOverdrive ? '#F59E0B' : col}, 0 0 7px #FFFFFF`
-        : `0 0 8px ${col}AA`,
-    };
-
-    const posStyle: CSSProperties =
-      wall === 'top'
-        ? { top: 3, left: 28, right: 28, height: 10 }
-        : wall === 'bottom'
-          ? { bottom: 3, left: 28, right: 28, height: 10 }
-          : wall === 'left'
-            ? { left: 3, top: 28, bottom: 28, width: 10 }
-            : { right: 3, top: 28, bottom: 28, width: 10 };
 
     return (
-      <div
+      <VaultExitGate
         key={wall}
-        data-exit-wall={wall}
-        data-gate-active={isMatchGate ? 'true' : 'false'}
-        data-gate-open={isOpen ? 'true' : 'false'}
-        className={isOverdrive ? 'overdrive-rainbow' : undefined}
-        style={{ ...frameStyle, ...posStyle }}
-      >
-        {/* Sliding dual vault shutters */}
-        <div
-          style={{
-            position: 'absolute',
-            backgroundColor: theme.isDark ? 'rgba(15,23,42,0.55)' : 'rgba(255,255,255,0.45)',
-            transition: 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)',
-            ...(isHoriz
-              ? { left: 0, top: 0, bottom: 0, width: '48%', transform: `translateX(-${shutterOffset}%)` }
-              : { left: 0, right: 0, top: 0, height: '48%', transform: `translateY(-${shutterOffset}%)` }),
-          }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            backgroundColor: theme.isDark ? 'rgba(15,23,42,0.55)' : 'rgba(255,255,255,0.45)',
-            transition: 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)',
-            ...(isHoriz
-              ? { right: 0, top: 0, bottom: 0, width: '48%', transform: `translateX(${shutterOffset}%)` }
-              : { left: 0, right: 0, bottom: 0, height: '48%', transform: `translateY(${shutterOffset}%)` }),
-          }}
-        />
-      </div>
+        wall={wall}
+        color={col}
+        isMatch={isMatchGate}
+        isDimmed={isDimmed}
+        isOpen={isOpen}
+        isOverdrive={isOverdrive}
+        isDark={theme.isDark}
+      />
     );
   };
 
@@ -431,36 +388,7 @@ export function ColorExitScreen({
     const isMatch = isOverdrive || (activeColor !== null && COLOR_EXIT_WALLS[wall] === activeColor);
     if (!activePiece || !isMatch) return null;
     const col = isOverdrive ? '#FDE047' : theme.blocks[COLOR_EXIT_WALLS[wall]].face;
-    const arrowChar = wall === 'top' ? '▲' : wall === 'bottom' ? '▼' : wall === 'left' ? '◀' : '▶';
-    const animVars: CSSProperties =
-      wall === 'top'
-        ? { '--ax0': '0px', '--ay0': '4px', '--ax1': '0px', '--ay1': '-3px' } as CSSProperties
-        : wall === 'bottom'
-          ? { '--ax0': '0px', '--ay0': '-4px', '--ax1': '0px', '--ay1': '3px' } as CSSProperties
-          : wall === 'left'
-            ? { '--ax0': '4px', '--ay0': '0px', '--ax1': '-3px', '--ay1': '0px' } as CSSProperties
-            : { '--ax0': '-4px', '--ay0': '0px', '--ax1': '3px', '--ay1': '0px' } as CSSProperties;
-
-    const pos: CSSProperties =
-      wall === 'top'
-        ? { top: 4, left: 0, right: 0, flexDirection: 'row' }
-        : wall === 'bottom'
-          ? { bottom: 4, left: 0, right: 0, flexDirection: 'row' }
-          : wall === 'left'
-            ? { left: 4, top: 0, bottom: 0, flexDirection: 'column' }
-            : { right: 4, top: 0, bottom: 0, flexDirection: 'column' };
-
-    return (
-      <div
-        key={`arr-${wall}`}
-        className="gate-arrow-flow"
-        style={{ position: 'absolute', display: 'flex', alignItems: 'center', justifyContent: 'space-evenly', pointerEvents: 'none', zIndex: 18, color: col, fontSize: 11, fontWeight: 900, textShadow: '0 0 6px #00000099', ...pos, ...animVars }}
-      >
-        <span>{arrowChar}</span>
-        <span>{arrowChar}</span>
-        <span>{arrowChar}</span>
-      </div>
-    );
+    return <GateFlowWave key={`arr-${wall}`} wall={wall} color={col} cellSize={layout.cellSize} />;
   };
 
   const exitVec = (wall: Wall) =>
@@ -510,16 +438,11 @@ export function ColorExitScreen({
           }}
         >
           <BoardSurfaceTexture surfaceStyle={theme.surfaceStyle} width={layout.framePx} height={layout.framePx} radius={18} isDark={theme.isDark} />
+          <VaultFrameArt size={layout.framePx} radius={18} framePad={layout.framePad} innerRadius={8} theme={theme} />
           {(['top', 'right', 'bottom', 'left'] as const).map(renderVaultGate)}
 
           <div ref={gridRef} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} style={{ position: 'relative', width: layout.gridPx, height: layout.gridPx, borderRadius: 8, backgroundColor: theme.board.cavityBg, boxShadow: `inset 0 3px 8px ${theme.board.cavityShadow}`, overflow: 'hidden', touchAction: 'none' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: `repeat(${MODE_GRID_SIZE}, ${layout.cellSize}px)`, gridTemplateRows: `repeat(${MODE_GRID_SIZE}, ${layout.cellSize}px)` }}>
-              {Array.from({ length: MODE_GRID_SIZE * MODE_GRID_SIZE }).map((_, i) => (
-                <div key={i} style={{ width: layout.cellSize, height: layout.cellSize, padding: 1 }}>
-                  <div style={{ width: '100%', height: '100%', borderRadius: 4, backgroundColor: theme.board.cellSocketBg, border: `1px solid ${theme.board.cellSocketBorder}` }} />
-                </div>
-              ))}
-            </div>
+            <RecessedCellGrid size={MODE_GRID_SIZE} cellSize={layout.cellSize} pad={1} radius={4} theme={theme} />
 
             {(['top', 'right', 'bottom', 'left'] as const).map(renderGateArrows)}
 
@@ -654,6 +577,7 @@ export function ColorExitScreen({
                       distinctOutline: true,
                       riskCountdown: p.riskCountdown,
                       petrifiedTurns: p.petrifiedTurns,
+                      settling: landAnim?.pieceId === p.id && landAnim.kind === 'spring',
                     })}
                   </div>
                 </div>
@@ -741,7 +665,7 @@ export function ColorExitScreen({
           rescueUsed={state.rescueUsed}
           titleOverride={t('endless.jammed')}
           onRescueCoins={() => { if (!onSpendCoins(ENDLESS_RESCUE_COST)) { onOpenShop(); return; } soundEngine.playComboClear(2); setState((s) => applyColorExitRescue(s)); }}
-          onRescueAd={async () => { await onRescueAd(); setState((s) => applyColorExitRescue(s)); }}
+          onRescueAd={async () => { if (!(await onRescueAd())) return; setState((s) => applyColorExitRescue(s)); }}
           onOpenLeaderboard={onOpenLeaderboard}
           onFinishSession={handleFinish}
         />

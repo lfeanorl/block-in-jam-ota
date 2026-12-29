@@ -1,4 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ENABLE_ADMIN_PANEL,
+  ENABLE_EXPERIMENTAL_MODES,
+  ENABLE_OTA_UPDATES,
+} from './config/featureFlags';
 import { getActiveTheme } from './core/ThemeConfig';
 import { GameController, TOTAL_CAMPAIGN_LEVELS, computeUnlockedCampaignLevel } from './core/GameController';
 import { getCampaignMetaList } from './core/LevelGenerator';
@@ -13,9 +18,9 @@ import {
   type DailyMilestone,
   type DailySaveState,
 } from './core/DailyChallenge';
-import { defaultEconomyService, type ShopSku } from './core/EconomyHook';
+import { defaultEconomyService, type PurchaseResult, type ShopSku } from './core/EconomyHook';
 import { soundEngine } from './audio/SoundEngine';
-import type { BoosterType } from './core/types';
+import type { BoosterType, WinRewardSummary } from './core/types';
 import {
   loadPlayerProfile,
   needsNicknameSetup,
@@ -25,7 +30,7 @@ import {
 } from './core/LeaderboardService';
 import { useI18n } from './i18n';
 import { applyOtaUpdate, initOtaUpdater, type OtaUpdateInfo } from './services/otaUpdater';
-import { hydrateFromCloud } from './services/persistenceService';
+import { forceCloudBackupSoon, hydrateFromCloud } from './services/persistenceService';
 import { reloadLanguageFromStorage } from './i18n';
 import { shouldIgnoreBackButton } from './utils/backButtonGuard';
 import {
@@ -35,27 +40,41 @@ import {
   subscribeAnnouncements,
   type AnnouncementRecord,
 } from './services/firebaseService';
-import type { GiftRewardPayload } from './services/adminService';
+import {
+  dequeueMatchingPendingGiftReward,
+  drainPendingGiftRewards,
+  type GiftRewardPayload,
+} from './services/adminService';
 import { registerHardwareBackHandler, syncNativeStatusBar } from './utils/mobileBridge';
 import { AmbientBackground } from './components/AmbientBackground';
 import { SplashScreen } from './components/SplashScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { LevelSelectScreen } from './components/LevelSelectScreen';
 import { EndlessScreen } from './components/EndlessScreen';
-import { ColorExitScreen } from './components/endless/ColorExitScreen';
-import { ColorClashScreen } from './components/endless/ColorClashScreen';
-import { VaultMarathonScreen } from './components/endless/VaultMarathonScreen';
-import { EndlessHubModal } from './components/endless/EndlessHubModal';
-import { ColorTilesScreen } from './components/colorTiles/ColorTilesScreen';
 import { loadColorTilesProgress, type ColorTilesProgress } from './core/colorTiles/colorTilesTypes';
 import { DailyChallengeScreen } from './components/DailyChallengeScreen';
+
+const LazyColorExitScreen = ENABLE_EXPERIMENTAL_MODES
+  ? lazy(() => import('./components/endless/ColorExitScreen').then((m) => ({ default: m.ColorExitScreen })))
+  : null;
+const LazyColorClashScreen = ENABLE_EXPERIMENTAL_MODES
+  ? lazy(() => import('./components/endless/ColorClashScreen').then((m) => ({ default: m.ColorClashScreen })))
+  : null;
+const LazyVaultMarathonScreen = ENABLE_EXPERIMENTAL_MODES
+  ? lazy(() => import('./components/endless/VaultMarathonScreen').then((m) => ({ default: m.VaultMarathonScreen })))
+  : null;
+const LazyEndlessHubModal = ENABLE_EXPERIMENTAL_MODES
+  ? lazy(() => import('./components/endless/EndlessHubModal').then((m) => ({ default: m.EndlessHubModal })))
+  : null;
+const LazyColorTilesScreen = ENABLE_EXPERIMENTAL_MODES
+  ? lazy(() => import('./components/colorTiles/ColorTilesScreen').then((m) => ({ default: m.ColorTilesScreen })))
+  : null;
 import { CampaignGameView } from './components/CampaignGameView';
 import { AppModals } from './components/AppModals';
 import { AchievementToast } from './components/progression/AchievementToast';
 import type { ShopTab } from './components/ShopModal';
 import {
   dailyMissionStore,
-  getLocalDateKey,
   type DailyChestReward,
   type DailyMissionsState,
 } from './core/progression/dailyMissions';
@@ -85,6 +104,50 @@ export function App() {
   const { t } = useI18n();
   const [screen, setScreen] = useState<Screen>('splash');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const showToast = useCallback((msg: string, durationMs = 2500) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToastMsg(msg);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMsg(null);
+      toastTimerRef.current = null;
+    }, durationMs);
+  }, []);
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    };
+  }, []);
+  const [todayKey, setTodayKey] = useState<string>(() => getTodayDateKey());
+  const todayKeyRef = useRef(todayKey);
+  useEffect(() => {
+    todayKeyRef.current = todayKey;
+  }, [todayKey]);
+  useEffect(() => {
+    const syncDate = () => {
+      const next = getTodayDateKey();
+      if (next !== todayKeyRef.current) {
+        todayKeyRef.current = next;
+        setTodayKey(next);
+        dailyMissionStore.ensureDate(next);
+      }
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'visible') syncDate();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('focus', syncDate);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('focus', syncDate);
+    };
+  }, []);
   const lastBackPressRef = useRef(0);
   const [state, setState] = useState(() => controller.getState());
   const [settings, setSettings] = useState<GameSettings>(() => settingsStore.getSettings());
@@ -136,8 +199,10 @@ export function App() {
   const [showOutOfLives, setShowOutOfLives] = useState(false);
   const [starChestReward, setStarChestReward] = useState<StarChestReward | null>(null);
   const [showWinModal, setShowWinModal] = useState(false);
+  const [dailyWinReward, setDailyWinReward] = useState<WinRewardSummary | null>(null);
   const dailyAutoOpenedRef = useRef(false);
   const annAutoOpenedIdsRef = useRef<Set<string>>(new Set());
+  const claimingAnnouncementsRef = useRef<Set<string>>(new Set());
 
   const theme = getActiveTheme(economy.activeThemeId);
 
@@ -173,6 +238,13 @@ export function App() {
             dailyMissionStore.reloadFromStorage();
             achievementStore.reloadFromStorage();
           }
+          const pendingRewards = drainPendingGiftRewards();
+          if (pendingRewards.length > 0) {
+            for (const item of pendingRewards) {
+              economyStore.grantGiftRewards(item.reward);
+            }
+            forceCloudBackupSoon();
+          }
         })
         .catch(() => {});
       return subscribeAnnouncements((list) => {
@@ -199,13 +271,17 @@ export function App() {
 
   const handleClaimAnnouncement = useCallback(
     (ann: AnnouncementRecord) => {
-      if (seenAnnouncementIds.includes(ann.id)) return;
+      if (seenAnnouncementIds.includes(ann.id) || claimingAnnouncementsRef.current.has(ann.id)) {
+        return;
+      }
+      claimingAnnouncementsRef.current.add(ann.id);
       if (ann.rewardCoins > 0 || ann.rewardGems > 0) {
         economyStore.grantGiftRewards({
           coins: ann.rewardCoins,
           gems: ann.rewardGems,
         });
         soundEngine.playWinChord();
+        forceCloudBackupSoon();
       }
       setSeenAnnouncementIds(markAnnouncementSeen(ann.id));
     },
@@ -213,6 +289,7 @@ export function App() {
   );
 
   const handleApplyGiftReward = useCallback((reward: GiftRewardPayload) => {
+    dequeueMatchingPendingGiftReward(reward);
     economyStore.grantGiftRewards({
       coins: reward.coins,
       gems: reward.gems,
@@ -220,13 +297,14 @@ export function App() {
       themeId: reward.themeId,
     });
     soundEngine.playWinChord();
+    forceCloudBackupSoon();
   }, []);
 
   useEffect(() => {
+    if (!ENABLE_OTA_UPDATES) return undefined;
     return initOtaUpdater({
       onUpdatedToast: () => {
-        setToastMsg(t('common.otaUpdated'));
-        window.setTimeout(() => setToastMsg(null), 3000);
+        showToast(t('common.otaUpdated'), 3000);
       },
       onUpdateAvailable: (update) => {
         if (dismissedOtaVersionRef.current !== update.version) {
@@ -252,6 +330,7 @@ export function App() {
       if (showOutOfLives) { setShowOutOfLives(false); return 'handled'; }
       if (starChestReward) { setStarChestReward(null); return 'handled'; }
       if (screen === 'game') {
+        if (state.status === 'won') return 'handled';
         if (shouldIgnoreBackButton(450)) return 'handled';
         setIsPaused((prev) => !prev);
         return 'handled';
@@ -269,14 +348,15 @@ export function App() {
         const now = Date.now();
         if (now - lastBackPressRef.current < 2000) return 'exit';
         lastBackPressRef.current = now;
-        setToastMsg(t('common.exitToast'));
-        window.setTimeout(() => setToastMsg(null), 1900);
+        showToast(t('common.exitToast'), 1900);
         return 'handled';
       }
       return 'handled';
     });
   }, [
     screen,
+    state.status,
+    showToast,
     showSettings,
     showShop,
     showDailyLogin,
@@ -329,12 +409,11 @@ export function App() {
   useEffect(() => {
     if (screen === 'home' && !dailyAutoOpenedRef.current && !needsNickname) {
       dailyAutoOpenedRef.current = true;
-      const tk = getTodayDateKey();
-      if (economyStore.canClaimDailyLogin(tk)) {
+      if (economyStore.canClaimDailyLogin(todayKey)) {
         setShowDailyLogin(true);
       }
     }
-  }, [screen, needsNickname]);
+  }, [screen, needsNickname, todayKey]);
 
   useEffect(() => {
     if (screen === 'game' && state.status === 'won') {
@@ -348,8 +427,29 @@ export function App() {
           const pick = pool[Math.floor(Math.random() * pool.length)];
           economyStore.addCoins(DAILY_FIRST_WIN_COINS);
           economyStore.addBooster(pick, 1);
+          setDailyWinReward({
+            baseCoins: DAILY_FIRST_WIN_COINS,
+            starBonusCoins: 0,
+            totalCoins: DAILY_FIRST_WIN_COINS,
+            gemsEarned: 0,
+            newStars: 0,
+            isReplay: false,
+            boosterEarned: pick,
+          });
+        } else {
+          setDailyWinReward({
+            baseCoins: 0,
+            starBonusCoins: 0,
+            totalCoins: 0,
+            gemsEarned: 0,
+            newStars: 0,
+            isReplay: true,
+          });
         }
+      } else {
+        setDailyWinReward(null);
       }
+      forceCloudBackupSoon();
 
       const timer = window.setTimeout(() => setShowWinModal(true), 550);
       return () => window.clearTimeout(timer);
@@ -357,7 +457,8 @@ export function App() {
     setShowWinModal(false);
   }, [screen, state.status, activeDailyDateKey]);
 
-  const unlockedCampaignLevel = adminUnlockAllLevels
+  const effectiveAdminUnlock = ENABLE_ADMIN_PANEL && adminUnlockAllLevels;
+  const unlockedCampaignLevel = effectiveAdminUnlock
     ? TOTAL_CAMPAIGN_LEVELS
     : computeUnlockedCampaignLevel(state.progress);
 
@@ -378,20 +479,18 @@ export function App() {
   }, [state.progress, unlockedCampaignLevel]);
 
   const maxStars = TOTAL_CAMPAIGN_LEVELS * 3;
-  const todayKey = getTodayDateKey();
   const dailyCompletedToday = dailyState.completedDates.includes(todayKey);
   const dailyLoginReady = economyStore.canClaimDailyLogin(todayKey);
   const nextDailyLoginDay = economyStore.getNextDailyLoginDay(todayKey);
   const spinStatus = economyStore.getSpinStatus(todayKey);
-  const localTodayKey = getLocalDateKey();
-  const unclaimedMissionsCount = dailyMissionStore.getUnclaimedCount(localTodayKey);
+  const unclaimedMissionsCount = dailyMissionStore.getUnclaimedCount(todayKey);
   const unclaimedAchievementsCount = achievementStore.getUnclaimedCount();
   const achievementReady = unclaimedAchievementsCount > 0;
   const adTrackClaimedStep = economyStore.getShopAdTrackStep(todayKey);
 
   const tryStartLevel = useCallback(
     (levelId: number) => {
-      const maxAllowed = adminUnlockAllLevels
+      const maxAllowed = effectiveAdminUnlock
         ? TOTAL_CAMPAIGN_LEVELS
         : computeUnlockedCampaignLevel(controller.getState().progress);
       if (levelId < 1 || levelId > maxAllowed) {
@@ -404,16 +503,17 @@ export function App() {
         return;
       }
       soundEngine.unlock();
-      const started = controller.selectLevel(levelId, adminUnlockAllLevels);
+      const started = controller.selectLevel(levelId, effectiveAdminUnlock);
       if (!started) return;
       setActiveDailyDateKey(null);
+      setDailyWinReward(null);
       setShowWinModal(false);
       setIsPaused(false);
       setShowSettings(false);
       setShowShop(false);
       setScreen('game');
     },
-    [controller, adminUnlockAllLevels]
+    [controller, effectiveAdminUnlock]
   );
 
   const handleStartDaily = useCallback(
@@ -421,6 +521,7 @@ export function App() {
       soundEngine.unlock();
       const dailyLevel = generateDailyLevel(dateKey);
       setActiveDailyDateKey(dateKey);
+      setDailyWinReward(null);
       setShowWinModal(false);
       setIsPaused(false);
       setShowSettings(false);
@@ -433,15 +534,17 @@ export function App() {
 
   const handleAbandonOrGiveUp = useCallback(
     (after: 'restart' | 'levels' | 'home') => {
-      const isDailyFirstTry = Boolean(activeDailyDateKey && activeDailyDateKey === todayKey);
-      if (!isDailyFirstTry && (state.status === 'lost_moves' || state.movesUsed > 0)) {
+      if (state.status === 'won') return;
+      const isDailyVault = Boolean(activeDailyDateKey);
+      if (!isDailyVault && (state.status === 'lost_moves' || state.movesUsed > 0)) {
         economyStore.consumeLife();
         economyStore.resetStreak();
       }
       setIsPaused(false);
       setShowWinModal(false);
+      setDailyWinReward(null);
       if (after === 'restart') {
-        if (!isDailyFirstTry && economyStore.getState().lives <= 0) {
+        if (!isDailyVault && economyStore.getState().lives <= 0) {
           setShowOutOfLives(true);
           setScreen('home');
         } else {
@@ -455,12 +558,12 @@ export function App() {
         setScreen(after);
       }
     },
-    [controller, activeDailyDateKey, todayKey, state.status, state.movesUsed]
+    [controller, activeDailyDateKey, state.status, state.movesUsed]
   );
 
-  const handlePurchaseSku = useCallback(async (sku: ShopSku) => {
+  const handlePurchaseSku = useCallback(async (sku: ShopSku): Promise<PurchaseResult> => {
     const res = await defaultEconomyService.purchase(sku);
-    if (!res.ok) return;
+    if (!res.ok) return res;
     if (res.coinsAdded > 0) economyStore.addCoins(res.coinsAdded);
     if (res.gemsAdded > 0) economyStore.addGems(res.gemsAdded);
     if (res.livesAdded > 0) economyStore.addLife(res.livesAdded);
@@ -470,6 +573,10 @@ export function App() {
     if (!sku.startsWith('ad_')) {
       achievementStore.incrementStat('shopBundlesBought', 1);
     }
+    if (res.coinsAdded > 0 || res.gemsAdded > 0 || Object.keys(res.boostersAdded).length > 0) {
+      forceCloudBackupSoon();
+    }
+    return res;
   }, []);
 
   const handleClaimDailyMission = useCallback(
@@ -569,9 +676,26 @@ export function App() {
           onOpenLevels={() => setScreen('levels')}
           onOpenShop={(tab) => openShop(tab ?? 'themes')}
           onOpenProfile={() => { soundEngine.unlock(); setShowLeaderboard(true); }}
-          onOpenEndless={() => { soundEngine.unlock(); setShowEndlessHub(true); }}
-          onOpenColorTiles={() => { soundEngine.unlock(); setColorTilesInitialMap(false); setScreen('color_tiles'); }}
-          onOpenColorTilesMap={() => { soundEngine.unlock(); setColorTilesInitialMap(true); setScreen('color_tiles'); }}
+          onOpenEndless={() => {
+            soundEngine.unlock();
+            if (ENABLE_EXPERIMENTAL_MODES) {
+              setShowEndlessHub(true);
+            } else {
+              setScreen('endless');
+            }
+          }}
+          onOpenColorTiles={() => {
+            if (!ENABLE_EXPERIMENTAL_MODES) return;
+            soundEngine.unlock();
+            setColorTilesInitialMap(false);
+            setScreen('color_tiles');
+          }}
+          onOpenColorTilesMap={() => {
+            if (!ENABLE_EXPERIMENTAL_MODES) return;
+            soundEngine.unlock();
+            setColorTilesInitialMap(true);
+            setScreen('color_tiles');
+          }}
           onOpenDaily={() => {
             soundEngine.unlock();
             dailyMissionStore.ensureDate();
@@ -584,7 +708,9 @@ export function App() {
           onOpenAnnouncements={() => { soundEngine.unlock(); setShowAnnouncements(true); }}
           onClaimStarChest={handleClaimStarChest}
           onOpenSettings={() => setShowSettings(true)}
-          onSecretAdminTrigger={() => setShowAdminPanel(true)}
+          onSecretAdminTrigger={() => {
+            if (ENABLE_ADMIN_PANEL) setShowAdminPanel(true);
+          }}
         />
       )}
 
@@ -621,9 +747,9 @@ export function App() {
             return isNew;
           }}
           onRecordEndlessProgress={(score, lines, combo) =>
-            economyStore.recordEndlessProgress(score, lines, combo)
+            economyStore.recordEndlessProgress(score, lines, combo, 'classic')
           }
-          onRescueAd={async () => { await handlePurchaseSku('ad_continue'); }}
+          onRescueAd={async () => (await handlePurchaseSku('ad_continue')).ok}
           onOpenShop={() => openShop('boosters')}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
           onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
@@ -631,102 +757,112 @@ export function App() {
         />
       )}
 
-      {screen === 'color_exit' && (
-        <ColorExitScreen
-          theme={theme}
-          economy={economy}
-          skinId={economy.activeSkinId}
-          effectId={economy.activeEffectId}
-          onConsumeBooster={(type) => economyStore.consumeBooster(type)}
-          onSpendCoins={(amt) => economyStore.spendCoins(amt)}
-          onAddCoins={(amt) => economyStore.addCoins(amt)}
-          onRecordEndlessProgress={(score, exits, combo) =>
-            economyStore.recordEndlessProgress(score, exits, combo)
-          }
-          onRescueAd={async () => { await handlePurchaseSku('ad_continue'); }}
-          onOpenShop={() => openShop('boosters')}
-          onOpenLeaderboard={() => setShowLeaderboard(true)}
-          onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
-          onExit={() => setScreen('home')}
-        />
+      {ENABLE_EXPERIMENTAL_MODES && LazyColorExitScreen && screen === 'color_exit' && (
+        <Suspense fallback={null}>
+          <LazyColorExitScreen
+            theme={theme}
+            economy={economy}
+            skinId={economy.activeSkinId}
+            effectId={economy.activeEffectId}
+            onConsumeBooster={(type) => economyStore.consumeBooster(type)}
+            onSpendCoins={(amt) => economyStore.spendCoins(amt)}
+            onAddCoins={(amt) => economyStore.addCoins(amt)}
+            onRecordEndlessProgress={(score, exits, combo) =>
+              economyStore.recordEndlessProgress(score, exits, combo, 'color_exit')
+            }
+            onRescueAd={async () => (await handlePurchaseSku('ad_continue')).ok}
+            onOpenShop={() => openShop('boosters')}
+            onOpenLeaderboard={() => setShowLeaderboard(true)}
+            onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
+            onExit={() => setScreen('home')}
+          />
+        </Suspense>
       )}
 
-      {screen === 'color_clash' && (
-        <ColorClashScreen
-          theme={theme}
-          economy={economy}
-          skinId={economy.activeSkinId}
-          effectId={economy.activeEffectId}
-          onConsumeBooster={(type) => economyStore.consumeBooster(type)}
-          onSpendCoins={(amt) => economyStore.spendCoins(amt)}
-          onAddCoins={(amt) => economyStore.addCoins(amt)}
-          onRecordEndlessProgress={(score, matched, combo) =>
-            economyStore.recordEndlessProgress(score, matched, combo)
-          }
-          onRescueAd={async () => { await handlePurchaseSku('ad_continue'); }}
-          onOpenShop={() => openShop('boosters')}
-          onOpenLeaderboard={() => setShowLeaderboard(true)}
-          onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
-          onExit={() => setScreen('home')}
-        />
+      {ENABLE_EXPERIMENTAL_MODES && LazyColorClashScreen && screen === 'color_clash' && (
+        <Suspense fallback={null}>
+          <LazyColorClashScreen
+            theme={theme}
+            economy={economy}
+            skinId={economy.activeSkinId}
+            effectId={economy.activeEffectId}
+            onConsumeBooster={(type) => economyStore.consumeBooster(type)}
+            onSpendCoins={(amt) => economyStore.spendCoins(amt)}
+            onAddCoins={(amt) => economyStore.addCoins(amt)}
+            onRecordEndlessProgress={(score, matched, combo) =>
+              economyStore.recordEndlessProgress(score, matched, combo, 'color_clash')
+            }
+            onRescueAd={async () => (await handlePurchaseSku('ad_continue')).ok}
+            onOpenShop={() => openShop('boosters')}
+            onOpenLeaderboard={() => setShowLeaderboard(true)}
+            onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
+            onExit={() => setScreen('home')}
+          />
+        </Suspense>
       )}
 
-      {screen === 'vault_marathon' && (
-        <VaultMarathonScreen
-          theme={theme}
-          economy={economy}
-          settings={settings}
-          skinId={economy.activeSkinId}
-          effectId={economy.activeEffectId}
-          onConsumeBooster={(type) => economyStore.consumeBooster(type)}
-          onAddBooster={(type, amount) => economyStore.addBooster(type, amount)}
-          onSpendCoins={(amt) => economyStore.spendCoins(amt)}
-          onAddCoins={(amt) => economyStore.addCoins(amt)}
-          onRecordEndlessProgress={(score, cleared, combo) =>
-            economyStore.recordEndlessProgress(score, cleared, combo)
-          }
-          onRescueAd={async () => { await handlePurchaseSku('ad_continue'); }}
-          onOpenShop={() => openShop('boosters')}
-          onOpenLeaderboard={() => setShowLeaderboard(true)}
-          onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
-          onExit={() => setScreen('home')}
-        />
+      {ENABLE_EXPERIMENTAL_MODES && LazyVaultMarathonScreen && screen === 'vault_marathon' && (
+        <Suspense fallback={null}>
+          <LazyVaultMarathonScreen
+            theme={theme}
+            economy={economy}
+            settings={settings}
+            skinId={economy.activeSkinId}
+            effectId={economy.activeEffectId}
+            onConsumeBooster={(type) => economyStore.consumeBooster(type)}
+            onAddBooster={(type, amount) => economyStore.addBooster(type, amount)}
+            onSpendCoins={(amt) => economyStore.spendCoins(amt)}
+            onAddCoins={(amt) => economyStore.addCoins(amt)}
+            onRecordEndlessProgress={(score, cleared, combo) =>
+              economyStore.recordEndlessProgress(score, cleared, combo, 'vault_marathon')
+            }
+            onRescueAd={async () => (await handlePurchaseSku('ad_continue')).ok}
+            onOpenShop={() => openShop('boosters')}
+            onOpenLeaderboard={() => setShowLeaderboard(true)}
+            onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
+            onExit={() => setScreen('home')}
+          />
+        </Suspense>
       )}
 
-      {screen === 'color_tiles' && (
-        <ColorTilesScreen
-          theme={theme}
-          coins={economy.coins}
-          boosters={{
-            ctExtraMoves: economy.boosters.ctExtraMoves,
-            ctSwap: economy.boosters.ctSwap,
-            ctColorMagnet: economy.boosters.ctColorMagnet,
-          }}
-          progress={colorTilesProgress}
-          unlockAllLevels={adminUnlockAllLevels}
-          initialShowMap={colorTilesInitialMap}
-          onProgressChange={setColorTilesProgress}
-          onAddCoins={(amt) => economyStore.addCoins(amt)}
-          onSpendCoins={(amt) => economyStore.spendCoins(amt)}
-          onConsumeCtBooster={(type) => economyStore.consumeColorTilesBooster(type)}
-          onOpenShop={() => openShop('packs')}
-          onOpenShopForBooster={() => openShop('boosters')}
-          onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
-          onExit={() => setScreen('home')}
-        />
+      {ENABLE_EXPERIMENTAL_MODES && LazyColorTilesScreen && screen === 'color_tiles' && (
+        <Suspense fallback={null}>
+          <LazyColorTilesScreen
+            theme={theme}
+            coins={economy.coins}
+            boosters={{
+              ctExtraMoves: economy.boosters.ctExtraMoves,
+              ctSwap: economy.boosters.ctSwap,
+              ctColorMagnet: economy.boosters.ctColorMagnet,
+            }}
+            progress={colorTilesProgress}
+            unlockAllLevels={effectiveAdminUnlock}
+            initialShowMap={colorTilesInitialMap}
+            onProgressChange={setColorTilesProgress}
+            onAddCoins={(amt) => economyStore.addCoins(amt)}
+            onSpendCoins={(amt) => economyStore.spendCoins(amt)}
+            onConsumeCtBooster={(type) => economyStore.consumeColorTilesBooster(type)}
+            onOpenShop={() => openShop('packs')}
+            onOpenShopForBooster={() => openShop('boosters')}
+            onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
+            onExit={() => setScreen('home')}
+          />
+        </Suspense>
       )}
 
-      {showEndlessHub && (
-        <EndlessHubModal
-          theme={theme}
-          classicBestScore={economy.endlessHighScore}
-          onSelectMode={(mode) => {
-            soundEngine.unlock();
-            setShowEndlessHub(false);
-            setScreen(mode === 'classic' ? 'endless' : mode);
-          }}
-          onClose={() => setShowEndlessHub(false)}
-        />
+      {ENABLE_EXPERIMENTAL_MODES && LazyEndlessHubModal && showEndlessHub && (
+        <Suspense fallback={null}>
+          <LazyEndlessHubModal
+            theme={theme}
+            classicBestScore={economy.endlessHighScore}
+            onSelectMode={(mode) => {
+              soundEngine.unlock();
+              setShowEndlessHub(false);
+              setScreen(mode === 'classic' ? 'endless' : mode);
+            }}
+            onClose={() => setShowEndlessHub(false)}
+          />
+        </Suspense>
       )}
 
       {screen === 'daily' && (
@@ -734,6 +870,7 @@ export function App() {
           theme={theme}
           dailyState={dailyState}
           coins={economy.coins}
+          todayKey={todayKey}
           onStartDaily={handleStartDaily}
           onUnlockPastWithCoins={(dateKey) => {
             if (!economyStore.spendCoins(DAILY_UNLOCK_PAST_COST)) return false;
@@ -741,8 +878,10 @@ export function App() {
             return true;
           }}
           onUnlockPastWithAd={async (dateKey) => {
-            await handlePurchaseSku('ad_life');
+            const res = await handlePurchaseSku('ad_daily_unlock');
+            if (!res.ok) return false;
             dailyStore.unlockPastDate(dateKey);
+            return true;
           }}
           onClaimMilestone={handleClaimDailyMilestone}
           onBack={() => setScreen('home')}
@@ -757,7 +896,9 @@ export function App() {
           settings={settings}
           theme={theme}
           activeDailyDateKey={activeDailyDateKey}
-          onPause={() => setIsPaused(true)}
+          onPause={() => {
+            if (state.status !== 'won') setIsPaused(true);
+          }}
           onOpenShop={() => openShop('boosters')}
         />
       )}
@@ -795,6 +936,7 @@ export function App() {
         seenAnnouncementIds={seenAnnouncementIds}
         showOutOfLives={showOutOfLives}
         showWinModal={showWinModal}
+        dailyWinReward={dailyWinReward}
         starChestReward={starChestReward}
         dailyLoginReady={dailyLoginReady}
         nextDailyLoginDay={nextDailyLoginDay}
@@ -817,11 +959,12 @@ export function App() {
         onClaimAnnouncement={handleClaimAnnouncement}
         onApplyGiftReward={handleApplyGiftReward}
         onManualOtaFound={(update) => {
+          if (!ENABLE_OTA_UPDATES) return;
           dismissedOtaVersionRef.current = null;
           setPendingOtaUpdate(update);
         }}
         onConfirmOtaDownload={async () => {
-          if (!pendingOtaUpdate) {
+          if (!ENABLE_OTA_UPDATES || !pendingOtaUpdate) {
             return { ok: false, isOffline: false, errorMessage: 'No pending update' };
           }
           return applyOtaUpdate(pendingOtaUpdate);

@@ -10,6 +10,7 @@ import {
 import type { GridCoord } from '../../core/types';
 import { renderEndlessPieceSvg } from './EndlessPieceSvg';
 import { BoardSurfaceTexture } from '../visuals/BoardSurfaceTexture';
+import { RecessedCellGrid, VaultFrameArt } from '../art/VaultFrameArt';
 
 interface EndlessBoardProps {
   theme: ThemeDefinition;
@@ -88,6 +89,13 @@ export function EndlessBoard({
         radius={Math.max(14, theme.metrics.frameBorderRadius - 6)}
         isDark={theme.isDark}
       />
+      <VaultFrameArt
+        size={framePx}
+        radius={Math.max(14, theme.metrics.frameBorderRadius - 6)}
+        framePad={framePad}
+        innerRadius={8}
+        theme={theme}
+      />
 
       <div
         ref={gridRef}
@@ -105,30 +113,13 @@ export function EndlessBoard({
           touchAction: 'none',
         }}
       >
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: `repeat(${ENDLESS_GRID_SIZE}, ${cellSize}px)`,
-            gridTemplateRows: `repeat(${ENDLESS_GRID_SIZE}, ${cellSize}px)`,
-          }}
-        >
-          {Array.from({ length: ENDLESS_GRID_SIZE * ENDLESS_GRID_SIZE }).map((_, i) => (
-            <div key={i} style={{ width: cellSize, height: cellSize, padding: 1 }}>
-              <div
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  borderRadius: 4,
-                  backgroundColor: theme.board.cellSocketBg,
-                  border: `1px solid ${theme.board.cellSocketBorder}`,
-                  boxShadow: theme.isDark
-                    ? 'inset 0 1.5px 3px rgba(0,0,0,0.42)'
-                    : 'inset 0 1.5px 3px rgba(35,38,43,0.1)',
-                }}
-              />
-            </div>
-          ))}
-        </div>
+        <RecessedCellGrid
+          size={ENDLESS_GRID_SIZE}
+          cellSize={cellSize}
+          pad={1}
+          radius={4}
+          theme={theme}
+        />
 
         {/* Live Vault Tray Drop Ghost Shadow */}
         {trayGhost &&
@@ -286,7 +277,9 @@ export function EndlessBoard({
             }}
           >
             <div className={landAnim?.pieceId === p.id ? 'piece-land-spring' : undefined}>
-              {renderEndlessPieceSvg(p, cellSize, theme, skinId, draggingBoardId === p.id)}
+              {renderEndlessPieceSvg(p, cellSize, theme, skinId, draggingBoardId === p.id, {
+                settling: landAnim?.pieceId === p.id,
+              })}
             </div>
           </div>
         ))}

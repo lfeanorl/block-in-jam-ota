@@ -2,6 +2,13 @@ import type { LevelConfig, WinRewardSummary } from '../core/types';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import { TOTAL_LEVELS } from '../core/LevelGenerator';
 import { useI18n } from '../i18n';
+import {
+  CoinIcon,
+  GemIcon,
+  MetallicStar3D,
+  StreakFlameIcon,
+  VictoryBurstOverlay,
+} from './art/UiIllustrationKit';
 
 interface WinModalProps {
   level: LevelConfig;
@@ -25,7 +32,8 @@ export function WinModal({
   onReplay,
 }: WinModalProps) {
   const { t } = useI18n();
-  const isFinalLevel = level.id >= TOTAL_LEVELS;
+  const isDailyLevel = level.id > TOTAL_LEVELS;
+  const isFinalLevel = level.id === TOTAL_LEVELS;
 
   return (
     <div
@@ -52,16 +60,19 @@ export function WinModal({
           maxWidth: 350,
           borderRadius: 26,
           backgroundColor: theme.surface.modalCard,
-          border: '2px solid #FFFFFF',
+          border: `2px solid ${theme.surface.modalBorder}`,
           padding: 24,
-          boxShadow: `0 7px 0 ${theme.surface.modalLip}, 0 26px 56px rgba(35,38,43,0.28)`,
+          boxShadow: `0 7px 0 ${theme.surface.modalLip}, 0 26px 56px rgba(35,38,43,0.34)`,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           textAlign: 'center',
           gap: 11,
+          position: 'relative',
+          overflow: 'hidden',
         }}
       >
+        <VictoryBurstOverlay accent={theme.mechanics.starFilled} />
         <div
           style={{
             padding: '4px 12px',
@@ -72,42 +83,35 @@ export function WinModal({
             fontSize: 11.5,
             fontWeight: 900,
             letterSpacing: '0.06em',
+            position: 'relative',
+            zIndex: 1,
           }}
         >
           {t('win.full')}
         </div>
 
-        <div data-earned-stars={stars} style={{ display: 'flex', gap: 10, fontSize: 36, lineHeight: 1 }}>
+        <div data-earned-stars={stars} style={{ display: 'flex', alignItems: 'flex-end', gap: 10, paddingTop: 6, position: 'relative', zIndex: 1 }}>
           {[1, 2, 3].map((n) => (
             <span
               key={n}
               className="star-pop"
               style={{
                 animationDelay: `${n * 90}ms`,
-                color: n <= stars
-                  ? theme.mechanics.starFilled
-                  : theme.isDark
-                    ? 'rgba(148,163,184,0.42)'
-                    : '#B4AEA2',
-                WebkitTextStroke: n <= stars
-                  ? 'none'
-                  : theme.isDark
-                    ? '1.2px rgba(255,255,255,0.28)'
-                    : '1.2px rgba(35,38,43,0.25)',
-                textShadow: n <= stars ? `0 3px 0 ${theme.mechanics.starFilledLip}` : 'none',
+                transform: n === 2 ? 'translateY(-6px)' : undefined,
+                display: 'inline-flex',
               }}
             >
-              ★
+              <MetallicStar3D filled={n <= stars} size={n === 2 ? 52 : 42} />
             </span>
           ))}
         </div>
 
-        <h2 style={{ fontSize: 21, fontWeight: 900, color: theme.text.primary }}>
-          {isFinalLevel ? t('win.final') : t('win.done', { id: level.id })}
+        <h2 style={{ fontSize: 21, fontWeight: 900, color: theme.text.primary, position: 'relative', zIndex: 1 }}>
+          {isDailyLevel ? t('topbar.dailyVault') : isFinalLevel ? t('win.final') : t('win.done', { id: level.id })}
         </h2>
 
-        {/* Coin & Gem Reward Summary */}
-        {reward && (reward.totalCoins > 0 || reward.gemsEarned > 0) && (
+        {/* Coin, Gem & Booster Reward Summary */}
+        {reward && (reward.totalCoins > 0 || reward.gemsEarned > 0 || Boolean(reward.boosterEarned)) && (
           <div
             data-testid="win-coin-reward"
             style={{
@@ -119,9 +123,12 @@ export function WinModal({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              gap: 8,
               fontSize: 12.5,
               fontWeight: 800,
               color: theme.isDark ? theme.mechanics.coinGold : '#9A6305',
+              position: 'relative',
+              zIndex: 1,
             }}
           >
             <span>
@@ -133,16 +140,27 @@ export function WinModal({
                     ? t('win.starBonus', { base: reward.baseCoins, bonus: reward.starBonusCoins })
                     : t('win.vaultReward')}
             </span>
-            <span style={{ fontSize: 14.5, fontWeight: 900, display: 'flex', gap: 6 }}>
-              {reward.totalCoins > 0 && <span>+{reward.totalCoins} ●</span>}
+            <span style={{ fontSize: 14, fontWeight: 900, display: 'inline-flex', alignItems: 'center', gap: 7, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              {reward.totalCoins > 0 && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                  +{reward.totalCoins} <CoinIcon size={15} />
+                </span>
+              )}
               {reward.gemsEarned > 0 && (
-                <span style={{ color: '#0EA5B7' }}>+{reward.gemsEarned} 💎</span>
+                <span style={{ color: '#0EA5B7', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                  +{reward.gemsEarned} <GemIcon size={15} />
+                </span>
+              )}
+              {reward.boosterEarned && (
+                <span style={{ color: theme.text.success, fontSize: 12, whiteSpace: 'nowrap' }}>
+                  +1 {t(`booster.${reward.boosterEarned}`)}
+                </span>
               )}
             </span>
           </div>
         )}
 
-        <div style={{ display: 'flex', gap: 8, width: '100%' }}>
+        <div style={{ display: 'flex', gap: 8, width: '100%', position: 'relative', zIndex: 1 }}>
           <div
             style={{
               flex: 1,
@@ -165,8 +183,8 @@ export function WinModal({
             }}
           >
             <div style={{ fontSize: 10, fontWeight: 700, color: theme.text.secondary }}>{t('win.streak')}</div>
-            <div style={{ fontSize: 18, fontWeight: 900, color: theme.text.success }}>
-              {streak}🔥
+            <div style={{ fontSize: 18, fontWeight: 900, color: theme.text.success, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
+              {streak} <StreakFlameIcon size={16} />
             </div>
           </div>
         </div>
@@ -185,6 +203,8 @@ export function WinModal({
             color: '#FFFFFF',
             fontSize: 15,
             fontWeight: 900,
+            position: 'relative',
+            zIndex: 1,
           }}
         >
           {isFinalLevel ? t('win.playAgain') : t('win.next')}
@@ -203,6 +223,8 @@ export function WinModal({
             color: theme.text.secondary,
             fontSize: 13,
             fontWeight: 800,
+            position: 'relative',
+            zIndex: 1,
           }}
         >
           {t('win.replay')}

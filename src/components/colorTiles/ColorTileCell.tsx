@@ -1,8 +1,11 @@
+// BLOCK IN JAM — 2.5D ceramic/enamel color tile cells with fused seam glints
 import type { TileColorId } from '../../core/colorTiles/colorTilesTypes';
 import type { ThemeDefinition } from '../../core/ThemeConfig';
+import { CeramicSymbol, ObstacleArt } from '../art/CeramicTileArt';
 
 interface TileVisualSpec {
   face: string;
+  mid: string;
   gradEnd: string;
   lip: string;
   border: string;
@@ -13,6 +16,7 @@ interface TileVisualSpec {
 export const TILE_VISUALS: Record<TileColorId, TileVisualSpec> = {
   1: {
     face: '#FCD34D',
+    mid: '#F8BA2C',
     gradEnd: '#F59E0B',
     lip: '#B45309',
     border: '#FFFBEB',
@@ -21,6 +25,7 @@ export const TILE_VISUALS: Record<TileColorId, TileVisualSpec> = {
   },
   2: {
     face: '#FB7185',
+    mid: '#EE4767',
     gradEnd: '#E11D48',
     lip: '#9F1239',
     border: '#FFF1F2',
@@ -29,6 +34,7 @@ export const TILE_VISUALS: Record<TileColorId, TileVisualSpec> = {
   },
   3: {
     face: '#60A5FA',
+    mid: '#4284F2',
     gradEnd: '#2563EB',
     lip: '#1E40AF',
     border: '#EFF6FF',
@@ -37,6 +43,7 @@ export const TILE_VISUALS: Record<TileColorId, TileVisualSpec> = {
   },
   4: {
     face: '#FB923C',
+    mid: '#F27524',
     gradEnd: '#EA580C',
     lip: '#9A3412',
     border: '#FFF7ED',
@@ -45,6 +52,7 @@ export const TILE_VISUALS: Record<TileColorId, TileVisualSpec> = {
   },
   5: {
     face: '#34D399',
+    mid: '#1DB481',
     gradEnd: '#059669',
     lip: '#065F46',
     border: '#ECFDF5',
@@ -53,6 +61,7 @@ export const TILE_VISUALS: Record<TileColorId, TileVisualSpec> = {
   },
   6: {
     face: '#C084FC',
+    mid: '#9E5FF5',
     gradEnd: '#7C3AED',
     lip: '#5B21B6',
     border: '#FAF5FF',
@@ -60,36 +69,6 @@ export const TILE_VISUALS: Record<TileColorId, TileVisualSpec> = {
     symbolColor: '#FFFFFF',
   },
 };
-
-function renderSymbol(color: TileColorId, fill: string) {
-  switch (color) {
-    case 1:
-      // Yellow: Filled Square
-      return <rect x="11" y="11" width="14" height="14" rx="2.5" fill={fill} />;
-    case 2:
-      // Red: Hollow Ring
-      return <circle cx="18" cy="18" r="8" fill="none" stroke={fill} strokeWidth="3.4" />;
-    case 3:
-      // Blue: Filled Circle
-      return <circle cx="18" cy="18" r="8.2" fill={fill} />;
-    case 4:
-      // Orange: Geometric Hourglass SVG
-      return (
-        <g fill={fill}>
-          <polygon points="10.5,9.5 25.5,9.5 18,18" />
-          <polygon points="18,18 25.5,26.5 10.5,26.5" />
-          <rect x="9.5" y="8" width="17" height="2.4" rx="1.2" />
-          <rect x="9.5" y="25.6" width="17" height="2.4" rx="1.2" />
-        </g>
-      );
-    case 5:
-      // Green: Filled Diamond
-      return <polygon points="18,8.5 27,18 18,27.5 9,18" fill={fill} />;
-    case 6:
-      // Purple: Filled Triangle
-      return <polygon points="18,8.5 27.5,25.5 8.5,25.5" fill={fill} />;
-  }
-}
 
 export interface TileLinkFlags {
   up: boolean;
@@ -109,7 +88,7 @@ export function ColorTileGlyph({
 }) {
   const v = TILE_VISUALS[color];
   const radius = Math.max(8, Math.round(size * 0.22));
-  const flatR = 3;
+  const flatR = 0;
   const lipH = Math.max(3, Math.round(size * 0.085));
   const iconPx = Math.round(size * 0.62);
   const up = links?.up ?? false;
@@ -117,6 +96,10 @@ export function ColorTileGlyph({
   const left = links?.left ?? false;
   const right = links?.right ?? false;
   const bCol = `${v.border}AA`;
+  const isConnected = up || down || left || right;
+  const bgGradient = isConnected
+    ? `linear-gradient(180deg, ${v.mid}, ${v.mid})`
+    : `radial-gradient(120% 90% at 28% 16%, rgba(255,255,255,0.52), rgba(255,255,255,0) 44%), linear-gradient(165deg, ${v.face}, ${v.gradEnd})`;
 
   return (
     <div
@@ -128,7 +111,7 @@ export function ColorTileGlyph({
         borderTopRightRadius: up || right ? flatR : radius,
         borderBottomLeftRadius: down || left ? flatR : radius,
         borderBottomRightRadius: down || right ? flatR : radius,
-        background: `linear-gradient(165deg, ${v.face}, ${v.gradEnd})`,
+        background: bgGradient,
         borderStyle: 'solid',
         borderColor: bCol,
         borderTopWidth: up ? 0 : 1.5,
@@ -136,8 +119,8 @@ export function ColorTileGlyph({
         borderLeftWidth: left ? 0 : 1.5,
         borderRightWidth: right ? 0 : 1.5,
         boxShadow: down
-          ? '0 4px 10px rgba(0,0,0,0.16), inset 0 1px 0 rgba(255,255,255,0.22)'
-          : `0 ${lipH}px 0 ${v.lip}, 0 6px 12px rgba(0,0,0,0.22), inset 0 2px 0 rgba(255,255,255,${up ? 0.18 : 0.52})`,
+          ? 'inset 0 1px 0 rgba(255,255,255,0.18)'
+          : `0 ${lipH}px 0 ${v.lip}, 0 ${lipH + 3}px 6px rgba(0,0,0,0.22), inset 0 2px 0 rgba(255,255,255,${up ? 0.14 : 0.56}), inset 0 -2px 0 rgba(0,0,0,0.12)`,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -154,23 +137,58 @@ export function ColorTileGlyph({
             top: 2,
             height: '22%',
             borderRadius: 99,
-            background: 'linear-gradient(180deg, rgba(255,255,255,0.45), rgba(255,255,255,0))',
+            background: 'linear-gradient(180deg, rgba(255,255,255,0.48), rgba(255,255,255,0))',
             pointerEvents: 'none',
           }}
         />
       )}
-      <svg
-        width={iconPx}
-        height={iconPx}
-        viewBox="0 0 36 36"
-        style={{
-          filter: 'drop-shadow(0 1.5px 2px rgba(0,0,0,0.24))',
-          pointerEvents: 'none',
-        }}
-        aria-hidden="true"
-      >
-        {renderSymbol(color, v.symbolColor)}
-      </svg>
+      {!up && !left && (
+        <div
+          style={{
+            position: 'absolute',
+            left: 5,
+            top: 4,
+            width: Math.max(8, size * 0.28),
+            height: Math.max(4, size * 0.12),
+            borderRadius: 99,
+            transform: 'rotate(-16deg)',
+            background: 'linear-gradient(180deg, rgba(255,255,255,0.68), rgba(255,255,255,0))',
+            pointerEvents: 'none',
+          }}
+        />
+      )}
+
+      {/* Single subtle fused-seam glint on right/down shared edges (avoids double-stacking) */}
+      {down && (
+        <div
+          className="ta-seam-glint"
+          style={{
+            position: 'absolute',
+            bottom: 0,
+            left: 0,
+            right: 0,
+            height: 1.5,
+            background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.85), transparent)',
+            pointerEvents: 'none',
+          }}
+        />
+      )}
+      {right && (
+        <div
+          className="ta-seam-glint"
+          style={{
+            position: 'absolute',
+            right: 0,
+            top: 0,
+            bottom: 0,
+            width: 1.5,
+            background: 'linear-gradient(180deg, transparent, rgba(255,255,255,0.85), transparent)',
+            pointerEvents: 'none',
+          }}
+        />
+      )}
+
+      <CeramicSymbol color={color} size={iconPx} />
     </div>
   );
 }
@@ -182,34 +200,18 @@ export function ObstacleTileCell({
   size: number;
   theme: ThemeDefinition;
 }) {
-  const radius = Math.max(7, Math.round(size * 0.2));
-  const lipH = Math.max(3, Math.round(size * 0.08));
   return (
     <div
       data-ct-obstacle="true"
       style={{
         width: '100%',
         height: '100%',
-        borderRadius: radius,
-        background: theme.isDark
-          ? 'linear-gradient(160deg, #475569, #1E293B)'
-          : 'linear-gradient(160deg, #78716C, #57534E)',
-        border: `1.5px solid ${theme.isDark ? '#64748B' : '#A8A29E'}`,
-        boxShadow: `0 ${lipH}px 0 ${theme.isDark ? '#0F172A' : '#44403C'}, inset 0 2px 0 rgba(255,255,255,0.2)`,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      <div
-        style={{
-          width: '46%',
-          height: '46%',
-          borderRadius: 5,
-          backgroundColor: theme.isDark ? 'rgba(15,23,42,0.45)' : 'rgba(28,25,23,0.28)',
-          border: '1px solid rgba(255,255,255,0.16)',
-        }}
-      />
+      <ObstacleArt size={size} theme={theme} />
     </div>
   );
 }

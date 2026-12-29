@@ -10,7 +10,7 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { getFirebaseDb, toMillis } from './firebaseService';
+import { getAdminFirebaseDb, toMillis } from './firebaseService';
 import { APP_VERSION } from '../utils/appVersion';
 
 export interface AdminOverviewStats {
@@ -31,7 +31,7 @@ export interface AdminPlayerRecord {
 }
 
 export async function fetchAdminOverviewStats(): Promise<AdminOverviewStats> {
-  const db = getFirebaseDb();
+  const db = getAdminFirebaseDb();
   if (!db) {
     return {
       totalPlayers: 0,
@@ -44,8 +44,8 @@ export async function fetchAdminOverviewStats(): Promise<AdminOverviewStats> {
 
   const [playersCountSnap, keysSnap, annSnap] = await Promise.all([
     getCountFromServer(collection(db, 'leaderboard')),
-    getDocs(collection(db, 'gift_keys')),
-    getDocs(collection(db, 'announcements')),
+    getDocs(query(collection(db, 'gift_keys'), limit(100))),
+    getDocs(query(collection(db, 'announcements'), limit(100))),
   ]);
 
   let activeKeys = 0;
@@ -70,10 +70,11 @@ export async function fetchAdminOverviewStats(): Promise<AdminOverviewStats> {
   };
 }
 
-export async function listLeaderboardPlayersAdmin(maxRows = 200): Promise<AdminPlayerRecord[]> {
-  const db = getFirebaseDb();
+export async function listLeaderboardPlayersAdmin(maxRows = 100): Promise<AdminPlayerRecord[]> {
+  const db = getAdminFirebaseDb();
   if (!db) return [];
-  const q = query(collection(db, 'leaderboard'), orderBy('score', 'desc'), limit(maxRows));
+  const safeLimit = Math.min(100, Math.max(1, Math.floor(maxRows)));
+  const q = query(collection(db, 'leaderboard'), orderBy('score', 'desc'), limit(safeLimit));
   const snap = await getDocs(q);
   return snap.docs.map((d) => {
     const data = d.data();
@@ -89,7 +90,7 @@ export async function listLeaderboardPlayersAdmin(maxRows = 200): Promise<AdminP
 }
 
 export async function resetLeaderboardScoreAdmin(uid: string): Promise<void> {
-  const db = getFirebaseDb();
+  const db = getAdminFirebaseDb();
   if (!db) throw new Error('unconfigured');
   await updateDoc(doc(db, 'leaderboard', uid), {
     score: 0,
@@ -98,13 +99,13 @@ export async function resetLeaderboardScoreAdmin(uid: string): Promise<void> {
 }
 
 export async function deleteLeaderboardPlayerAdmin(uid: string): Promise<void> {
-  const db = getFirebaseDb();
+  const db = getAdminFirebaseDb();
   if (!db) throw new Error('unconfigured');
   await deleteDoc(doc(db, 'leaderboard', uid));
 }
 
 export async function setAnnouncementActiveAdmin(id: string, active: boolean): Promise<void> {
-  const db = getFirebaseDb();
+  const db = getAdminFirebaseDb();
   if (!db) throw new Error('unconfigured');
   await updateDoc(doc(db, 'announcements', id), { active });
 }

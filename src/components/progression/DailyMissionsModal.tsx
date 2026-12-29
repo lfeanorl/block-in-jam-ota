@@ -10,6 +10,12 @@ import {
 } from '../../core/progression/dailyMissions';
 import type { ThemeDefinition } from '../../core/ThemeConfig';
 import { useI18n } from '../../i18n';
+import {
+  ClockTimerIcon,
+  MissionSlotIcon,
+  RewardChestIcon,
+  VaultCalendarIcon,
+} from '../art/UiIllustrationKit';
 
 interface DailyMissionsModalProps {
   theme: ThemeDefinition;
@@ -114,10 +120,13 @@ export function DailyMissionsModal({
                   backgroundColor: theme.surface.button,
                   padding: '2px 7px',
                   borderRadius: 999,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
                   whiteSpace: 'nowrap',
                 }}
               >
-                ⏱ {t('dm.resetsIn', { time: formatCountdownHMS(countdownSec) })}
+                <ClockTimerIcon size={12} /> {t('dm.resetsIn', { time: formatCountdownHMS(countdownSec) })}
               </span>
             </div>
           </div>
@@ -173,7 +182,8 @@ export function DailyMissionsModal({
               width: '100%',
               height: 8,
               borderRadius: 99,
-              backgroundColor: theme.board.cavityBg,
+              backgroundColor: theme.surface.button,
+              border: `1px solid ${theme.surface.panelBorder}`,
               overflow: 'hidden',
             }}
           >
@@ -218,7 +228,7 @@ export function DailyMissionsModal({
                 textAlign: 'left',
               }}
             >
-              <span style={{ fontSize: 18, flexShrink: 0 }}>{chest2Claimed ? '✅' : '🎁'}</span>
+              <RewardChestIcon tier="mid" state={chest2Claimed ? 'open' : chest2Ready ? 'ready' : 'closed'} size={30} />
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 10, fontWeight: 900, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {t('dm.chest2')}
@@ -258,7 +268,7 @@ export function DailyMissionsModal({
                 textAlign: 'left',
               }}
             >
-              <span style={{ fontSize: 18, flexShrink: 0 }}>{chest4Claimed ? '✅' : '👑'}</span>
+              <RewardChestIcon tier="grand" state={chest4Claimed ? 'open' : chest4Ready ? 'ready' : 'closed'} size={30} />
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 10, fontWeight: 900, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {t('dm.chest4')}
@@ -338,15 +348,15 @@ export function DailyMissionsModal({
                     width: 38,
                     height: 38,
                     borderRadius: 11,
-                    backgroundColor: theme.board.cavityBg,
+                    backgroundColor: theme.surface.button,
+                    border: `1px solid ${theme.surface.panelBorder}`,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    fontSize: 18,
                     flexShrink: 0,
                   }}
                 >
-                  {def.icon}
+                  <MissionSlotIcon slot={def.slot} size={24} />
                 </div>
 
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
@@ -362,7 +372,7 @@ export function DailyMissionsModal({
                         flex: 1,
                         height: 6,
                         borderRadius: 99,
-                        backgroundColor: theme.board.cavityBg,
+                        backgroundColor: theme.surface.button,
                         overflow: 'hidden',
                       }}
                     >
@@ -407,8 +417,9 @@ export function DailyMissionsModal({
                       ? 'linear-gradient(180deg, #10B981, #059669)'
                       : claimed
                         ? theme.mechanics.ledActive
-                        : theme.board.cavityBg,
-                    color: ready || claimed ? '#FFFFFF' : theme.text.secondary,
+                        : theme.surface.button,
+                    border: ready || claimed ? 'none' : `1px solid ${theme.surface.panelBorder}`,
+                    color: ready || claimed ? '#FFFFFF' : theme.text.primary,
                     fontSize: 10.2,
                     fontWeight: 900,
                     cursor: ready ? 'pointer' : 'default',
@@ -455,10 +466,15 @@ export function DailyMissionsModal({
             fontSize: 11.8,
             fontWeight: 900,
             color: theme.text.primary,
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
             flexShrink: 0,
           }}
         >
-          📅 {t('dm.dailyVaultBtn')}
+          <VaultCalendarIcon size={16} />
+          {t('dm.dailyVaultBtn')}
         </button>
       </div>
     </div>

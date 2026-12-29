@@ -24,13 +24,14 @@ import {
 } from './GateSystem';
 import { TOTAL_LEVELS, computeNextHint, getLevelById } from './LevelGenerator';
 import { economyStore, getStreakBonus, type EconomyStore } from './EconomyStore';
-import { notifyLocalSaveWrite } from '../services/persistenceService';
+import { notifyLocalSaveWrite, wipeAllSavedData } from '../services/persistenceService';
 import { achievementStore } from './progression/achievements';
 import { dailyMissionStore } from './progression/dailyMissions';
 
 const STORAGE_KEY = 'pack_in_progress_v1';
 
 export const TOTAL_CAMPAIGN_LEVELS = TOTAL_LEVELS;
+export const MAX_UNDO_STACK_SIZE = 50;
 
 const DEFAULT_PROGRESS: SavedProgress = {
   lastLevelId: 1,
@@ -170,7 +171,8 @@ export class GameController {
       movesUsed: 0,
       undosUsed: 0,
       effectiveMoveLimit,
-      streakBonusLabel: streakBonus.label,
+      streakBonusKey: streakBonus.labelKey,
+      streakBonusExtraMoves: streakBonus.extraMoves,
       activeHint: null,
       hintMessage: null,
       status: 'playing',
@@ -354,7 +356,10 @@ export class GameController {
       movesUsed: this.state.movesUsed,
       lastAction,
     };
-    return [...this.state.undoStack, snap];
+    const next = [...this.state.undoStack, snap];
+    return next.length > MAX_UNDO_STACK_SIZE
+      ? next.slice(next.length - MAX_UNDO_STACK_SIZE)
+      : next;
   }
 
   pullFromGate(gateId: string): PullActionResult {
@@ -511,7 +516,7 @@ export class GameController {
    * BOOSTER 1: Undo (restores full snapshot including heldPiece, ice, counters, plates).
    */
   undo(): { performed: boolean; needsShop: boolean } {
-    if (this.state.undoStack.length === 0 || this.state.status === 'won') {
+    if (this.state.undoStack.length === 0 || this.state.status !== 'playing') {
       return { performed: false, needsShop: false };
     }
 
@@ -582,7 +587,7 @@ export class GameController {
   holdPickupPiece(pieceId: string): boolean {
     if (this.state.status !== 'playing' || this.state.heldPiece !== null) return false;
     const piece = this.state.placedPieces.find((p) => p.id === pieceId);
-    if (!piece || (piece.iceCount ?? 0) > 0) return false;
+    if (!piece || (piece.iceCount ?? 0) > 0 || Boolean(piece.axisLock)) return false;
     if (!this.economy.consumeBooster('hold')) return false;
 
     const nextPlaced = this.state.placedPieces.filter((p) => p.id !== pieceId);
@@ -607,16 +612,21 @@ export class GameController {
     const held = this.state.heldPiece;
     if (!held || this.state.status !== 'playing') return false;
 
-    const valid = findValidDropPositions(
+    const rawValid = findValidDropPositions(
       this.state.level.gridSize,
       held.shapeId,
       this.state.placedPieces,
       this.state.level.pillars
     );
+    const valid = held.axisLock === 'horizontal'
+      ? rawValid.filter((pos) => pos.y === held.y)
+      : held.axisLock === 'vertical'
+        ? rawValid.filter((pos) => pos.x === held.x)
+        : rawValid;
     if (valid.length === 0) {
       this.state = {
         ...this.state,
-        hintMessage: 'Kutuda bu blok için uygun boş yer yok!',
+        hintMessage: 'hint.noHoldSpace',
       };
       this.emit();
       return false;
@@ -717,6 +727,15 @@ export class GameController {
     if (this.state.status !== 'playing') {
       return { shown: false, needsUndo: false, needsShop: false };
     }
+    if (this.state.heldPiece !== null) {
+      this.state = {
+        ...this.state,
+        activeHint: null,
+        hintMessage: 'hint.placeHeldFirst',
+      };
+      this.emit();
+      return { shown: false, needsUndo: false, needsShop: false };
+    }
     if (this.state.activeHint) {
       return { shown: true, needsUndo: false, needsShop: false };
     }
@@ -733,7 +752,7 @@ export class GameController {
       this.state = {
         ...this.state,
         activeHint: null,
-        hintMessage: 'Önce Geri Al kullan',
+        hintMessage: 'hint.undoFirst',
       };
       this.emit();
       return { shown: false, needsUndo: true, needsShop: false };
@@ -793,7 +812,10 @@ export class GameController {
     this.emit();
   }
 
-  resetProgress(): void {
+  resetProgress(options?: { wipeAll?: boolean }): void {
+    if (options?.wipeAll) {
+      void wipeAllSavedData();
+    }
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.removeItem(STORAGE_KEY);

@@ -2,70 +2,80 @@
 
 Compact index of the codebase for low-token navigation. Read this file first before inspecting source files.
 
+## Config, Docs & Scripts
+- `src/config/featureFlags.ts` — Compile-time flags: `ENABLE_EXPERIMENTAL_MODES` (default `false`), `ENABLE_ADMIN_PANEL` (default `false`), `ENABLE_OTA_UPDATES` (default `true`).
+- `src/config/firebaseConfig.ts` — Firebase Web SDK client config & founder admin email.
+- `scripts/verify-game.ts` — `v1.0.5` solver/level, endless, color-tiles, missions/achievements, sound & 18-theme WCAG AA verification.
+- `scripts/verify-i18n.ts` — 6-locale key parity, non-empty value, placeholder & core-referenced key verifier.
+- `scripts/verify-core.ts` — Core A1/A2 tests: `EconomyStore`, `GameController`, `LeaderboardService`, `EconomyHook`, `persistenceService` merge & `adminService` gift queue.
+- `CHANGELOG.md` — Release history (`v1.0.0`–`v1.0.6` Phase 0 notes).
+
 ## Source Layout (`src/`)
-- `src/App.tsx` — Root screen router (`splash`, `home`, `levels`, `game`, `endless`, `color_exit`, `color_clash`, `vault_marathon`, `color_tiles`, `daily`), `openShop(tab)` deep-linking, OTA/back button wiring, economy timers.
+- `src/App.tsx` — Root router (`splash`, `home`, `levels`, `game`, `endless`, `daily` + flag-gated lazy experimental screens), OTA/back button wiring, economy timers.
 - `src/main.tsx` — React root mount & CSS entry.
 - `src/index.css` — Global tactile/acrylic animations, ambient keyframes, reset rules.
-- `src/audio/SoundEngine.ts` — Backward-compatible facade over the procedural Web Audio studio engine (no external audio assets).
-- `src/audio/proSoundEngine.ts` — Master chain (`lowshelf`/`highshelf` warmth + `DynamicsCompressorNode`), cached white/warm noise buffers, auto-unlock & rate limiter.
+- `src/styles/tactileArt.css` — GPU-composited tactile acrylic, vault gate, ceramic tile, logo sheen & victory burst keyframes.
+- `src/audio/SoundEngine.ts` — Backward-compatible facade over the procedural Web Audio studio engine.
+- `src/audio/proSoundEngine.ts` — Master chain (`lowshelf`/`highshelf` warmth + `DynamicsCompressorNode`), noise buffers, auto-unlock & rate limiter.
 - `src/audio/soundProfiles.ts` — 18 multi-layered tactile acrylic/ceramic/vault sound synthesis profiles with ±3% micro pitch/filter jitter.
-- `src/config/firebaseConfig.ts` — Firebase Web SDK client config & founder admin email.
 - `src/services/firebaseService.ts` — Silent anonymous auth, Firestore client, live `announcements` listener & seen-ID storage.
-- `src/services/persistenceService.ts` — Dual-layer `localStorage` + `IndexedDB` + Firestore `playerSaves/{uid}` backup, additive non-destructive merge & auto-hydration.
+- `src/services/persistenceService.ts` — Dual-layer `localStorage` + `IndexedDB` + Firestore `playerSaves/{uid}` backup, additive merge & auto-hydration.
 - `src/services/adminService.ts` — Admin RBAC auth, announcements CRUD, gift key generator/CRUD & atomic redemption transaction.
 - `src/services/adminStatsService.ts` — Admin overview KPIs, player management (reset/delete), and announcement active toggles.
-- `src/services/otaUpdater.ts` — Controlled `@capgo/capacitor-updater` ZIP OTA checker (`notifyAppReady`, offline-safe manual/confirmed updates; never clears `localStorage`).
+- `src/services/otaUpdater.ts` — Controlled `@capgo/capacitor-updater` ZIP OTA checker (`notifyAppReady`, offline-safe; never clears `localStorage`).
 - `src/utils/mobileBridge.ts` — Capacitor Android StatusBar sync & hardware back button bridge.
 - `src/utils/backButtonGuard.ts` — Active-drag & 450ms post-touch Android edge-back suppression guard.
 - `src/utils/appVersion.ts` — Exported `APP_VERSION` helper bound to Vite `__APP_VERSION__`.
-- `src/utils/secretAdminTrigger.ts` — Easy hidden admin trigger (2s long-press or 3 calm taps).
-- `src/i18n/index.ts` — Lightweight i18n router (`useI18n`, `t`, `setLang`, locale date formatters).
-- `src/i18n/locales/{tr,en,de,es,fr,pt}.ts` — Complete 6-language translation dictionaries (full key parity).
+- `src/utils/secretAdminTrigger.ts` — Hidden admin trigger (2s long-press or 3 calm taps); inert when `ENABLE_ADMIN_PANEL === false`.
+- `src/i18n/index.ts` — Lightweight i18n router (`useI18n`, `t`, `getTranslationsForKey`, `setLang`, locale date formatters).
+- `src/i18n/locales/{tr,en,de,es,fr,pt}.ts` — Complete 6-language translation dictionaries (full key & placeholder parity).
 
 ### Core Engine & Data (`src/core/`)
-- `src/core/types.ts` — Shared board, gate, piece, level, and booster types.
+- `src/core/types.ts` — Shared board, gate, piece, level, booster, `HintMessageKey`, and `GameState` types.
 - `src/core/GridEngine.ts` — **PROTECTED:** 2D polyomino shapes, collision, continuous drag/corner-slide physics, target checks.
 - `src/core/GateSystem.ts` — Gate entry checks, pressure-plate lock map, counter-gate logic.
-- `src/core/LevelGenerator.ts` — **PROTECTED:** Reverse-solver deterministic generator for 200 campaign levels (1–100 preserved + 101–200 master series up to 8×8).
-- `src/core/GameController.ts` — Campaign state machine, undo stack, boosters (Undo/Hold/Override/Hint), progress saves.
-- `src/core/EndlessEngine.ts` — 9×9 Endless mode state, 3-slot Vault Dock waves, tactical slides, 1×1 crumb auto-pop & fair deadlock detection.
+- `src/core/LevelGenerator.ts` — **PROTECTED:** Reverse-solver deterministic generator for 200 campaign levels (1–100 + 101–200 up to 8×8).
+- `src/core/GameController.ts` — Campaign state machine, undo stack, boosters, progress saves, i18n-keyed `streakBonusKey`/`hintMessage`.
+- `src/core/EndlessEngine.ts` — 9×9 Endless mode state, 3-slot Vault Dock waves, tactical slides, 1×1 crumb auto-pop & deadlock detection.
 - `src/core/EndlessPhysics.ts` — 9×9 occupancy, narrow-corridor lane-magnet drag physics, line-clear preview & magnetic drop snap.
-- `src/core/endlessModes/{modeCommon,slidePhysics,colorExitEngine,colorClashEngine,vaultMarathonEngine}.ts` — Shared 7×7 physics, flick/corner-assist slide engine, weighted agile pieces, Color Exit, Color Clash & Vault Marathon engines.
-- `src/core/colorTiles/{colorTilesTypes,colorTilesEngine,colorTilesSolver,colorTilesLevels}.ts` — Color Tiles 100-level 1-step slide/merge puzzle engine, 3 power-up ops (`applyColorTilesExtraMoves`, `applyColorTilesSwap`, `applyColorTilesColorMagnet`), BFS shortest-path solver & verified level catalog.
-- `src/core/EconomyStore.ts` — Coins, gems, lives regen, streak, star chest, daily login, spin wheel, achievements, ad track, Color Tiles boosters (`ctExtraMoves`, `ctSwap`, `ctColorMagnet`), 1×/3× booster shop items & `SPECIAL_SHOP_BUNDLES`.
-- `src/core/progression/{dailyMissions,achievements}.ts` — Standalone deterministic 4-mission daily engine (2/4 & 4/4 bonus chests, `HH:MM:SS` midnight reset) and 32-achievement career tracker with live unlock event bus.
+- `src/core/endlessModes/{modeCommon,slidePhysics,colorExitEngine,colorClashEngine,vaultMarathonEngine}.ts` — Experimental 7×7 Endless engines (kept on disk, flag-gated).
+- `src/core/colorTiles/{colorTilesTypes,colorTilesEngine,colorTilesSolver,colorTilesLevels}.ts` — Experimental Color Tiles 100-level engine & BFS solver (kept on disk, flag-gated).
+- `src/core/EconomyStore.ts` — Coins, gems, lives, streak, star chest, daily login, spin wheel, ad track, boosters & bundles using i18n keys. Passively preserves `pack_in_economy_v1.achievements` save schema.
+- `src/core/progression/{dailyMissions,achievements}.ts` — Daily 4-mission engine (2/4 & 4/4 chests) and sole active 32-achievement career tracker.
 - `src/core/EconomyHook.ts` — IAP/Gem pack catalogs & mocked ad/purchase service adapter.
 - `src/core/DailyChallenge.ts` — Daily 5×5 Vault generator, calendar completion, monthly trophy milestones.
 - `src/core/CosmeticRegistry.ts` — Catalogs for block skins, clear effects, and profile frames.
-- `src/core/LeaderboardService.ts` — Local profile + 100% real Firestore Global/Country Top 100 leaderboard (zero bots).
+- `src/core/LeaderboardService.ts` — Local profile (`DEFAULT_NICKNAME_KEY`, `isPlaceholderNickname`) + Firestore Global/Country Top 100.
 - `src/core/SettingsStore.ts` — Audio, haptics, ghost preview, tap-to-enter, and animated background preferences.
 - `src/core/ThemeConfig.ts` — Theme registry/catalog re-exporter (`getActiveTheme`).
-- `src/core/themes/{types,standardThemes,liveThemes,natureLiveThemes,celestialLiveThemes,luxuryThemes,elementalThemes,atelierThemes}.ts` — Theme token types, 5 classic themes, and 13 live animated themes (18 total).
+- `src/core/themes/{types,standardThemes,liveThemes,natureLiveThemes,celestialLiveThemes,luxuryThemes,elementalThemes,atelierThemes}.ts` — 5 classic + 13 live animated themes (18 total).
 
 ### UI Screens & Modals (`src/components/`)
 - `src/components/SplashScreen.tsx` & `BrandLogo.tsx` — Launch splash and vector brand mark.
-- `src/components/HomeScreen.tsx` — Modern mobile main menu HUD (profile badge, economy pills, utility row, 5-icon bottom dock, hidden admin footer).
-- `src/components/home/HomeModeCards.tsx` — 3 main mode cards (Campaign hero card with lives/progress/map, Endless Hub card, Color Tiles progress/map card).
-- `src/components/LevelSelectScreen.tsx` — 200-level campaign map (smooth 2-page switcher `1–100` / `101–200`, sequential unlock lock) with mechanic chapters & star chest bar.
+- `src/components/HomeScreen.tsx` — Modern mobile main menu HUD (profile badge, economy pills, utility row, 5-icon dock, flag-gated admin footer).
+- `src/components/home/HomeModeCards.tsx` — Campaign hero card, Endless card, and flag-gated Color Tiles card.
+- `src/components/LevelSelectScreen.tsx` — 200-level campaign map (`1–100` / `101–200`, sequential unlock lock) & star chest bar.
 - `src/components/CampaignGameView.tsx` — Campaign game screen wrapper (`TopBar`, banners, `GameBoard`, `BottomBar`).
-- `src/components/AppModals.tsx` — Centralized overlay host for Pause, Settings, Shop, Daily, Spin, Achievements, Leaderboard, Win/Fail/Lives/Chest modals.
+- `src/components/AppModals.tsx` — Overlay host; lazy-loads `AdminPanelModal` only when `ENABLE_ADMIN_PANEL` is true; gates `OtaUpdateModal`.
 - `src/components/GameBoard.tsx` — Campaign pointer drag/slide physics, gate pull controller, piece layer.
 - `src/components/board/{BoardHoldSlot,BoardGates,BoardFloorLayers,BoardOverlays}.tsx` — Modular board UI layers.
-- `src/components/EndlessScreen.tsx` — 9×9 Endless Vault Dock drag controller, tactical sliding, line-clear preview & crumb pop bursts.
-- `src/components/endless/{EndlessBoard,EndlessVaultDock,EndlessPieceSvg,EndlessHud,EndlessTempoBar,EndlessGameOverModal,EndlessHubModal,EndlessModeFooter,MarathonPerkModal,ColorExitScreen,ColorClashScreen,VaultMarathonScreen}.tsx` — Gate-free 9×9 board, 3-slot dock, live Tempo Bar, Tactical Draft modal, 4-mode Hub, Color Exit, Color Clash & Vault Marathon screens.
-- `src/components/colorTiles/{ColorTileCell,ColorTilesControls,ColorTilesScreen,ColorTilesMapModal}.tsx` — Color Tiles 2.5D symbol tiles, 2-row controls + 3 power-ups (+3 Moves, Swap, Color Magnet), 120ms glide board, BFS hint arrow, undo & 100-level map modal.
+- `src/components/EndlessScreen.tsx` — Classic 9×9 Endless Vault Dock drag controller, tactical sliding & line-clear preview.
+- `src/components/endless/{EndlessBoard,EndlessVaultDock,EndlessPieceSvg,EndlessHud,EndlessTempoBar,EndlessGameOverModal,EndlessModeFooter,MarathonPerkModal}.tsx` — 9×9 Endless board/HUD & shared components.
+- `src/components/endless/{EndlessHubModal,ColorExitScreen,ColorClashScreen,VaultMarathonScreen}.tsx` — Kept on disk; lazy-loaded only when `ENABLE_EXPERIMENTAL_MODES` is true.
+- `src/components/colorTiles/{ColorTileCell,ColorTilesControls,ColorTilesScreen,ColorTilesMapModal}.tsx` — Kept on disk; lazy-loaded only when `ENABLE_EXPERIMENTAL_MODES` is true.
 - `src/components/DailyChallengeScreen.tsx` — Monthly Daily Vault calendar & milestone bar.
-- `src/components/ShopModal.tsx` — 4-tab sticky Vault Shop shell (`themes`, `cosmetics`, `boosters`, `packs`) with purchase lock & shake warnings.
-- `src/components/shop/{ShopThemesTab,ShopCosmeticsTab,ShopBoostersTab,ShopPacksTab}.tsx` — Themes with live mini vault previews, skins/effects/frames, Campaign & Color Tiles boosters (1×/3×), special bundles, ad track & IAP packs.
+- `src/components/ShopModal.tsx` — 4-tab sticky Vault Shop shell (`themes`, `cosmetics`, `boosters`, `packs`).
+- `src/components/shop/{ShopThemesTab,ShopCosmeticsTab,ShopBoostersTab,ShopPacksTab}.tsx` — Themes, skins/effects/frames, boosters, bundles & ad track.
 - `src/components/{TopBar,BottomBar,PolyominoSvg,AmbientBackground}.tsx` — Shared game chrome, 2.5D acrylic SVG, live canvases.
-- `src/components/visuals/{BlockSkinOverlay,BoardSurfaceTexture,AmbientScenes,PremiumAmbientScenes,PremiumSurfaceTextures}.tsx` — Shared 8-skin SVG overlays, 18-theme frame textures, and GPU-composited live animated scenes.
-- `src/components/{PauseModal,SettingsModal,OtaUpdateModal,Modals,EconomyModals,DailyLoginModal,SpinWheelModal,LeaderboardModal,NicknameModal,AnnouncementModal,RedeemKeyModal,AdminPanelModal}.tsx` — Feature, nickname, OTA & admin modals.
-- `src/components/progression/{DailyMissionsModal,AchievementsModal,AchievementToast}.tsx` — Separate Daily Missions modal (4 quests, 2/4 & 4/4 chests, live countdown), 5-category 32-achievement modal, and top-sliding unlock toast.
-- `src/components/admin/{AdminOverviewTab,AdminPlayersTab,AdminAnnouncementsTab,AdminKeysTab,AdminManagersTab}.tsx` — Hidden admin panel tabs.
+- `src/components/visuals/{BlockSkinOverlay,BoardSurfaceTexture,AmbientScenes,PremiumAmbientScenes,PremiumSurfaceTextures}.tsx` — 8-skin SVG overlays, 18-theme textures & ambient scenes.
+- `src/components/art/{AcrylicLayers,BlockArt,TitaniumArt,VaultFrameArt,CeramicTileArt,UiIllustrationKit,UiRewardArt,ThemeBackdrops}.tsx` — 2.5D acrylic layers, frames, ceramic tiles, UI icon kit & backdrops.
+- `src/components/{PauseModal,SettingsModal,OtaUpdateModal,Modals,EconomyModals,DailyLoginModal,SpinWheelModal,LeaderboardModal,NicknameModal,AnnouncementModal,RedeemKeyModal}.tsx` — Core feature modals.
+- `src/components/AdminPanelModal.tsx` & `src/components/admin/{AdminOverviewTab,AdminPlayersTab,AdminAnnouncementsTab,AdminKeysTab,AdminManagersTab}.tsx` — Kept on disk; excluded from default bundle (`ENABLE_ADMIN_PANEL`).
+- `src/components/progression/{DailyMissionsModal,AchievementsModal,AchievementToast}.tsx` — Daily Missions modal, 32-achievement modal & unlock toast.
 
 ## Protected `localStorage` Keys (NEVER Rename or Reset)
-- `pack_in_progress_v1` — Campaign completed levels, stars, `lastLevelId`.
-- `pack_in_economy_v1` — Coins, gems, lives, streak, boosters, cosmetics, daily login, spin, achievements, ad track.
+- `pack_in_progress_v1` — Campaign completed levels, stars, `lastLevelId`, `unlockedCampaignLevel`.
+- `pack_in_economy_v1` — Coins, gems, lives, streak, boosters, cosmetics, daily login, spin, ad track, passive `achievements` schema.
 - `pack_in_daily_v1` — Daily Vault completed/unlocked dates & claimed monthly milestones.
 - `pack_in_profile_v1` — Player nickname & country code for Leaderboard.
 - `pack_in_settings_v1` — SFX, volume, haptics, ghost preview, tap-to-enter, animated background toggles.
@@ -77,10 +87,18 @@ Compact index of the codebase for low-token navigation. Read this file first bef
 - `block_in_jam_daily_missions_v1` — Daily 4-mission progress, 2/4 & 4/4 chest claims, and daily streak.
 - `block_in_jam_achievements_v1` — 32 career achievement counters, claimed IDs, and toast-notified IDs.
 
+## Feature Flags & Env Overrides
+- Default production build (`npm run build`): Campaign + Classic 9×9 Endless, Admin excluded, OTA enabled.
+- Experimental modes: `VITE_ENABLE_EXPERIMENTAL_MODES=true`
+- Admin panel: `VITE_ENABLE_ADMIN=true`
+- Disable OTA for store builds: `VITE_ENABLE_OTA=false`
+
 ## Build, Verify, OTA & Capacitor Commands
-- Type-check: `npx tsc --noEmit`
+- Type-check: `npx tsc --noEmit` (Windows PowerShell: `npx.cmd tsc --noEmit`)
 - Production build (+ auto-emits `dist/version.json`): `npm run build`
-- Solver/level verification script: `npm run verify`
+- Solver/level & 18-theme WCAG AA verification: `npm run verify`
+- i18n parity & core key verification: `npm run verify:i18n`
+- Core logic, economy & leaderboard verification: `npm run verify:core`
 - Dev server: `npm run dev`
-- OTA deploy: Push to `main` triggers `.github/workflows/deploy.yml` -> packages `dist/` into `ota-out/bundle.zip` + `ota-out/version.json` + empty `ota-out/index.html` on GitHub Pages (`lfeanorl.github.io/block-in-jam-ota/`). Native app loads bundled local `dist/` (`autoUpdate: false`).
+- OTA deploy: Push to `main` triggers `.github/workflows/deploy.yml` -> `ota-out/bundle.zip` + `ota-out/version.json` on GitHub Pages.
 - Capacitor Android (`capacitor.config.ts` -> `com.feanorgames.blockinjam`): `npm run cap:sync` | `npm run cap:open`

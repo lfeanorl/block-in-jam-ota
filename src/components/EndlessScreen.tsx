@@ -53,7 +53,7 @@ interface EndlessScreenProps {
   onAddCoins: (amount: number) => void;
   onRecordHighScore: (score: number) => boolean;
   onRecordEndlessProgress: (score: number, linesJustCleared: number, combo: number) => void;
-  onRescueAd: () => Promise<void>;
+  onRescueAd: () => Promise<boolean>;
   onOpenShop: () => void;
   onOpenLeaderboard: () => void;
   onHaptic: (pattern?: number | number[]) => void;
@@ -690,7 +690,7 @@ export function EndlessScreen({
           rescueUsed={state.rescueUsed}
           onRescueCoins={() => handleSweepRescue(true)}
           onRescueAd={async () => {
-            await onRescueAd();
+            if (!(await onRescueAd())) return;
             handleSweepRescue(false);
           }}
           onOpenLeaderboard={onOpenLeaderboard}

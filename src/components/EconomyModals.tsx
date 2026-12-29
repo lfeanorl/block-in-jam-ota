@@ -6,6 +6,12 @@ import {
 } from '../core/EconomyStore';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import { useI18n } from '../i18n';
+import {
+  CoinIcon,
+  GemIcon,
+  HeartIcon,
+  RewardChestIcon,
+} from './art/UiIllustrationKit';
 
 const BOOSTER_KEY: Record<BoosterType, string> = {
   undo: 'booster.undo',
@@ -78,8 +84,9 @@ export function FailRescueModal({
             alignSelf: 'center',
             padding: '4px 12px',
             borderRadius: 999,
-            backgroundColor: '#FEECEC',
+            backgroundColor: theme.isDark ? 'rgba(229,72,77,0.2)' : '#FEECEC',
             color: theme.text.danger,
+            border: `1px solid ${theme.text.danger}44`,
             fontSize: 11.5,
             fontWeight: 900,
           }}
@@ -131,9 +138,9 @@ export function FailRescueModal({
             style={{
               padding: '8px 10px',
               borderRadius: 11,
-              backgroundColor: '#FFF6E6',
+              backgroundColor: theme.isDark ? 'rgba(245,166,35,0.16)' : '#FFF6E6',
               border: `1.5px solid ${theme.mechanics.starFilled}`,
-              color: '#9A6305',
+              color: theme.isDark ? '#FDE047' : '#9A6305',
               fontSize: 12,
               fontWeight: 800,
               lineHeight: 1.35,
@@ -175,7 +182,7 @@ export function FailRescueModal({
             width: '100%',
             height: 42,
             borderRadius: 12,
-            backgroundColor: '#E5F7EF',
+            backgroundColor: theme.isDark ? 'rgba(16,185,129,0.2)' : '#E5F7EF',
             border: `1.5px solid ${theme.mechanics.ledActive}`,
             color: theme.text.success,
             fontSize: 13,
@@ -262,7 +269,7 @@ export function OutOfLivesModal({
           gap: 12,
         }}
       >
-        <div style={{ fontSize: 34, color: theme.mechanics.lifeHeart }}>♥</div>
+        <div style={{ display: 'flex', justifyContent: 'center' }}><HeartIcon size={42} /></div>
         <h2 style={{ fontSize: 21, fontWeight: 900, color: theme.text.primary }}>
           {t('lives.title')}
         </h2>
@@ -299,7 +306,7 @@ export function OutOfLivesModal({
             width: '100%',
             height: 44,
             borderRadius: 12,
-            backgroundColor: '#E5F7EF',
+            backgroundColor: theme.isDark ? 'rgba(16,185,129,0.2)' : '#E5F7EF',
             border: `1.5px solid ${theme.mechanics.ledActive}`,
             color: theme.text.success,
             fontSize: 13.5,
@@ -374,7 +381,7 @@ export function StarChestModal({ reward, theme, onClose }: StarChestModalProps) 
           gap: 12,
         }}
       >
-        <div style={{ fontSize: 40, lineHeight: 1 }}>🎁</div>
+        <RewardChestIcon tier="grand" state="open" size={58} />
         <h2 style={{ fontSize: 21, fontWeight: 900, color: theme.text.primary }}>
           {t('chest.title')}
         </h2>
@@ -389,9 +396,13 @@ export function StarChestModal({ reward, theme, onClose }: StarChestModalProps) 
               fontSize: 15,
               fontWeight: 900,
               color: theme.isDark ? theme.mechanics.coinGold : '#9A6305',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
             }}
           >
-            +{reward.coins} ●
+            +{reward.coins} <CoinIcon size={17} />
           </div>
           {reward.gems > 0 && (
             <div
@@ -403,9 +414,13 @@ export function StarChestModal({ reward, theme, onClose }: StarChestModalProps) 
                 fontSize: 15,
                 fontWeight: 900,
                 color: theme.isDark ? '#38BDF8' : '#0B7285',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
               }}
             >
-              +{reward.gems} 💎
+              +{reward.gems} <GemIcon size={17} />
             </div>
           )}
           {reward.boosters.map((b, i) => (

@@ -3,6 +3,7 @@ import { soundEngine } from '../audio/SoundEngine';
 import type { GameSettings } from '../core/SettingsStore';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import { SUPPORTED_LANGS, useI18n } from '../i18n';
+import { ENABLE_ADMIN_PANEL, ENABLE_OTA_UPDATES } from '../config/featureFlags';
 import { checkForOtaUpdate, type OtaUpdateInfo } from '../services/otaUpdater';
 import { APP_VERSION } from '../utils/appVersion';
 import { useEasySecretAdminTrigger } from '../utils/secretAdminTrigger';
@@ -124,10 +125,10 @@ export function SettingsModal({
   const [resetStep, setResetStep] = useState<0 | 1 | 2>(0);
   const [otaStatus, setOtaStatus] = useState<'idle' | 'checking' | 'up-to-date' | 'offline'>('idle');
   const { lang, setLang, t } = useI18n();
-  const secretTrigger = useEasySecretAdminTrigger(onSecretAdminTrigger);
+  const secretTrigger = useEasySecretAdminTrigger(onSecretAdminTrigger, ENABLE_ADMIN_PANEL);
 
   const handleManualUpdateCheck = async () => {
-    if (otaStatus === 'checking') return;
+    if (!ENABLE_OTA_UPDATES || otaStatus === 'checking') return;
     setOtaStatus('checking');
     const result = await checkForOtaUpdate();
     if (result.status === 'available') {
@@ -345,46 +346,48 @@ export function SettingsModal({
         />
 
         {/* Manual OTA Update Check Button */}
-        <div style={{ paddingTop: 12 }}>
-          <button
-            type="button"
-            className="tactile-btn"
-            data-testid="settings-check-update-btn"
-            disabled={otaStatus === 'checking'}
-            onClick={() => void handleManualUpdateCheck()}
-            style={{
-              width: '100%',
-              height: 44,
-              borderRadius: 13,
-              backgroundColor: theme.surface.button,
-              border: `1.5px solid ${theme.surface.panelBorder}`,
-              boxShadow: `0 2.5px 0 ${theme.shell.cardLip}`,
-              color: theme.text.primary,
-              fontSize: 13,
-              fontWeight: 800,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              opacity: otaStatus === 'checking' ? 0.72 : 1,
-            }}
-          >
-            🔄 {otaStatus === 'checking' ? t('ota.checking') : t('ota.checkBtn')}
-          </button>
-          {(otaStatus === 'up-to-date' || otaStatus === 'offline') && (
-            <p
-              data-testid="settings-ota-status"
+        {ENABLE_OTA_UPDATES && (
+          <div style={{ paddingTop: 12 }}>
+            <button
+              type="button"
+              className="tactile-btn"
+              data-testid="settings-check-update-btn"
+              disabled={otaStatus === 'checking'}
+              onClick={() => void handleManualUpdateCheck()}
               style={{
-                marginTop: 6,
-                textAlign: 'center',
-                fontSize: 11.5,
+                width: '100%',
+                height: 44,
+                borderRadius: 13,
+                backgroundColor: theme.surface.button,
+                border: `1.5px solid ${theme.surface.panelBorder}`,
+                boxShadow: `0 2.5px 0 ${theme.shell.cardLip}`,
+                color: theme.text.primary,
+                fontSize: 13,
                 fontWeight: 800,
-                color: otaStatus === 'up-to-date' ? theme.text.success : theme.text.secondary,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                opacity: otaStatus === 'checking' ? 0.72 : 1,
               }}
             >
-              {otaStatus === 'up-to-date' ? t('ota.upToDate') : t('ota.offline')}
-            </p>
-          )}
-        </div>
+              🔄 {otaStatus === 'checking' ? t('ota.checking') : t('ota.checkBtn')}
+            </button>
+            {(otaStatus === 'up-to-date' || otaStatus === 'offline') && (
+              <p
+                data-testid="settings-ota-status"
+                style={{
+                  marginTop: 6,
+                  textAlign: 'center',
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                  color: otaStatus === 'up-to-date' ? theme.text.success : theme.text.secondary,
+                }}
+              >
+                {otaStatus === 'up-to-date' ? t('ota.upToDate') : t('ota.offline')}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Redeem Gift Key Button */}
         <div style={{ paddingTop: 10 }}>
@@ -572,7 +575,7 @@ export function SettingsModal({
 
         <p
           data-testid="settings-version-footer"
-          {...secretTrigger}
+          {...(ENABLE_ADMIN_PANEL ? secretTrigger : {})}
           style={{
             marginTop: 12,
             textAlign: 'center',

@@ -1,6 +1,12 @@
 import type { ThemeDefinition } from '../../core/ThemeConfig';
 import { COLOR_TILES_TOTAL_LEVELS } from '../../core/colorTiles/colorTilesTypes';
 import { useI18n } from '../../i18n';
+import type { ReactNode } from 'react';
+import {
+  BoosterExtraMovesIcon,
+  BoosterMagnetIcon,
+  BoosterSwapIcon,
+} from '../art/UiIllustrationKit';
 
 export type ActiveCtBooster = null | 'swap' | 'magnet';
 
@@ -47,7 +53,7 @@ export function ColorTilesControls({
 
   const powerButtons: ReadonlyArray<{
     id: string;
-    icon: string;
+    icon: ReactNode;
     label: string;
     count: number;
     active: boolean;
@@ -56,7 +62,7 @@ export function ColorTilesControls({
   }> = [
     {
       id: 'ct-booster-extra',
-      icon: '+3',
+      icon: <BoosterExtraMovesIcon size={18} />,
       label: t('colorTiles.booster.extra'),
       count: boosters.ctExtraMoves,
       active: false,
@@ -65,7 +71,7 @@ export function ColorTilesControls({
     },
     {
       id: 'ct-booster-swap',
-      icon: '⇄',
+      icon: <BoosterSwapIcon size={18} />,
       label: t('colorTiles.booster.swap'),
       count: boosters.ctSwap,
       active: activeBooster === 'swap',
@@ -74,7 +80,7 @@ export function ColorTilesControls({
     },
     {
       id: 'ct-booster-magnet',
-      icon: '🧲',
+      icon: <BoosterMagnetIcon size={18} />,
       label: t('colorTiles.booster.magnet'),
       count: boosters.ctColorMagnet,
       active: activeBooster === 'magnet',
@@ -206,14 +212,7 @@ export function ColorTilesControls({
                 minWidth: 0,
               }}
             >
-              <span
-                style={{
-                  fontSize: btn.icon === '+3' ? 12 : 14,
-                  fontWeight: 900,
-                  color: btn.active ? '#FFFFFF' : btn.accent,
-                  flexShrink: 0,
-                }}
-              >
+              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 {btn.icon}
               </span>
               <span

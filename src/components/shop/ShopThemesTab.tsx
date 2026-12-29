@@ -7,6 +7,8 @@ import {
   type ThemeId,
 } from '../../core/ThemeConfig';
 import { useI18n } from '../../i18n';
+import { ThemeMiniBackdrop } from '../art/ThemeBackdrops';
+import { CoinIcon, GemIcon } from '../art/UiIllustrationKit';
 
 interface ShopThemesTabProps {
   economy: EconomyState;
@@ -14,7 +16,7 @@ interface ShopThemesTabProps {
   canAfford: (price: number, currency: 'coins' | 'gems') => boolean;
   shakingId: string | null;
   runLockedPurchase: (action: () => void | Promise<void>) => void;
-  onBuyOrSelectTheme: (themeId: ThemeId, price: number, currency: 'coins' | 'gems') => boolean;
+  onBuyOrSelectTheme: (themeId: ThemeId) => boolean;
   notifySuccess: (msg: string, playBuySound?: boolean) => void;
   triggerShake: (id: string, warnMsg: string) => void;
 }
@@ -25,46 +27,51 @@ function ThemeMiniPreview({ themeId, isLive }: { themeId: ThemeId; isLive?: bool
     <div
       aria-hidden="true"
       style={{
-        width: 50,
-        height: 50,
-        borderRadius: 12,
-        padding: 4,
-        background: `linear-gradient(155deg, ${def.board.frameOuter}, ${def.board.frameInner})`,
+        width: 56,
+        height: 56,
+        borderRadius: 13,
+        padding: 6,
+        background: `linear-gradient(155deg, ${def.background.app}, ${def.background.appGradientEnd})`,
         border: `1.5px solid ${def.board.frameBorder}`,
-        boxShadow: `0 2px 0 ${def.board.frameLip}`,
+        boxShadow: `0 2.5px 0 ${def.board.frameLip}`,
         display: 'flex',
         flexDirection: 'column',
         position: 'relative',
+        overflow: 'hidden',
         flexShrink: 0,
       }}
     >
+      <ThemeMiniBackdrop themeId={themeId} />
       <div
         style={{
           flex: 1,
           borderRadius: 7,
           backgroundColor: def.board.cavityBg,
+          border: `1.5px solid ${def.board.frameBorder}`,
           padding: 3,
           display: 'grid',
           gridTemplateColumns: '1fr 1fr',
           gridTemplateRows: '1fr 1fr',
           gap: 2.5,
+          position: 'relative',
+          boxShadow: `inset 0 1px 2px ${def.board.cavityShadow}`,
         }}
       >
-        <span style={{ borderRadius: 3, backgroundColor: def.blocks.coral.face }} />
-        <span style={{ borderRadius: 3, backgroundColor: def.blocks.cobalt.face }} />
-        <span style={{ borderRadius: 3, backgroundColor: def.blocks.emerald.face, gridColumn: 'span 2' }} />
+        <span style={{ borderRadius: 3, backgroundColor: def.blocks.coral.face, boxShadow: `0 1.5px 0 ${def.blocks.coral.sideDepth}` }} />
+        <span style={{ borderRadius: 3, backgroundColor: def.blocks.cobalt.face, boxShadow: `0 1.5px 0 ${def.blocks.cobalt.sideDepth}` }} />
+        <span style={{ borderRadius: 3, backgroundColor: def.blocks.emerald.face, gridColumn: 'span 2', boxShadow: `0 1.5px 0 ${def.blocks.emerald.sideDepth}` }} />
       </div>
       {isLive && (
         <span
           style={{
             position: 'absolute',
-            top: -3,
-            right: -3,
-            width: 10,
-            height: 10,
+            top: 3,
+            right: 3,
+            width: 8,
+            height: 8,
             borderRadius: '50%',
             backgroundColor: '#E11D48',
-            border: '1.5px solid #FFFFFF',
+            border: '1.2px solid #FFFFFF',
           }}
         />
       )}
@@ -195,7 +202,7 @@ export function ShopThemesTab({
                 triggerShake(tm.id, isGems ? t('common.lowGems') : t('common.lowCoins'));
                 return;
               }
-              const ok = onBuyOrSelectTheme(tm.id, tm.priceCoins, tm.currency);
+              const ok = onBuyOrSelectTheme(tm.id);
               if (!ok) {
                 triggerShake(tm.id, isGems ? t('common.lowGems') : t('common.lowCoins'));
                 return;
@@ -228,13 +235,22 @@ export function ShopThemesTab({
             fontSize: 11.5,
             fontWeight: 900,
             whiteSpace: 'nowrap',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 4,
           }}
         >
-          {active
-            ? t('common.active')
-            : owned
-              ? t('common.use')
-              : t('common.buyPrice', { price: `${tm.priceCoins} ${isGems ? '💎' : '●'}` })}
+          {active ? (
+            t('common.active')
+          ) : owned ? (
+            t('common.use')
+          ) : (
+            <>
+              <span>{tm.priceCoins}</span>
+              {isGems ? <GemIcon size={13} /> : <CoinIcon size={13} />}
+            </>
+          )}
         </button>
       </div>
     );

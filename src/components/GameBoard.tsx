@@ -48,6 +48,7 @@ import type { BlockSkinId, ClearEffectId } from '../core/CosmeticRegistry';
 import { soundEngine } from '../audio/SoundEngine';
 import { PolyominoSvg } from './PolyominoSvg';
 import { BoardSurfaceTexture } from './visuals/BoardSurfaceTexture';
+import { VaultFrameArt } from './art/VaultFrameArt';
 import { BoardHoldSlot } from './board/BoardHoldSlot';
 import { BoardBumpPeek, BoardGates } from './board/BoardGates';
 import { BoardFloorLayers } from './board/BoardFloorLayers';
@@ -928,27 +929,14 @@ export function GameBoard({
             isDark={theme.isDark}
           />
 
-          {[
-            { top: 5, left: 5 },
-            { top: 5, right: 5 },
-            { bottom: 5, left: 5 },
-            { bottom: 5, right: 5 },
-          ].map((pos, i) => (
-            <div
-              key={`bolt-${i}`}
-              style={{
-                position: 'absolute',
-                width: 6,
-                height: 6,
-                borderRadius: '50%',
-                background: `radial-gradient(circle at 35% 30%, ${theme.board.cornerBoltOuter}, ${theme.board.cornerBoltInner})`,
-                border: `1px solid ${theme.board.cornerBoltOuter}`,
-                boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.28), 0 1px 2px rgba(0,0,0,0.28)',
-                ...pos,
-                pointerEvents: 'none',
-              }}
-            />
-          ))}
+          <VaultFrameArt
+            size={layout.framePx}
+            radius={theme.metrics.frameBorderRadius}
+            framePad={layout.framePad}
+            innerRadius={12}
+            theme={theme}
+            metal={goldenFrame ? 'gold' : 'steel'}
+          />
 
           <div
             onClick={(e) => {
@@ -1112,6 +1100,7 @@ export function GameBoard({
                       iceCount={piece.iceCount}
                       isDragging={isDragging}
                       isBumpFlashing={isFlashing}
+                      isSettling={isLanding}
                       uniqueId={`${piece.id}-${bumpVersion}`}
                     />
                   </div>

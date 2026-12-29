@@ -120,7 +120,7 @@ export function DailyLoginModal({
               textAlign: 'center',
             }}
           >
-            {t('login.claimedBanner', { n: claimedReward.day, reward: t(`login.r${claimedReward.day}`) })}
+            {t('login.claimedBanner', { n: claimedReward.day, reward: t(claimedReward.labelKey) })}
           </div>
         )}
 
@@ -179,7 +179,7 @@ export function DailyLoginModal({
                     lineHeight: 1.2,
                   }}
                 >
-                  {t(`login.r${spec.day}`)}
+                  {t(spec.labelKey)}
                 </span>
                 {isPastClaimed && (
                   <span

@@ -13,8 +13,11 @@ android {
     defaultConfig {
         applicationId "com.feanorgames.blockinjam"
         minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        // Increment versionCode monotonically (+1) on every Google Play Console upload.
+        // Keep versionName synced with package.json.
         versionCode 1
-        versionName "1.0"
+        versionName "1.0.6"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

@@ -86,6 +86,17 @@ export function setLang(next: LangCode): void {
   for (const fn of listeners) fn(currentLang);
 }
 
+export function getTranslationsForKey(key: string): string[] {
+  const values: string[] = [];
+  for (const dict of Object.values(DICTS)) {
+    const val = dict[key];
+    if (typeof val === 'string' && val.trim().length > 0) {
+      values.push(val);
+    }
+  }
+  return values;
+}
+
 export function t(key: string, params?: Record<string, string | number>): string {
   const dict = DICTS[currentLang] ?? EN;
   let raw = dict[key] ?? EN[key] ?? TR[key] ?? key;

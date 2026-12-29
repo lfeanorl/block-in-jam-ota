@@ -1,5 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { COUNTRY_LIST, type PlayerProfile } from '../core/LeaderboardService';
+import {
+  COUNTRY_LIST,
+  detectDefaultCountryCode,
+  isNicknameAllowed,
+  sanitizeNickname,
+  type PlayerProfile,
+} from '../core/LeaderboardService';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import { useI18n } from '../i18n';
 
@@ -17,16 +23,20 @@ export function NicknameModal({
   const { t } = useI18n();
   const [name, setName] = useState('');
   const [countryCode, setCountryCode] = useState(
-    COUNTRY_LIST.some((c) => c.code === initialCountryCode) ? initialCountryCode : 'TR'
+    COUNTRY_LIST.some((c) => c.code === initialCountryCode)
+      ? initialCountryCode
+      : detectDefaultCountryCode()
   );
 
-  const trimmed = name.trim();
-  const isValid = trimmed.length >= 3 && trimmed.length <= 16;
+  const trimmed = sanitizeNickname(name);
+  const isTooShort = trimmed.length > 0 && trimmed.length < 3;
+  const isBlocked = trimmed.length >= 3 && !isNicknameAllowed(trimmed);
+  const isValid = isNicknameAllowed(trimmed);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!isValid) return;
-    onSave({ nickname: trimmed.slice(0, 16), countryCode });
+    onSave({ nickname: trimmed, countryCode, hasCustomNickname: true });
   };
 
   return (
@@ -112,9 +122,14 @@ export function NicknameModal({
               outline: 'none',
             }}
           />
-          {trimmed.length > 0 && trimmed.length < 3 && (
+          {isTooShort && (
             <span style={{ fontSize: 10.5, fontWeight: 700, color: theme.text.danger }}>
               {t('nickname.minLenError')}
+            </span>
+          )}
+          {isBlocked && (
+            <span style={{ fontSize: 10.5, fontWeight: 700, color: theme.text.danger }}>
+              {t('nickname.invalidError')}
             </span>
           )}
         </div>
@@ -124,10 +139,14 @@ export function NicknameModal({
             {t('nickname.countryLabel')}
           </span>
           <div
+            className="level-grid-scroll"
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(4, 1fr)',
               gap: 6,
+              maxHeight: 152,
+              overflowY: 'auto',
+              paddingRight: 2,
             }}
           >
             {COUNTRY_LIST.map((c) => {
