@@ -411,7 +411,7 @@ export function undoColorTilesMove(state: ColorTilesPlayState): ColorTilesPlaySt
 }
 
 /**
- * Adds extra moves to the current Color Tiles game without spending a move.
+ * Adds extra moves to the current Prism Shift game without spending a move.
  * Works both during active play and from the out-of-moves state.
  */
 export function applyColorTilesExtraMoves(

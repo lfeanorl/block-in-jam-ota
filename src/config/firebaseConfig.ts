@@ -1,5 +1,3 @@
-export const FOUNDER_ADMIN_EMAIL = 'yunuscelix6@gmail.com';
-
 export interface FirebaseClientConfig {
   apiKey: string;
   authDomain: string;

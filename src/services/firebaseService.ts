@@ -18,6 +18,7 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import { firebaseConfig, isFirebaseConfigured } from '../config/firebaseConfig';
+import { initAppCheckSafe } from './appCheckService';
 
 export const SEEN_ANNOUNCEMENTS_KEY = 'block_in_jam_seen_announcements_v1';
 export const ANNOUNCEMENTS_CACHE_KEY = 'block_in_jam_announcements_cache_v1';
@@ -46,8 +47,14 @@ let adminDbInstance: Firestore | null = null;
 function initInstances(): void {
   if (!isFirebaseConfigured() || appInstance) return;
   appInstance = initializeApp(firebaseConfig);
+  initAppCheckSafe(appInstance);
   authInstance = getAuth(appInstance);
   dbInstance = getFirestore(appInstance);
+}
+
+export function getFirebaseApp(): FirebaseApp | null {
+  initInstances();
+  return appInstance;
 }
 
 function initAdminInstances(): void {

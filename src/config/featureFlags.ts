@@ -5,10 +5,16 @@
  * and keep OTA updates enabled unless disabled for store builds.
  */
 export const ENABLE_EXPERIMENTAL_MODES: boolean =
-  import.meta.env.VITE_ENABLE_EXPERIMENTAL_MODES === 'true';
+  typeof import.meta.env !== 'undefined'
+    ? import.meta.env.VITE_ENABLE_EXPERIMENTAL_MODES === 'true'
+    : false;
 
 export const ENABLE_ADMIN_PANEL: boolean =
-  import.meta.env.VITE_ENABLE_ADMIN === 'true';
+  typeof import.meta.env !== 'undefined'
+    ? import.meta.env.VITE_ENABLE_ADMIN === 'true'
+    : false;
 
 export const ENABLE_OTA_UPDATES: boolean =
-  import.meta.env.VITE_ENABLE_OTA !== 'false';
+  typeof import.meta.env !== 'undefined'
+    ? import.meta.env.VITE_ENABLE_OTA !== 'false'
+    : true;

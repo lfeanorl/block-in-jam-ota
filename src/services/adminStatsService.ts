@@ -2,7 +2,6 @@ import {
   collection,
   deleteDoc,
   doc,
-  getCountFromServer,
   getDocs,
   limit,
   orderBy,
@@ -15,6 +14,7 @@ import { APP_VERSION } from '../utils/appVersion';
 
 export interface AdminOverviewStats {
   totalPlayers: number;
+  totalPlayersCapped?: boolean;
   activeKeys: number;
   totalKeyUses: number;
   activeAnnouncements: number;
@@ -42,8 +42,8 @@ export async function fetchAdminOverviewStats(): Promise<AdminOverviewStats> {
     };
   }
 
-  const [playersCountSnap, keysSnap, annSnap] = await Promise.all([
-    getCountFromServer(collection(db, 'leaderboard')),
+  const [playersSnap, keysSnap, annSnap] = await Promise.all([
+    getDocs(query(collection(db, 'leaderboard'), limit(100))),
     getDocs(query(collection(db, 'gift_keys'), limit(100))),
     getDocs(query(collection(db, 'announcements'), limit(100))),
   ]);
@@ -62,7 +62,8 @@ export async function fetchAdminOverviewStats(): Promise<AdminOverviewStats> {
   }
 
   return {
-    totalPlayers: playersCountSnap.data().count,
+    totalPlayers: playersSnap.size,
+    totalPlayersCapped: playersSnap.size >= 100,
     activeKeys,
     totalKeyUses,
     activeAnnouncements,

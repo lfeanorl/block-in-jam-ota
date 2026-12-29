@@ -18,6 +18,9 @@ import {
 } from '../core/CosmeticRegistry';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import { useI18n } from '../i18n';
+import { AccountLinkCard } from './AccountLinkCard';
+import { LeaderboardLeagueTab } from './LeaderboardLeagueTab';
+import type { PendingLeagueReward } from '../core/leagues/leagueService';
 
 interface LeaderboardModalProps {
   theme: ThemeDefinition;
@@ -26,6 +29,8 @@ interface LeaderboardModalProps {
   ownedFrames: ProfileFrameId[];
   endlessHighScore: number;
   onSaveProfile: (next: PlayerProfile, frameId: ProfileFrameId) => void;
+  onClaimLeagueReward?: (reward: PendingLeagueReward) => void;
+  onAccountDataChanged?: () => void;
   onClose: () => void;
 }
 
@@ -84,10 +89,12 @@ export function LeaderboardModal({
   ownedFrames,
   endlessHighScore,
   onSaveProfile,
+  onClaimLeagueReward,
+  onAccountDataChanged,
   onClose,
 }: LeaderboardModalProps) {
   const { t, lang } = useI18n();
-  const [scope, setScope] = useState<LeaderboardScope>('global');
+  const [scope, setScope] = useState<LeaderboardScope | 'league'>('global');
   const [data, setData] = useState<LeaderboardResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -97,6 +104,7 @@ export function LeaderboardModal({
   const [nameError, setNameError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (scope === 'league') return undefined;
     let alive = true;
     setLoading(true);
     fetchLeaderboard(scope, profile, activeFrameId, endlessHighScore).then((res) => {
@@ -373,14 +381,17 @@ export function LeaderboardModal({
             >
               {t('common.save')}
             </button>
+
+            <AccountLinkCard theme={theme} compact onDataChanged={onAccountDataChanged} />
           </div>
         )}
 
-        {/* Scope Tabs: Global Top 100 / Country Top 100 */}
+        {/* Scope Tabs: Global / Country / Weekly League */}
         <div
           style={{
-            display: 'flex',
-            gap: 5,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: 4,
             backgroundColor: theme.surface.button,
             padding: 3,
             borderRadius: 11,
@@ -392,13 +403,16 @@ export function LeaderboardModal({
             data-testid="leaderboard-tab-global"
             onClick={() => setScope('global')}
             style={{
-              flex: 1,
               height: 32,
               borderRadius: 8,
               backgroundColor: scope === 'global' ? theme.shell.cardBg : 'transparent',
               color: scope === 'global' ? theme.text.primary : theme.text.secondary,
-              fontSize: 11.5,
+              fontSize: 10.5,
               fontWeight: 800,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              paddingInline: 4,
             }}
           >
             {t('lb.globalTab')}
@@ -408,22 +422,51 @@ export function LeaderboardModal({
             data-testid="leaderboard-tab-country"
             onClick={() => setScope('country')}
             style={{
-              flex: 1,
               height: 32,
               borderRadius: 8,
               backgroundColor: scope === 'country' ? theme.shell.cardBg : 'transparent',
               color: scope === 'country' ? theme.text.primary : theme.text.secondary,
-              fontSize: 11.5,
+              fontSize: 10.5,
               fontWeight: 800,
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
+              paddingInline: 4,
             }}
           >
             {t('lb.countryTab', { flag: country.flag, country: t(`country.${country.code}`) })}
           </button>
+          <button
+            type="button"
+            data-testid="leaderboard-tab-league"
+            onClick={() => setScope('league')}
+            style={{
+              height: 32,
+              borderRadius: 8,
+              backgroundColor: scope === 'league' ? theme.shell.cardBg : 'transparent',
+              color: scope === 'league' ? theme.text.primary : theme.text.secondary,
+              fontSize: 10.5,
+              fontWeight: 800,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              paddingInline: 4,
+            }}
+          >
+            {t('league.tab')}
+          </button>
         </div>
 
+        {/* Weekly League Tab */}
+        {scope === 'league' ? (
+          <LeaderboardLeagueTab
+            theme={theme}
+            profile={profile}
+            activeFrameId={activeFrameId}
+            onClaimReward={(reward) => onClaimLeagueReward?.(reward)}
+          />
+        ) : (
+        <>
         {/* Scrollable Top 100 List */}
         <div
           className="level-grid-scroll"
@@ -582,9 +625,9 @@ export function LeaderboardModal({
                   whiteSpace: 'nowrap',
                 }}
               >
-                {data.playerEntry.rank > 0
+                {data.playerEntry.rank > 0 && data.playerEntry.rank <= 100
                   ? `#${data.playerEntry.rank.toLocaleString(lang)}`
-                  : t('lb.unranked')}
+                  : t('lb.rankOver100')}
               </span>
               <AvatarBadge nickname={displayNick} frameId={activeFrameId} size={30} />
               <div style={{ minWidth: 0 }}>
@@ -621,6 +664,8 @@ export function LeaderboardModal({
               {endlessHighScore.toLocaleString(lang)}
             </div>
           </div>
+        )}
+        </>
         )}
       </div>
     </div>

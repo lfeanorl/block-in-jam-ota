@@ -119,23 +119,39 @@ function restoreBuildId(prevBuildId: string | null): void {
 }
 
 /**
+ * iOS Guideline 2.5.2 safeguard:
+ * Dynamic JS/ZIP OTA updates are strictly disabled on iOS and whenever
+ * `VITE_ENABLE_OTA=false` (e.g. `npm run build:ios`).
+ */
+export function isOtaEnabledRuntime(
+  enableFlag: boolean = ENABLE_OTA_UPDATES,
+  platform: string = Capacitor.getPlatform()
+): boolean {
+  if (!enableFlag) return false;
+  if (platform === 'ios') return false;
+  return true;
+}
+
+/**
  * Returns the active app version without touching player save keys.
  * On native Android/iOS: uses active OTA bundle version, or `package.json` version when `builtin`.
  */
 export async function getCurrentAppVersion(): Promise<string> {
   if (typeof window === 'undefined') return APP_VERSION;
 
-  try {
-    if (Capacitor.isNativePlatform()) {
-      const res = await CapacitorUpdater.current();
-      const bundle = res?.bundle;
-      if (bundle?.id && bundle.id !== 'builtin' && bundle.version) {
-        return bundle.version.trim();
+  if (isOtaEnabledRuntime()) {
+    try {
+      if (Capacitor.isNativePlatform()) {
+        const res = await CapacitorUpdater.current();
+        const bundle = res?.bundle;
+        if (bundle?.id && bundle.id !== 'builtin' && bundle.version) {
+          return bundle.version.trim();
+        }
+        return APP_VERSION;
       }
+    } catch {
       return APP_VERSION;
     }
-  } catch {
-    return APP_VERSION;
   }
 
   try {
@@ -155,7 +171,7 @@ export async function getCurrentAppVersion(): Promise<string> {
  * NEVER downloads or reloads automatically; returns `'offline'` silently on any error.
  */
 export async function checkForOtaUpdate(): Promise<OtaCheckResult> {
-  if (!ENABLE_OTA_UPDATES) {
+  if (!isOtaEnabledRuntime()) {
     return { status: 'up-to-date', currentVersion: APP_VERSION };
   }
   if (typeof window === 'undefined') return { status: 'offline' };
@@ -207,7 +223,7 @@ export async function checkForOtaUpdate(): Promise<OtaCheckResult> {
  * Returns exact error details instead of assuming every failure is an offline issue.
  */
 export async function applyOtaUpdate(update: OtaUpdateInfo): Promise<OtaApplyResult> {
-  if (!ENABLE_OTA_UPDATES) {
+  if (!isOtaEnabledRuntime()) {
     return { ok: false, isOffline: false, errorMessage: 'OTA updates are disabled in this build' };
   }
   if (typeof window === 'undefined') {
@@ -325,6 +341,10 @@ export function initOtaUpdater({
 }: OtaUpdaterOptions): () => void {
   if (typeof window === 'undefined') return () => {};
 
+  if (!isOtaEnabledRuntime()) {
+    return () => {};
+  }
+
   const isNative = Capacitor.isNativePlatform();
   if (isNative) {
     try {
@@ -334,10 +354,6 @@ export function initOtaUpdater({
     } catch {
       // Non-fatal
     }
-  }
-
-  if (!ENABLE_OTA_UPDATES) {
-    return () => {};
   }
 
   try {

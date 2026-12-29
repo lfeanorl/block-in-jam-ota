@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react';
+import { soundEngine } from '../../audio/SoundEngine';
 import { ENABLE_EXPERIMENTAL_MODES } from '../../config/featureFlags';
 import type { ThemeDefinition } from '../../core/ThemeConfig';
 import { getModeBestScore, type EndlessModeId } from '../../core/endlessModes/modeCommon';
@@ -28,6 +30,27 @@ export function EndlessHubModal({
   onClose,
 }: EndlessHubModalProps) {
   const { t, lang } = useI18n();
+  const [lockedToast, setLockedToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showLockedToast = (msg: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setLockedToast(msg);
+    toastTimerRef.current = window.setTimeout(() => {
+      setLockedToast(null);
+      toastTimerRef.current = null;
+    }, 2200);
+  };
 
   const cards: HubCardSpec[] = [
     {
@@ -48,7 +71,7 @@ export function EndlessHubModal({
       titleKey: 'hub.colorExit.title',
       descKey: 'hub.colorExit.desc',
       best: getModeBestScore('color_exit'),
-      available: true,
+      available: ENABLE_EXPERIMENTAL_MODES,
     },
     {
       id: 'color_clash',
@@ -58,7 +81,7 @@ export function EndlessHubModal({
       titleKey: 'hub.colorClash.title',
       descKey: 'hub.colorClash.desc',
       best: getModeBestScore('color_clash'),
-      available: true,
+      available: ENABLE_EXPERIMENTAL_MODES,
     },
     {
       id: 'vault_marathon',
@@ -68,13 +91,9 @@ export function EndlessHubModal({
       titleKey: 'hub.marathon.title',
       descKey: 'hub.marathon.desc',
       best: getModeBestScore('vault_marathon'),
-      available: true,
+      available: ENABLE_EXPERIMENTAL_MODES,
     },
   ];
-
-  const visibleCards = ENABLE_EXPERIMENTAL_MODES
-    ? cards
-    : cards.filter((c) => c.id === 'classic');
 
   return (
     <div
@@ -146,13 +165,19 @@ export function EndlessHubModal({
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {visibleCards.map((card) => (
+          {cards.map((card) => (
             <button
               key={card.id}
               type="button"
               className="tactile-btn"
               data-testid={card.testId}
+              data-locked={card.available ? 'false' : 'true'}
               onClick={() => {
+                if (!card.available) {
+                  soundEngine.playBumpThud();
+                  showLockedToast(t('hub.lockedSoon'));
+                  return;
+                }
                 onSelectMode(card.id as 'classic' | 'color_exit' | 'color_clash' | 'vault_marathon');
               }}
               style={{
@@ -166,7 +191,7 @@ export function EndlessHubModal({
                 alignItems: 'center',
                 gap: 10,
                 textAlign: 'left',
-                opacity: card.available ? 1 : 0.78,
+                opacity: card.available ? 1 : 0.72,
               }}
             >
               <div
@@ -181,9 +206,31 @@ export function EndlessHubModal({
                   justifyContent: 'center',
                   fontSize: 20,
                   flexShrink: 0,
+                  position: 'relative',
                 }}
               >
                 {card.icon}
+                {!card.available && (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      bottom: -4,
+                      right: -4,
+                      width: 18,
+                      height: 18,
+                      borderRadius: '50%',
+                      backgroundColor: theme.surface.modalCard,
+                      border: `1px solid ${theme.surface.panelBorder}`,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 10,
+                    }}
+                  >
+                    🔒
+                  </span>
+                )}
               </div>
 
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -193,8 +240,8 @@ export function EndlessHubModal({
                 <div style={{ fontSize: 10.5, fontWeight: 700, color: theme.text.secondary, marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {t(card.descKey)}
                 </div>
-                <div style={{ fontSize: 10, fontWeight: 800, color: card.accent, marginTop: 2 }}>
-                  {t('hub.best', { score: card.best.toLocaleString(lang) })}
+                <div style={{ fontSize: 10, fontWeight: 800, color: card.available ? card.accent : theme.text.muted, marginTop: 2 }}>
+                  {card.available ? t('hub.best', { score: card.best.toLocaleString(lang) }) : t('hub.lockedSoon')}
                 </div>
               </div>
 
@@ -210,11 +257,30 @@ export function EndlessHubModal({
                   flexShrink: 0,
                 }}
               >
-                {card.available ? t('common.play') : t('hub.comingSoon')}
+                {card.available ? t('common.play') : `🔒 ${t('hub.comingSoon')}`}
               </span>
             </button>
           ))}
         </div>
+
+        {lockedToast && (
+          <div
+            data-testid="hub-locked-toast"
+            className="toast-pop"
+            style={{
+              padding: '8px 12px',
+              borderRadius: 12,
+              backgroundColor: theme.surface.button,
+              border: `1.5px solid ${theme.surface.panelBorder}`,
+              color: theme.text.primary,
+              fontSize: 11.5,
+              fontWeight: 800,
+              textAlign: 'center',
+            }}
+          >
+            🔒 {lockedToast}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "152062699348",
+    "project_id": "block-in-jam-938d7",
+    "storage_bucket": "block-in-jam-938d7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:152062699348:android:958561a1f877685fd8cac1",
+        "android_client_info": {
+          "package_name": "com.feanorgames.blockinjam"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBGxBdZ0eYZUVORK8N9C89dP9a3FENpv7A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

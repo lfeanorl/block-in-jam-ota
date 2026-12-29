@@ -3,17 +3,22 @@ import { soundEngine } from '../audio/SoundEngine';
 import type { GameSettings } from '../core/SettingsStore';
 import type { ThemeDefinition } from '../core/ThemeConfig';
 import { SUPPORTED_LANGS, useI18n } from '../i18n';
-import { ENABLE_ADMIN_PANEL, ENABLE_OTA_UPDATES } from '../config/featureFlags';
-import { checkForOtaUpdate, type OtaUpdateInfo } from '../services/otaUpdater';
+import { ENABLE_ADMIN_PANEL } from '../config/featureFlags';
+import { checkForOtaUpdate, isOtaEnabledRuntime, type OtaUpdateInfo } from '../services/otaUpdater';
 import { APP_VERSION } from '../utils/appVersion';
 import { useEasySecretAdminTrigger } from '../utils/secretAdminTrigger';
+import { AccountLinkCard } from './AccountLinkCard';
 
 interface SettingsModalProps {
   settings: GameSettings;
   theme: ThemeDefinition;
   onUpdate: (partial: Partial<GameSettings>) => void;
   onResetProgress: () => void;
+  onDeleteAccount: () => Promise<{ ok: true } | { ok: false; error: 'requires_recent_login' | 'generic' }>;
+  onRestorePurchases: () => Promise<boolean>;
+  onAccountDataChanged?: () => void;
   onOpenRedeemKey: () => void;
+  onOpenLegalDoc: (doc: 'privacy' | 'terms') => void;
   onUpdateAvailable: (update: OtaUpdateInfo) => void;
   onSecretAdminTrigger: () => void;
   onClose: () => void;
@@ -117,18 +122,27 @@ export function SettingsModal({
   theme,
   onUpdate,
   onResetProgress,
+  onDeleteAccount,
+  onRestorePurchases,
+  onAccountDataChanged,
   onOpenRedeemKey,
+  onOpenLegalDoc,
   onUpdateAvailable,
   onSecretAdminTrigger,
   onClose,
 }: SettingsModalProps) {
   const [resetStep, setResetStep] = useState<0 | 1 | 2>(0);
+  const [deleteStep, setDeleteStep] = useState<0 | 1 | 2>(0);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [restoreMsg, setRestoreMsg] = useState<string | null>(null);
   const [otaStatus, setOtaStatus] = useState<'idle' | 'checking' | 'up-to-date' | 'offline'>('idle');
   const { lang, setLang, t } = useI18n();
   const secretTrigger = useEasySecretAdminTrigger(onSecretAdminTrigger, ENABLE_ADMIN_PANEL);
 
   const handleManualUpdateCheck = async () => {
-    if (!ENABLE_OTA_UPDATES || otaStatus === 'checking') return;
+    if (!isOtaEnabledRuntime() || otaStatus === 'checking') return;
     setOtaStatus('checking');
     const result = await checkForOtaUpdate();
     if (result.status === 'available') {
@@ -345,8 +359,17 @@ export function SettingsModal({
           onToggle={() => onUpdate({ animatedBackground: !settings.animatedBackground })}
         />
 
+        <ToggleRow
+          label={t('settings.analytics')}
+          description={t('settings.analyticsDesc')}
+          checked={settings.analyticsEnabled}
+          testId="setting-analytics-toggle"
+          theme={theme}
+          onToggle={() => onUpdate({ analyticsEnabled: !settings.analyticsEnabled })}
+        />
+
         {/* Manual OTA Update Check Button */}
-        {ENABLE_OTA_UPDATES && (
+        {isOtaEnabledRuntime() && (
           <div style={{ paddingTop: 12 }}>
             <button
               type="button"
@@ -388,6 +411,50 @@ export function SettingsModal({
             )}
           </div>
         )}
+
+        {/* Permanent Account Link Card */}
+        <div style={{ paddingTop: 10 }}>
+          <AccountLinkCard theme={theme} onDataChanged={onAccountDataChanged} />
+        </div>
+
+        {/* Restore Purchases (App Store / Play Store requirement) */}
+        <div style={{ paddingTop: 8 }}>
+          <button
+            type="button"
+            className="tactile-btn"
+            data-testid="settings-restore-purchases-btn"
+            disabled={restoreBusy}
+            onClick={() => {
+              void (async () => {
+                setRestoreBusy(true);
+                setRestoreMsg(null);
+                const ok = await onRestorePurchases();
+                setRestoreBusy(false);
+                setRestoreMsg(ok ? t('shop.restoreOk') : t('shop.restoreNone'));
+              })();
+            }}
+            style={{
+              width: '100%',
+              height: 40,
+              borderRadius: 12,
+              backgroundColor: theme.surface.button,
+              border: `1px solid ${theme.surface.panelBorder}`,
+              color: theme.text.primary,
+              fontSize: 12,
+              fontWeight: 800,
+            }}
+          >
+            {restoreBusy ? '…' : t('shop.restoreBtn')}
+          </button>
+          {restoreMsg && (
+            <p
+              data-testid="settings-restore-status"
+              style={{ marginTop: 5, textAlign: 'center', fontSize: 11, fontWeight: 800, color: theme.text.secondary }}
+            >
+              {restoreMsg}
+            </p>
+          )}
+        </div>
 
         {/* Redeem Gift Key Button */}
         <div style={{ paddingTop: 10 }}>
@@ -571,6 +638,230 @@ export function SettingsModal({
               </div>
             </div>
           )}
+        </div>
+
+        {/* Double-Confirmed Account Deletion (Store Compliance) */}
+        <div style={{ paddingTop: 8 }}>
+          {deleteStep === 0 && (
+            <button
+              type="button"
+              className="tactile-btn"
+              data-testid="setting-delete-account-btn"
+              onClick={() => {
+                setDeleteError(null);
+                setDeleteStep(1);
+              }}
+              style={{
+                width: '100%',
+                height: 40,
+                borderRadius: 12,
+                backgroundColor: 'transparent',
+                border: `1px solid ${theme.text.danger}`,
+                color: theme.text.danger,
+                fontSize: 12.5,
+                fontWeight: 800,
+              }}
+            >
+              {t('account.deleteBtn')}
+            </button>
+          )}
+          {deleteStep === 1 && (
+            <div
+              data-testid="setting-delete-confirm"
+              style={{
+                padding: 11,
+                borderRadius: 12,
+                backgroundColor: '#FEF3C7',
+                border: '1.5px solid #F59E0B',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <p style={{ fontSize: 12, color: '#92400E', textAlign: 'center', fontWeight: 700, lineHeight: 1.35 }}>
+                {t('account.deleteConfirm1')}
+              </p>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="tactile-btn"
+                  onClick={() => setDeleteStep(0)}
+                  style={{
+                    flex: 1,
+                    height: 34,
+                    borderRadius: 9,
+                    backgroundColor: theme.shell.cardBg,
+                    border: `1px solid ${theme.surface.panelBorder}`,
+                    color: theme.text.primary,
+                    fontSize: 12,
+                    fontWeight: 800,
+                  }}
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  className="tactile-btn"
+                  data-testid="setting-delete-next-btn"
+                  onClick={() => setDeleteStep(2)}
+                  style={{
+                    flex: 1,
+                    height: 34,
+                    borderRadius: 9,
+                    backgroundColor: '#D97706',
+                    color: '#FFFFFF',
+                    fontSize: 12,
+                    fontWeight: 800,
+                  }}
+                >
+                  {t('settings.resetContinue')}
+                </button>
+              </div>
+            </div>
+          )}
+          {deleteStep === 2 && (
+            <div
+              data-testid="setting-delete-confirm-final"
+              style={{
+                padding: 11,
+                borderRadius: 12,
+                backgroundColor: '#FEECEC',
+                border: `1.5px solid ${theme.text.danger}`,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <p style={{ fontSize: 12, color: '#8E1D21', textAlign: 'center', fontWeight: 800, lineHeight: 1.35 }}>
+                {t('account.deleteConfirm2')}
+              </p>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="tactile-btn"
+                  disabled={deleteBusy}
+                  onClick={() => setDeleteStep(0)}
+                  style={{
+                    flex: 1,
+                    height: 34,
+                    borderRadius: 9,
+                    backgroundColor: theme.shell.cardBg,
+                    border: `1px solid ${theme.surface.panelBorder}`,
+                    color: theme.text.primary,
+                    fontSize: 12,
+                    fontWeight: 800,
+                  }}
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  className="tactile-btn"
+                  data-testid="setting-delete-yes-btn"
+                  disabled={deleteBusy}
+                  onClick={() => {
+                    void (async () => {
+                      setDeleteBusy(true);
+                      setDeleteError(null);
+                      const res = await onDeleteAccount();
+                      setDeleteBusy(false);
+                      if (res.ok) {
+                        setDeleteStep(0);
+                        onClose();
+                      } else {
+                        setDeleteError(
+                          res.error === 'requires_recent_login'
+                            ? t('account.deleteReauth')
+                            : t('account.errGeneric')
+                        );
+                      }
+                    })();
+                  }}
+                  style={{
+                    flex: 1,
+                    height: 34,
+                    borderRadius: 9,
+                    backgroundColor: theme.text.danger,
+                    color: '#FFFFFF',
+                    fontSize: 12,
+                    fontWeight: 900,
+                  }}
+                >
+                  {deleteBusy ? '…' : t('account.deleteYes')}
+                </button>
+              </div>
+              {deleteError && (
+                <p style={{ fontSize: 11, fontWeight: 800, color: '#8E1D21', textAlign: 'center' }}>
+                  {deleteError}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Legal Links (Store Compliance) */}
+        <div style={{ paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: theme.text.secondary, textAlign: 'center' }}>
+            {t('settings.legalTitle')}
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              className="tactile-btn"
+              data-testid="settings-privacy-link"
+              onClick={() => {
+                soundEngine.playModalOpen();
+                onOpenLegalDoc('privacy');
+              }}
+              style={{
+                flex: 1,
+                height: 34,
+                borderRadius: 10,
+                backgroundColor: theme.surface.button,
+                border: `1px solid ${theme.surface.panelBorder}`,
+                color: theme.text.primary,
+                fontSize: 10.5,
+                fontWeight: 800,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                paddingInline: 6,
+              }}
+            >
+              {t('settings.privacyPolicy')}
+            </button>
+            <button
+              type="button"
+              className="tactile-btn"
+              data-testid="settings-terms-link"
+              onClick={() => {
+                soundEngine.playModalOpen();
+                onOpenLegalDoc('terms');
+              }}
+              style={{
+                flex: 1,
+                height: 34,
+                borderRadius: 10,
+                backgroundColor: theme.surface.button,
+                border: `1px solid ${theme.surface.panelBorder}`,
+                color: theme.text.primary,
+                fontSize: 10.5,
+                fontWeight: 800,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                paddingInline: 6,
+              }}
+            >
+              {t('settings.termsOfService')}
+            </button>
+          </div>
         </div>
 
         <p

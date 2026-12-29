@@ -297,9 +297,8 @@ export function HomeModeCards({
         </span>
       </button>
 
-      {/* 3. Color Tiles Mode Card + Direct Map Button */}
-      {ENABLE_EXPERIMENTAL_MODES && (
-        <div style={{ display: 'flex', gap: 8, width: '100%' }}>
+      {/* 3. Prism Shift Mode Card + Direct Map Button */}
+      <div style={{ display: 'flex', gap: 8, width: '100%' }}>
           <button
             type="button"
             className="tactile-btn"
@@ -417,8 +416,7 @@ export function HomeModeCards({
               <rect x="12.5" y="12.5" width="4" height="4" rx="1" />
             </svg>
           </button>
-        </div>
-      )}
+      </div>
     </div>
   );
 }

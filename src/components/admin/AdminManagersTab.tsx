@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FOUNDER_ADMIN_EMAIL } from '../../config/firebaseConfig';
+import { getAdminFirebaseAuth } from '../../services/firebaseService';
 import type { ThemeDefinition } from '../../core/ThemeConfig';
 import {
   addAdmin,
@@ -61,7 +61,7 @@ export function AdminManagersTab({ theme }: { theme: ThemeDefinition }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ padding: 10, borderRadius: 12, backgroundColor: theme.isDark ? 'rgba(245,166,35,0.16)' : '#FFFBEB', border: `1px solid ${theme.mechanics.starFilled}` }}>
         <div style={{ fontSize: 10, fontWeight: 900, color: theme.mechanics.coinGold }}>{t('admin.founder')}</div>
-        <div style={{ fontSize: 12, fontWeight: 800, color: theme.text.primary, wordBreak: 'break-all' }}>{FOUNDER_ADMIN_EMAIL}</div>
+        <div style={{ fontSize: 12, fontWeight: 800, color: theme.text.primary, wordBreak: 'break-all' }}>{getAdminFirebaseAuth()?.currentUser?.email ?? 'custom-claim: founder'}</div>
       </div>
 
       <form onSubmit={handleAdd} style={{ display: 'flex', gap: 6 }}>

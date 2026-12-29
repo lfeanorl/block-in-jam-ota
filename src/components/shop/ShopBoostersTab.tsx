@@ -105,7 +105,7 @@ export function ShopBoostersTab({
 
   return (
     <>
-      {/* Color Tiles Boosters Group */}
+      {/* Prism Shift Boosters Group */}
       <h3
         style={{
           fontSize: 10.2,

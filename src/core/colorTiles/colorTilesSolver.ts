@@ -55,7 +55,7 @@ export function computeMinMovesForPath(
 }
 
 /**
- * Shortest-path BFS solver for Color Tiles.
+ * Shortest-path BFS solver for Prism Shift.
  * Uses flat Int8Array nodes + parent index reconstruction + node & wall-clock guards
  * for low GC and freeze-free mobile hints.
  */

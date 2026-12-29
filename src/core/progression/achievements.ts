@@ -43,7 +43,7 @@ export const TIER_COLORS: Record<AchievementTier, { border: string; bg: string; 
   diamond: { border: '#38BDF8', bg: 'rgba(56,189,248,0.2)', text: '#0284C7' },
 };
 
-/** Exact 32 career achievements across Campaign (7), Color Tiles (6), Endless (7), Mastery (6), Collection & Economy (6). */
+/** Exact 32 career achievements across Campaign (7), Prism Shift (6), Endless (7), Mastery (6), Collection & Economy (6). */
 export const CAREER_ACHIEVEMENTS: ReadonlyArray<CareerAchievementDef> = [
   // Campaign (7)
   { id: 'camp_1', category: 'campaign', tier: 'bronze', stat: 'campaignCompleted', target: 1, coins: 50, gems: 3, icon: '▦' },
@@ -54,7 +54,7 @@ export const CAREER_ACHIEVEMENTS: ReadonlyArray<CareerAchievementDef> = [
   { id: 'camp_150', category: 'campaign', tier: 'gold', stat: 'campaignCompleted', target: 150, coins: 500, gems: 35, icon: '🥇' },
   { id: 'camp_200', category: 'campaign', tier: 'diamond', stat: 'campaignCompleted', target: 200, coins: 1000, gems: 60, icon: '👑' },
 
-  // Color Tiles (6)
+  // Prism Shift (6)
   { id: 'ct_1', category: 'colorTiles', tier: 'bronze', stat: 'ctCompleted', target: 1, coins: 50, gems: 3, icon: '🧩' },
   { id: 'ct_10', category: 'colorTiles', tier: 'bronze', stat: 'ctCompleted', target: 10, coins: 100, gems: 6, icon: '🔹' },
   { id: 'ct_25', category: 'colorTiles', tier: 'silver', stat: 'ctCompleted', target: 25, coins: 180, gems: 12, icon: '💠' },

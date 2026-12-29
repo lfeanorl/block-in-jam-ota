@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import type { ProfileFrameId } from './CosmeticRegistry';
 import { ensureAnonymousAuth, getFirebaseDb } from '../services/firebaseService';
+import { callSubmitScore } from '../services/serverAuthorityService';
 import { notifyLocalSaveWrite } from '../services/persistenceService';
 import { getTranslationsForKey, t } from '../i18n';
 
@@ -418,14 +419,33 @@ export async function syncPlayerLeaderboard(
   if (!decision.shouldWrite) return;
 
   try {
-    await setDoc(ref, {
-      uid: user.uid,
-      name,
-      country: country.code,
-      score: decision.finalScore,
-      frameId: activeFrameId,
-      updatedAt: serverTimestamp(),
-    });
+    let wroteScore = false;
+    if (decision.finalScore > 0) {
+      const serverRes = await callSubmitScore({
+        score: decision.finalScore,
+        name,
+        country: country.code,
+        frameId: activeFrameId,
+      });
+      if (serverRes.ok) {
+        wroteScore = true;
+      } else if (serverRes.reason !== 'not_deployed') {
+        return;
+      }
+    }
+
+    if (!wroteScore) {
+      // Tighten-rule safe profile-only write: never push an unverified non-zero score on create.
+      const createScore = serverScore !== null ? serverScore : 0;
+      await setDoc(ref, {
+        uid: user.uid,
+        name,
+        country: country.code,
+        score: createScore,
+        frameId: activeFrameId,
+        updatedAt: serverTimestamp(),
+      });
+    }
     lastSyncedRecord = { uid: user.uid, score: decision.finalScore, ...localProfile };
 
     const updatedEntry: LeaderboardEntry = {
@@ -560,14 +580,10 @@ export async function fetchLeaderboard(
       };
     }
 
-    // Firestore rules strictly cap non-admin `leaderboard` list queries to `limit <= 100`,
-    // which also governs `getCountFromServer()` aggregations. Avoid firing a guaranteed
-    // PERMISSION_DENIED unbounded count(): compute exact rank locally when fewer than 100
-    // entries exist, otherwise report `rank = 0` alongside `pointsToTop100`.
-    const rank =
-      cleanScore > 0 && entries.length < 100
-        ? entries.filter((e) => e.score > cleanScore).length + 1
-        : 0;
+    // Firestore rules strictly cap non-admin `leaderboard` list queries to `limit <= 100`.
+    // Players outside the fetched Top 100 always receive `rank = 0` and display "100+"
+    // alongside `pointsToTop100` (no unbounded count query).
+    const rank = 0;
 
     const pointsToTop100 =
       entries.length >= 100 ? Math.max(1, entries[99].score - cleanScore) : 0;

@@ -716,6 +716,73 @@ export async function hydrateFromCloud(): Promise<boolean> {
   }
 }
 
+export function readLocalSaveSnapshot(): PlayerSaveBundle {
+  const entries = readLocalEntries();
+  const updatedAtMs = readLocalUpdatedAtMs() || Date.now();
+  return { schemaVersion: 1, updatedAtMs, entries };
+}
+
+export async function fetchCloudSaveBundle(uid: string): Promise<PlayerSaveBundle | null> {
+  const db = getFirebaseDb();
+  if (!db || !uid) return null;
+  try {
+    const snap = await getDoc(doc(db, 'playerSaves', uid));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    const parsedEntries = safeParseJson<Partial<Record<PersistedKey, string>>>(
+      typeof data.payload === 'string' ? data.payload : undefined
+    );
+    if (!parsedEntries || typeof parsedEntries !== 'object' || Array.isArray(parsedEntries)) {
+      return null;
+    }
+    return {
+      schemaVersion: Number(data.schemaVersion ?? 1),
+      updatedAtMs: Number(data.updatedAtMs ?? 0),
+      entries: parsedEntries,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function applyChosenSaveBundle(
+  mode: 'cloud' | 'local',
+  bundle: PlayerSaveBundle
+): Promise<void> {
+  if (!hasLocalStorage()) return;
+  suppressWrites = true;
+  try {
+    if (mode === 'cloud') {
+      for (const key of PERSISTED_KEYS) {
+        window.localStorage.removeItem(key);
+      }
+      writeLocalEntries(bundle.entries);
+      const ts = bundle.updatedAtMs > 0 ? bundle.updatedAtMs : Date.now();
+      writeLocalUpdatedAtMs(ts);
+      await writeIdbBundle({ schemaVersion: 1, updatedAtMs: ts, entries: bundle.entries });
+      lastUploadedHash = hashPayload(JSON.stringify(bundle.entries));
+      cloudDirty = false;
+      return;
+    }
+
+    const entries = Object.keys(bundle.entries).length > 0 ? bundle.entries : readLocalEntries();
+    const ts = bundle.updatedAtMs > 0 ? bundle.updatedAtMs : Date.now();
+    writeLocalUpdatedAtMs(ts);
+    await writeIdbBundle({ schemaVersion: 1, updatedAtMs: ts, entries });
+    lastUploadedHash = null;
+    cloudDirty = true;
+  } finally {
+    suppressWrites = false;
+  }
+  if (mode === 'local') {
+    await uploadBundleToCloud({
+      schemaVersion: 1,
+      updatedAtMs: bundle.updatedAtMs > 0 ? bundle.updatedAtMs : Date.now(),
+      entries: Object.keys(bundle.entries).length > 0 ? bundle.entries : readLocalEntries(),
+    });
+  }
+}
+
 export async function wipeAllSavedData(): Promise<void> {
   suppressWrites = true;
   cloudDirty = false;

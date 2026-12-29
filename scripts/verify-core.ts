@@ -64,6 +64,14 @@ import {
   enqueuePendingGiftReward,
   generateGiftCode,
 } from '../src/services/adminService';
+import { canShowInterstitial } from '../src/services/adService';
+import {
+  evaluateLeagueZone,
+  getIsoWeekKey,
+  getSecondsUntilNextMondayUtc,
+} from '../src/core/leagues/leagueService';
+import { isOtaEnabledRuntime } from '../src/services/otaUpdater';
+import { SettingsStore } from '../src/core/SettingsStore';
 
 console.log('=== BLOCK IN JAM Phase A1 Core Verification ===\n');
 
@@ -88,7 +96,7 @@ console.log('=== BLOCK IN JAM Phase A1 Core Verification ===\n');
 
   const eco = new EconomyStore();
   assert.equal(eco.getState().activeThemeId, 'tactile-acrylic', 'Unowned activeThemeId must fall back');
-  assert.equal(eco.getState().coins, 250, 'Invalid coins must fall back safely');
+  assert.equal(eco.getState().coins, 100, 'Invalid coins must fall back safely');
   assert.equal(eco.getState().gems, 0, 'Negative gems must clamp to 0');
   assert.equal(eco.getState().lives, 5, 'Lives > MAX must clamp to 5');
   assert.equal(eco.getState().streak, 0, 'Invalid streak must fall back to 0');
@@ -116,14 +124,14 @@ console.log('=== BLOCK IN JAM Phase A1 Core Verification ===\n');
   assert.equal(eco.getState().boosters.undo, undoBefore, 'Invalid addBooster must be ignored');
 
   // Catalog-authoritative purchases (no external price arg)
-  eco.addCoins(1000);
+  eco.addCoins(1200);
   assert.equal(eco.buyTheme('night-prism'), true, 'Should buy night-prism at catalog price 400');
-  assert.equal(eco.getState().coins, coinsBefore + 1000 - 400);
+  assert.equal(eco.getState().coins, coinsBefore + 1200 - 400);
   assert.equal(eco.buyOrSelectSkin('retro-pixel'), true, 'Should buy retro-pixel at catalog price 500');
-  assert.equal(eco.getState().coins, coinsBefore + 1000 - 400 - 500);
+  assert.equal(eco.getState().coins, coinsBefore + 1200 - 400 - 500);
   assert.equal(eco.buyOrSelectEffect('snow-burst'), false, 'Should fail when gems < 55');
   assert.equal(eco.buyOrSelectFrame('bronze-steel'), true, 'Should buy bronze-steel at catalog price 350');
-  assert.equal(eco.getState().coins, coinsBefore + 1000 - 400 - 500 - 350);
+  assert.equal(eco.getState().coins, coinsBefore + 1200 - 400 - 500 - 350);
 
   // Mode score separation: sub-modes must NOT overwrite classic endlessHighScore
   eco.recordEndlessProgress(1200, 3, 2, 'classic');
@@ -155,7 +163,19 @@ console.log('=== BLOCK IN JAM Phase A1 Core Verification ===\n');
   assert.equal(rehydrated.getState().gems, eco.getState().gems);
   assert.equal(rehydrated.getState().activeThemeId, 'night-prism');
   assert.equal(rehydrated.getState().endlessHighScore, 1200);
-  console.log('[1] EconomyStore NaN guards, theme fallback, catalog pricing, mode isolation & spin token passed');
+
+  // Existing player save preservation: must NOT overwrite legacy balances/boosters
+  const existingSave = {
+    coins: 999,
+    gems: 42,
+    boosters: { undo: 7, hold: 3, override: 4, hint: 6, ctExtraMoves: 5, ctSwap: 2, ctColorMagnet: 8 },
+  };
+  localStorageShim.setItem(ECONOMY_STORAGE_KEY, JSON.stringify(existingSave));
+  const returningEco = new EconomyStore();
+  assert.equal(returningEco.getState().coins, 999);
+  assert.equal(returningEco.getState().gems, 42);
+  assert.deepEqual(returningEco.getState().boosters, existingSave.boosters);
+  console.log('[1] EconomyStore NaN guards, theme fallback, catalog pricing, mode isolation, spin token & returning save passed');
 }
 
 // ---------------------------------------------------------------------------
@@ -430,7 +450,55 @@ console.log('=== BLOCK IN JAM Phase A1 Core Verification ===\n');
   assert.equal(drainPendingGiftRewards().length, 0);
   console.log('[5] Phase A2 persistence merge/recovery, updatedAtMs precedence & gift code/queue passed');
 
-  console.log('\nALL CORE PHASE A1/A2 CHECKS PASSED SUCCESSFULLY!');
+  // ---------------------------------------------------------------------------
+  // 6. Phase B3: AdMob policy, ad_coins daily cap, noAds & Weekly Leagues
+  // ---------------------------------------------------------------------------
+  assert.equal(canShowInterstitial(0, false), false, 'Must block interstitial on level 1');
+  assert.equal(canShowInterstitial(9, false), false, 'Must block interstitial during first 10 levels');
+  assert.equal(canShowInterstitial(10, false), true, 'Eligible after 10 completed levels');
+  assert.equal(canShowInterstitial(50, true), false, 'noAds must permanently block interstitials');
+
+  localStorageShim.clear();
+  const ecoB3 = new EconomyStore();
+  ecoB3.resetEconomy();
+  const day = '2026-12-29';
+  assert.equal(ecoB3.getRemainingAdCoins(day, 5), 5);
+  for (let i = 0; i < 5; i++) {
+    assert.equal(ecoB3.recordAdCoinsClaim(day, 5), true);
+  }
+  assert.equal(ecoB3.getRemainingAdCoins(day, 5), 0);
+  assert.equal(ecoB3.recordAdCoinsClaim(day, 5), false, '6th ad_coins claim must be rejected');
+
+  ecoB3.grantNoAds();
+  const ecoB3Reloaded = new EconomyStore();
+  assert.equal(ecoB3Reloaded.hasNoAds(), true, 'noAds must persist across reload');
+
+  assert.match(getIsoWeekKey(new Date('2026-12-29T12:00:00Z')), /^\d{4}-W\d{2}$/);
+  assert.ok(getSecondsUntilNextMondayUtc(new Date('2026-12-29T12:00:00Z')) > 0);
+  assert.equal(evaluateLeagueZone(1, 30, 'bronze'), 'promote');
+  assert.equal(evaluateLeagueZone(10, 30, 'silver'), 'promote');
+  assert.equal(evaluateLeagueZone(10, 30, 'diamond'), 'stay');
+  assert.equal(evaluateLeagueZone(30, 30, 'bronze'), 'stay', 'Bronze never demotes');
+  assert.equal(evaluateLeagueZone(26, 30, 'gold'), 'demote');
+  console.log('[6] Phase B3 AdMob policy, ad_coins 5/day cap, noAds persistence & Weekly Leagues passed');
+
+  // ---------------------------------------------------------------------------
+  // 7. Phase C: iOS Guideline 2.5.2 OTA gate & Settings analytics preference
+  // ---------------------------------------------------------------------------
+  assert.equal(isOtaEnabledRuntime(false, 'android'), false, 'VITE_ENABLE_OTA=false must disable OTA');
+  assert.equal(isOtaEnabledRuntime(true, 'ios'), false, 'iOS must strictly disable OTA (Guideline 2.5.2)');
+  assert.equal(isOtaEnabledRuntime(true, 'android'), true, 'Android allows OTA when flag enabled');
+
+  localStorageShim.clear();
+  const sStore = new SettingsStore();
+  assert.equal(sStore.getSettings().analyticsEnabled, true);
+  sStore.updateSettings({ analyticsEnabled: false });
+  const sReloaded = new SettingsStore();
+  assert.equal(sReloaded.getSettings().analyticsEnabled, false);
+  assert.equal(sReloaded.getSettings().sfxEnabled, true, 'Existing settings defaults preserved');
+  console.log('[7] Phase C iOS OTA lockdown & Settings analyticsEnabled persistence passed');
+
+  console.log('\nALL CORE PHASE A1/A2/B3/C CHECKS PASSED SUCCESSFULLY!');
   process.exit(0);
 })().catch((err) => {
   console.error(err);

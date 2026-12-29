@@ -119,33 +119,43 @@ export function CampaignGameView({
           </div>
         )}
 
-        <GameBoard
-          gridSize={state.level.gridSize}
-          placedPieces={state.placedPieces}
-          gates={state.gates}
-          heldPiece={state.heldPiece}
-          boosterMode={state.boosterMode}
-          targetCells={state.level.targetCells}
-          pressurePlates={state.level.pressurePlates}
-          pillars={state.level.pillars}
-          activeHint={state.activeHint}
-          targetMismatchCells={state.targetMismatchCells}
-          targetMismatchNonce={state.targetMismatchNonce}
-          theme={theme}
-          skinId={economy.activeSkinId}
-          effectId={economy.activeEffectId}
-          status={state.status}
-          winWaveActive={state.winWaveActive}
-          showGhostFootprint={settings.ghostFootprint}
-          tapToEnter={settings.tapToEnter}
-          onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
-          onPullGate={(gateId) => controller.pullFromGate(gateId)}
-          onCommitSlide={(pieceId, newX, newY) => controller.commitSlide(pieceId, newX, newY)}
-          onHoldPickup={(pieceId) => controller.holdPickupPiece(pieceId)}
-          onHoldDrop={(x, y) => controller.holdDropPiece(x, y)}
-          onOverrideGate={(gateId) => controller.applyOverrideToGate(gateId)}
-          onOverridePiece={(pieceId) => controller.applyOverrideToPiece(pieceId)}
-        />
+        <div
+          style={{
+            width: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: state.status === 'won' ? 'none' : 'auto',
+          }}
+        >
+          <GameBoard
+            gridSize={state.level.gridSize}
+            placedPieces={state.placedPieces}
+            gates={state.gates}
+            heldPiece={state.heldPiece}
+            boosterMode={state.boosterMode}
+            targetCells={state.level.targetCells}
+            pressurePlates={state.level.pressurePlates}
+            pillars={state.level.pillars}
+            activeHint={state.activeHint}
+            targetMismatchCells={state.targetMismatchCells}
+            targetMismatchNonce={state.targetMismatchNonce}
+            theme={theme}
+            skinId={economy.activeSkinId}
+            effectId={economy.activeEffectId}
+            status={state.status}
+            winWaveActive={state.winWaveActive}
+            showGhostFootprint={settings.ghostFootprint}
+            tapToEnter={settings.tapToEnter}
+            onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
+            onPullGate={(gateId) => controller.pullFromGate(gateId)}
+            onCommitSlide={(pieceId, newX, newY) => controller.commitSlide(pieceId, newX, newY)}
+            onHoldPickup={(pieceId) => controller.holdPickupPiece(pieceId)}
+            onHoldDrop={(x, y) => controller.holdDropPiece(x, y)}
+            onOverrideGate={(gateId) => controller.applyOverrideToGate(gateId)}
+            onOverridePiece={(pieceId) => controller.applyOverrideToPiece(pieceId)}
+          />
+        </div>
       </main>
 
       <BottomBar
@@ -164,11 +174,13 @@ export function CampaignGameView({
         movesUsed={state.movesUsed}
         theme={theme}
         onUndo={() => {
+          if (state.status !== 'playing') return;
           soundEngine.unlock();
           const res = controller.undo();
           if (res.needsShop) onOpenShop();
         }}
         onHoldToggle={() => {
+          if (state.status !== 'playing') return;
           soundEngine.unlock();
           if (state.heldPiece) {
             controller.setBoosterMode(state.boosterMode === 'hold_place' ? 'none' : 'hold_place');
@@ -177,10 +189,12 @@ export function CampaignGameView({
           }
         }}
         onOverrideToggle={() => {
+          if (state.status !== 'playing') return;
           soundEngine.unlock();
           controller.setBoosterMode(state.boosterMode === 'override_pick' ? 'none' : 'override_pick');
         }}
         onHint={() => {
+          if (state.status !== 'playing') return;
           soundEngine.unlock();
           const res = controller.requestHint();
           if (res.needsShop) onOpenShop();

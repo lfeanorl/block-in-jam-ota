@@ -1,18 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   SHOP_AD_TRACK_STEPS,
   SPECIAL_SHOP_BUNDLES,
+  economyStore,
   type EconomyState,
   type ShopAdTrackStep,
   type SpecialBundleId,
 } from '../../core/EconomyStore';
 import {
+  AD_COINS_DAILY_LIMIT,
   GEM_PACK_CATALOG,
   IAP_SHOP_CATALOG,
   formatSkuPrice,
   type PurchaseResult,
   type ShopSku,
 } from '../../core/EconomyHook';
+import { loadStoreOfferings } from '../../services/iapService';
 import type { ThemeDefinition } from '../../core/ThemeConfig';
 import { useI18n } from '../../i18n';
 import {
@@ -26,12 +29,14 @@ import {
 interface ShopPacksTabProps {
   economy: EconomyState;
   theme: ThemeDefinition;
+  todayKey: string;
   adTrackClaimedStep: number;
   shakingId: string | null;
   runLockedPurchase: (action: () => void | Promise<void>) => void;
   onAdvanceAdTrack: () => Promise<ShopAdTrackStep | null>;
   onBuySpecialBundle: (bundleId: SpecialBundleId) => boolean;
   onPurchaseSku: (sku: ShopSku) => Promise<PurchaseResult>;
+  onRestorePurchases: () => Promise<boolean>;
   onOpenRedeemKey: () => void;
   notifySuccess: (msg: string, playBuySound?: boolean) => void;
   triggerShake: (id: string, warnMsg: string) => void;
@@ -40,12 +45,14 @@ interface ShopPacksTabProps {
 export function ShopPacksTab({
   economy,
   theme,
+  todayKey,
   adTrackClaimedStep,
   shakingId,
   runLockedPurchase,
   onAdvanceAdTrack,
   onBuySpecialBundle,
   onPurchaseSku,
+  onRestorePurchases,
   onOpenRedeemKey,
   notifySuccess,
   triggerShake,
@@ -53,6 +60,22 @@ export function ShopPacksTab({
   const { t } = useI18n();
   const [busySku, setBusySku] = useState<string | null>(null);
   const [busyTrack, setBusyTrack] = useState(false);
+  const [busyRestore, setBusyRestore] = useState(false);
+  const [loadingPrices, setLoadingPrices] = useState(true);
+  const [dynamicPrices, setDynamicPrices] = useState<Partial<Record<ShopSku, string>>>({});
+  const remainingAdCoins = economyStore.getRemainingAdCoins(todayKey, AD_COINS_DAILY_LIMIT);
+
+  useEffect(() => {
+    let alive = true;
+    void loadStoreOfferings().then((res) => {
+      if (!alive) return;
+      setDynamicPrices(res.priceBySku);
+      setLoadingPrices(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   return (
     <>
@@ -345,7 +368,9 @@ export function ShopPacksTab({
               flexShrink: 0,
             }}
           >
-            {formatSkuPrice(pkg, t('common.test'))}
+            {loadingPrices
+              ? '…'
+              : formatSkuPrice({ ...pkg, dynamicPriceLabel: dynamicPrices[pkg.sku] }, t('common.test'))}
           </button>
         </div>
       ))}
@@ -354,53 +379,121 @@ export function ShopPacksTab({
       <h3 style={{ fontSize: 10.2, fontWeight: 900, letterSpacing: '0.07em', color: theme.text.secondary, textTransform: 'uppercase' }}>
         {t('shop.megaPacks')}
       </h3>
-      {IAP_SHOP_CATALOG.map((pkg) => (
-        <div
-          key={pkg.sku}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-            padding: '9px 11px',
-            borderRadius: 13,
-            backgroundColor: pkg.isAd ? (theme.isDark ? 'rgba(16,185,129,0.16)' : '#E5F7EF') : theme.shell.cardTop,
-            border: `1.5px solid ${pkg.isAd ? theme.mechanics.ledActive : theme.shell.primaryCtaStart}`,
-          }}
-        >
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 900, color: theme.text.primary }}>{t(pkg.titleKey)}</div>
-            <div style={{ fontSize: 10.2, color: theme.text.secondary }}>{t(pkg.subtitleKey)}</div>
-          </div>
-          <button
-            type="button"
-            className="tactile-btn"
-            data-testid={`shop-sku-${pkg.sku}`}
-            disabled={busySku === pkg.sku}
-            onClick={() => {
-              runLockedPurchase(async () => {
-                setBusySku(pkg.sku);
-                const res = await onPurchaseSku(pkg.sku);
-                setBusySku(null);
-                if (res.ok) notifySuccess(t('shop.added', { name: t(pkg.titleKey) }), true);
-              });
-            }}
+      {IAP_SHOP_CATALOG.map((pkg) => {
+        const isNoAdsOwned = pkg.sku === 'no_ads' && economy.noAds;
+        const isAdCoinsExhausted = pkg.sku === 'ad_coins' && remainingAdCoins <= 0;
+        const btnDisabled = busySku === pkg.sku || isNoAdsOwned || isAdCoinsExhausted;
+        const priceLabel = loadingPrices && !pkg.isAd
+          ? '…'
+          : formatSkuPrice({ ...pkg, dynamicPriceLabel: dynamicPrices[pkg.sku] }, t('common.test'));
+
+        return (
+          <div
+            key={pkg.sku}
+            data-testid={`shop-card-${pkg.sku}`}
             style={{
-              height: 34,
-              paddingInline: 10,
-              borderRadius: 10,
-              background: pkg.isAd ? theme.mechanics.ledActive : `linear-gradient(180deg, ${theme.shell.primaryCtaStart}, ${theme.shell.primaryCtaEnd})`,
-              color: pkg.isAd ? '#FFFFFF' : theme.shell.primaryCtaText,
-              fontSize: 11,
-              fontWeight: 900,
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              padding: '9px 11px',
+              borderRadius: 13,
+              backgroundColor: pkg.isAd ? (theme.isDark ? 'rgba(16,185,129,0.16)' : '#E5F7EF') : theme.shell.cardTop,
+              border: `1.5px solid ${isNoAdsOwned ? theme.mechanics.ledActive : pkg.isAd ? theme.mechanics.ledActive : theme.shell.primaryCtaStart}`,
             }}
           >
-            {pkg.actionLabelKey ? t(pkg.actionLabelKey) : formatSkuPrice(pkg, t('common.test'))}
-          </button>
-        </div>
-      ))}
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 13, fontWeight: 900, color: theme.text.primary }}>{t(pkg.titleKey)}</span>
+                {isNoAdsOwned && (
+                  <span
+                    data-testid="shop-noads-active-badge"
+                    style={{
+                      fontSize: 8.5,
+                      fontWeight: 900,
+                      padding: '1.5px 6px',
+                      borderRadius: 5,
+                      backgroundColor: theme.mechanics.ledActive,
+                      color: '#FFFFFF',
+                    }}
+                  >
+                    {t('shop.noAdsActive')}
+                  </span>
+                )}
+              </div>
+              <div style={{ fontSize: 10.2, color: theme.text.secondary }}>{t(pkg.subtitleKey)}</div>
+            </div>
+            <button
+              type="button"
+              className="tactile-btn"
+              data-testid={`shop-sku-${pkg.sku}`}
+              disabled={btnDisabled}
+              onClick={() => {
+                runLockedPurchase(async () => {
+                  setBusySku(pkg.sku);
+                  const res = await onPurchaseSku(pkg.sku);
+                  setBusySku(null);
+                  if (res.ok) notifySuccess(t('shop.added', { name: t(pkg.titleKey) }), true);
+                  else triggerShake(`sku-${pkg.sku}`, t(res.messageKey));
+                });
+              }}
+              style={{
+                height: 34,
+                paddingInline: 10,
+                borderRadius: 10,
+                background: btnDisabled
+                  ? theme.surface.buttonDisabled
+                  : pkg.isAd
+                    ? theme.mechanics.ledActive
+                    : `linear-gradient(180deg, ${theme.shell.primaryCtaStart}, ${theme.shell.primaryCtaEnd})`,
+                color: btnDisabled ? theme.text.muted : pkg.isAd ? '#FFFFFF' : theme.shell.primaryCtaText,
+                fontSize: 11,
+                fontWeight: 900,
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              {isNoAdsOwned
+                ? t('shop.noAdsActive')
+                : pkg.sku === 'ad_coins'
+                  ? `${t(pkg.actionLabelKey ?? 'shop.sku.ad_coins.btn')} (${remainingAdCoins}/${AD_COINS_DAILY_LIMIT})`
+                  : pkg.actionLabelKey
+                    ? t(pkg.actionLabelKey)
+                    : priceLabel}
+            </button>
+          </div>
+        );
+      })}
+
+      {/* Restore Purchases (App Store / Play Store requirement) */}
+      <button
+        type="button"
+        className="tactile-btn"
+        data-testid="shop-restore-purchases-btn"
+        disabled={busyRestore}
+        onClick={() => {
+          runLockedPurchase(async () => {
+            setBusyRestore(true);
+            const ok = await onRestorePurchases();
+            setBusyRestore(false);
+            notifySuccess(ok ? t('shop.restoreOk') : t('shop.restoreNone'), false);
+          });
+        }}
+        style={{
+          width: '100%',
+          height: 36,
+          borderRadius: 11,
+          backgroundColor: theme.surface.button,
+          border: `1px solid ${theme.surface.panelBorder}`,
+          color: theme.text.secondary,
+          fontSize: 11,
+          fontWeight: 800,
+          marginTop: 2,
+          flexShrink: 0,
+        }}
+      >
+        {busyRestore ? '…' : t('shop.restoreBtn')}
+      </button>
     </>
   );
 }

@@ -1,4 +1,9 @@
 import { notifyLocalSaveWrite } from '../services/persistenceService';
+import {
+  triggerImpactHaptic,
+  triggerPatternHaptic,
+  type HapticImpactStyle,
+} from '../utils/hapticsBridge';
 
 export interface GameSettings {
   sfxEnabled: boolean;
@@ -7,6 +12,7 @@ export interface GameSettings {
   ghostFootprint: boolean;
   tapToEnter: boolean;
   animatedBackground: boolean;
+  analyticsEnabled: boolean;
 }
 
 const SETTINGS_STORAGE_KEY = 'pack_in_settings_v1';
@@ -18,6 +24,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   ghostFootprint: true,
   tapToEnter: true,
   animatedBackground: true,
+  analyticsEnabled: true,
 };
 
 function clampVolume(value: number): number {
@@ -58,6 +65,10 @@ export function loadSettings(): GameSettings {
         typeof parsed.animatedBackground === 'boolean'
           ? parsed.animatedBackground
           : DEFAULT_SETTINGS.animatedBackground,
+      analyticsEnabled:
+        typeof parsed.analyticsEnabled === 'boolean'
+          ? parsed.analyticsEnabled
+          : DEFAULT_SETTINGS.analyticsEnabled,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -114,13 +125,12 @@ export class SettingsStore {
 
   triggerHaptic(pattern: number | number[] = 12): void {
     if (!this.settings.hapticsEnabled) return;
-    try {
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        navigator.vibrate(pattern);
-      }
-    } catch {
-      // Ignore unsupported environments
-    }
+    triggerPatternHaptic(pattern);
+  }
+
+  triggerImpact(style: HapticImpactStyle = 'light'): void {
+    if (!this.settings.hapticsEnabled) return;
+    triggerImpactHaptic(style);
   }
 
   reloadFromStorage(): void {

@@ -570,6 +570,7 @@ export function GameBoard({
           const pullRes = onPullGate(gate.id);
           if (pullRes.ok && pullRes.spawnedPieceId) {
             soundEngine.playDrawerSlide();
+            soundEngine.playDragFriction(520);
             soundEngine.playLatchClick();
             onHaptic?.(12);
             if (pullRes.plateActivated) {

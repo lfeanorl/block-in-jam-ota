@@ -71,6 +71,10 @@ class SoundEngineBridge {
     proSoundEngine.play('slideStep');
   }
 
+  playDragFriction(velocityPxPerSec = 400): void {
+    proSoundEngine.playDragFriction(velocityPxPerSec);
+  }
+
   playSnapLock(): void {
     proSoundEngine.play('snapLock');
   }

@@ -53,6 +53,11 @@ export interface ShopAdTrackState {
   claimedStep: number; // 0..5
 }
 
+export interface AdCoinsDailyState {
+  dateKey: string;
+  count: number;
+}
+
 export interface AchievementStats {
   levelsCompleted: number;
   endlessBest: number;
@@ -83,6 +88,8 @@ export interface EconomyState {
   activeFrameId: ProfileFrameId;
   ownedFrames: ProfileFrameId[];
   endlessHighScore: number;
+  noAds: boolean;
+  adCoinsDaily: AdCoinsDailyState;
   dailyLogin: DailyLoginState;
   spinWheel: SpinWheelState;
   shopAdTrack: ShopAdTrackState;
@@ -363,19 +370,19 @@ export const SPECIAL_SHOP_BUNDLES: ReadonlyArray<SpecialShopBundle> = [
 ];
 
 export const DEFAULT_ECONOMY_STATE: EconomyState = {
-  coins: 250,
-  gems: 20,
+  coins: 100,
+  gems: 5,
   lives: MAX_LIVES,
   lastLifeRegenTimestamp: Date.now(),
   streak: 0,
   boosters: {
-    undo: 5,
-    hold: 2,
-    override: 2,
-    hint: 3,
-    ctExtraMoves: 2,
-    ctSwap: 2,
-    ctColorMagnet: 2,
+    undo: 1,
+    hold: 1,
+    override: 1,
+    hint: 1,
+    ctExtraMoves: 1,
+    ctSwap: 1,
+    ctColorMagnet: 1,
   },
   starChestProgress: 0,
   activeThemeId: 'tactile-acrylic',
@@ -387,6 +394,11 @@ export const DEFAULT_ECONOMY_STATE: EconomyState = {
   activeFrameId: 'default-frame',
   ownedFrames: ['default-frame'],
   endlessHighScore: 0,
+  noAds: false,
+  adCoinsDaily: {
+    dateKey: '',
+    count: 0,
+  },
   dailyLogin: {
     streakDay: 0,
     lastClaimDate: null,
@@ -421,6 +433,7 @@ function cloneEconomy(s: EconomyState): EconomyState {
     ownedEffects: [...s.ownedEffects],
     ownedFrames: [...s.ownedFrames],
     dailyLogin: { ...s.dailyLogin },
+    adCoinsDaily: { ...s.adCoinsDaily },
     spinWheel: { ...s.spinWheel },
     shopAdTrack: { ...s.shopAdTrack },
     achievements: {
@@ -484,7 +497,7 @@ function loadEconomyState(): EconomyState {
 
     return {
       coins: safeNonNegInt(parsed.coins, DEFAULT_ECONOMY_STATE.coins),
-      // Safe migration: existing saves without `gems` receive 20 starting Gems
+      // Safe migration: existing saves without `gems` receive the balanced starting Gems default
       gems: safeNonNegInt(parsed.gems, DEFAULT_ECONOMY_STATE.gems),
       lives: Math.min(MAX_LIVES, safeNonNegInt(parsed.lives, MAX_LIVES)),
       lastLifeRegenTimestamp:
@@ -497,7 +510,7 @@ function loadEconomyState(): EconomyState {
         hold: safeNonNegInt(parsed.boosters?.hold, DEFAULT_ECONOMY_STATE.boosters.hold),
         override: safeNonNegInt(parsed.boosters?.override, DEFAULT_ECONOMY_STATE.boosters.override),
         hint: safeNonNegInt(parsed.boosters?.hint, DEFAULT_ECONOMY_STATE.boosters.hint),
-        // Additive non-destructive migration: existing saves receive 2 of each Color Tiles booster
+        // Additive non-destructive migration: missing Prism Shift boosters fall back to 1
         ctExtraMoves: safeNonNegInt(parsed.boosters?.ctExtraMoves, DEFAULT_ECONOMY_STATE.boosters.ctExtraMoves),
         ctSwap: safeNonNegInt(parsed.boosters?.ctSwap, DEFAULT_ECONOMY_STATE.boosters.ctSwap),
         ctColorMagnet: safeNonNegInt(parsed.boosters?.ctColorMagnet, DEFAULT_ECONOMY_STATE.boosters.ctColorMagnet),
@@ -521,6 +534,11 @@ function loadEconomyState(): EconomyState {
           : 'default-frame',
       ownedFrames,
       endlessHighScore,
+      noAds: Boolean(parsed.noAds),
+      adCoinsDaily: {
+        dateKey: typeof parsed.adCoinsDaily?.dateKey === 'string' ? parsed.adCoinsDaily.dateKey : '',
+        count: safeNonNegInt(parsed.adCoinsDaily?.count, 0),
+      },
       dailyLogin: {
         streakDay: Math.min(7, safeNonNegInt(parsed.dailyLogin?.streakDay, 0)),
         lastClaimDate:
@@ -1221,6 +1239,33 @@ export class EconomyStore {
       boosters: nextBoosters,
     });
     return slice;
+  }
+
+  // --- No Ads & Daily Rewarded Ad Coins Cap ---
+  hasNoAds(): boolean {
+    return this.state.noAds === true;
+  }
+
+  grantNoAds(): void {
+    if (this.state.noAds) return;
+    this.commit({ ...this.state, noAds: true });
+  }
+
+  getRemainingAdCoins(todayKey: string, maxPerDay = 5): number {
+    const used =
+      this.state.adCoinsDaily.dateKey === todayKey ? this.state.adCoinsDaily.count : 0;
+    return Math.max(0, maxPerDay - used);
+  }
+
+  recordAdCoinsClaim(todayKey: string, maxPerDay = 5): boolean {
+    const used =
+      this.state.adCoinsDaily.dateKey === todayKey ? this.state.adCoinsDaily.count : 0;
+    if (used >= maxPerDay) return false;
+    this.commit({
+      ...this.state,
+      adCoinsDaily: { dateKey: todayKey, count: used + 1 },
+    });
+    return true;
   }
 
   // --- Shop 5-Step Daily Ad Track ---

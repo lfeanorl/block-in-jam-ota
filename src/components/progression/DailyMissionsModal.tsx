@@ -14,7 +14,6 @@ import {
   ClockTimerIcon,
   MissionSlotIcon,
   RewardChestIcon,
-  VaultCalendarIcon,
 } from '../art/UiIllustrationKit';
 
 interface DailyMissionsModalProps {
@@ -22,7 +21,6 @@ interface DailyMissionsModalProps {
   state: DailyMissionsState;
   onClaimMission: (missionId: string) => { coins: number; gems: number } | null;
   onClaimChest: (tier: 2 | 4) => DailyChestReward | null;
-  onOpenDailyVault: () => void;
   onClose: () => void;
 }
 
@@ -31,7 +29,6 @@ export function DailyMissionsModal({
   state,
   onClaimMission,
   onClaimChest,
-  onOpenDailyVault,
   onClose,
 }: DailyMissionsModalProps) {
   const { t } = useI18n();
@@ -447,35 +444,6 @@ export function DailyMissionsModal({
           })}
         </div>
 
-        {/* Shortcut to Daily 5×5 Vault Calendar */}
-        <button
-          type="button"
-          className="tactile-btn"
-          data-testid="dm-open-vault-btn"
-          onClick={() => {
-            soundEngine.playUiClick();
-            onOpenDailyVault();
-          }}
-          style={{
-            width: '100%',
-            height: 38,
-            borderRadius: 12,
-            backgroundColor: theme.shell.cardBg,
-            border: `1.5px solid ${theme.shell.cardBorder}`,
-            boxShadow: `0 2.5px 0 ${theme.shell.cardLip}`,
-            fontSize: 11.8,
-            fontWeight: 900,
-            color: theme.text.primary,
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
-            flexShrink: 0,
-          }}
-        >
-          <VaultCalendarIcon size={16} />
-          {t('dm.dailyVaultBtn')}
-        </button>
       </div>
     </div>
   );

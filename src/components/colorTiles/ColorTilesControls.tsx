@@ -181,7 +181,7 @@ export function ColorTilesControls({
         </button>
       </div>
 
-      {/* Row 2: 3 Color Tiles Power-Up Boosters */}
+      {/* Row 2: 3 Prism Shift Power-Up Boosters */}
       <div style={{ width: '100%', maxWidth: 362, display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 7 }}>
         {powerButtons.map((btn) => {
           const isEmpty = btn.count <= 0;

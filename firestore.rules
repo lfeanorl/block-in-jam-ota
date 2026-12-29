@@ -6,6 +6,9 @@ rules_version = '2';
 //
 // Collection: admins
 // Document ID: {email} (lowercase email address, <= 254 chars)
+// NOTE: Authoritative admin RBAC uses ONLY verified Firebase Auth custom claims
+// (`admin: true`, `founder: true`, `email_verified: true`). This collection is a
+// founder-managed directory only and is NOT consulted by `isAdmin()`.
 // Fields:
 //   - email: string (required, immutable, valid email, lowercase, matches doc ID)
 //   - active: bool (required) - whether this delegated admin account is active
@@ -29,7 +32,9 @@ rules_version = '2';
 //   - uid: string (required, immutable, matches path {uid} and request.auth.uid)
 //   - name: string (required, 1..16 chars)
 //   - country: string (required, exact 2 uppercase ASCII letters, ISO 3166-1 alpha-2)
-//   - score: int (required, 0..10000000; admins may reset score with updatedAt)
+//   - score: int (required, 0..10000000; clients must create with 0 and cannot alter
+//     score on update; non-zero scores are written server-side by the submitScore
+//     Cloud Function via Admin SDK; admins may reset score with updatedAt)
 //   - frameId: string (required, 1..32 chars)
 //   - updatedAt: timestamp (required, must equal request.time)
 //
@@ -63,6 +68,30 @@ rules_version = '2';
 //   - payload: string (required, 2..200000 chars) - JSON backup bundle string
 //   - updatedAt: timestamp (required, must equal request.time)
 //
+// Collection: claimedAnnouncements (server-authoritative; Admin SDK writes only)
+// Document ID: {uid}_{announcementId}
+// Access: owner get only; list and all client writes denied.
+//
+// Collection: entitlements (server-authoritative; Admin SDK writes only)
+// Document ID: {uid} (Firebase Auth UID)
+// Access: owner or admin get only; list and all client writes denied.
+//
+// Collection: scoreRateLimits (server-internal; Admin SDK only)
+// Document ID: {uid} (Firebase Auth UID)
+// Access: all client reads and writes denied.
+//
+// Collection: weeklyLeagues/{groupKey}/members
+// Document ID: {uid} (Firebase Auth UID)
+// Access: signed-in get; signed-in list strictly capped at limit <= 30;
+//   owner create/update with strict schema validation; admin delete only.
+// Fields:
+//   - uid: string (required, immutable, matches path {uid} and request.auth.uid)
+//   - name: string (required, 1..16 chars)
+//   - country: string (required, exact 2 uppercase ASCII letters, ISO 3166-1 alpha-2)
+//   - frameId: string (required, 1..32 chars)
+//   - score: int (required, 0..10000000)
+//   - updatedAt: timestamp (required, must equal request.time)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -80,44 +109,31 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
-    // Safely checks for email/password sign-in without throwing on anonymous tokens.
-    function isEmailPassword() {
+    // Safely verifies that the signed-in caller owns the specified lowercase email
+    // and that Firebase Auth has verified it. Does not throw on anonymous tokens.
+    function isVerifiedEmailOwner(email) {
       return isSignedIn() &&
         'email' in request.auth.token &&
         request.auth.token.email is string &&
-        'firebase' in request.auth.token &&
-        request.auth.token.firebase.sign_in_provider == 'password';
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email.lower() == email;
     }
 
-    // NOTE: Supports optional custom claims (`founder: true` / `admin: true`) for
-    // hardened RBAC while preserving existing manually provisioned email/password
-    // admin accounts. Deliberately does NOT require `email_verified == true` yet
-    // so current Console-provisioned admin logins continue working.
-    //
-    // Transition steps to harden with custom claims & email verification:
-    //   1. Assign custom claims server-side via Firebase Admin SDK:
-    //        admin.auth().setCustomUserClaims(uid, { founder: true, admin: true }); // founder
-    //        admin.auth().setCustomUserClaims(uid, { admin: true });                // delegated admin
-    //   2. Mark each admin account's email as verified in Firebase Auth (Console or
-    //      Admin SDK `updateUser(uid, { emailVerified: true })`).
-    //   3. Refresh client ID tokens (`user.getIdToken(true)` or sign out/in).
-    //   4. Once verified, require `request.auth.token.email_verified == true` inside
-    //      `isEmailPassword()` (or retire the email-literal/doc fallback in favor of
-    //      custom claims only).
-    function isFounderAdmin() {
-      return isSignedIn() && (
-        ('founder' in request.auth.token && request.auth.token.founder == true) ||
-        (isEmailPassword() &&
-          request.auth.token.email.lower() == 'yunuscelix6@gmail.com')
-      );
-    }
-
+    // Strict claim-based RBAC: requires server-assigned custom claims and a
+    // verified email address. No hardcoded email literals or Firestore doc fallback.
     function isAdmin() {
-      return isFounderAdmin() ||
-        (isSignedIn() && 'admin' in request.auth.token && request.auth.token.admin == true) ||
-        (isEmailPassword() &&
-          exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())) &&
-          get(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())).data.active == true);
+      return isSignedIn() &&
+        'admin' in request.auth.token &&
+        request.auth.token.admin == true &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isFounderAdmin() {
+      return isAdmin() &&
+        'founder' in request.auth.token &&
+        request.auth.token.founder == true;
     }
 
     // ===============================================================
@@ -273,6 +289,7 @@ service cloud.firestore {
         (resource.data.maxUses == 0 || resource.data.usedCount < resource.data.maxUses) &&
         request.resource.data.usedCount is int &&
         request.resource.data.usedCount == resource.data.usedCount + 1 &&
+        request.resource.data.usedCount <= 10000000 &&
         !exists(/databases/$(database)/documents/gift_keys/$(code)/redemptions/$(request.auth.uid)) &&
         existsAfter(/databases/$(database)/documents/gift_keys/$(code)/redemptions/$(request.auth.uid));
     }
@@ -318,15 +335,30 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidWeeklyLeagueMember(data, pathUid) {
+      let allowedFields = ['uid', 'name', 'country', 'frameId', 'score', 'updatedAt'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        data.uid == pathUid &&
+        isValidString(data.name, 1, 16) &&
+        data.country is string &&
+        data.country.size() == 2 &&
+        data.country.matches('^[A-Z]{2}$') &&
+        isValidString(data.frameId, 1, 32) &&
+        isValidIntRange(data.score, 0, 10000000) &&
+        data.updatedAt == request.time;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
 
     match /admins/{email} {
-      // Only the founder admin can enumerate/manage admins; an email/password user
-      // may read only their own document to check active admin status.
-      allow get: if isFounderAdmin() ||
-        (isEmailPassword() && request.auth.token.email.lower() == email);
+      // Only the founder admin can enumerate/manage admins; a user with a verified
+      // email may read only their own directory document.
+      allow get: if isFounderAdmin() || isVerifiedEmailOwner(email);
       allow list: if isFounderAdmin();
       allow create: if isFounderAdmin() &&
         isValidAdmin(request.resource.data, email);
@@ -355,16 +387,19 @@ service cloud.firestore {
     match /leaderboard/{uid} {
       // Supports global (orderBy score desc) and country (where country == X, orderBy score desc) queries.
       allow get: if isSignedIn();
-      // `isAdmin()` permits admin overview `getCountFromServer()` aggregation counts.
-      // Player list queries remain strictly capped at `limit <= 100`; exact player rank
-      // outside Top 100 should use a separate counter/histogram doc instead of unbounded count().
+      // Player list queries are strictly capped at `limit <= 100`; admins may list without cap.
       allow list: if isAdmin() || (isSignedIn() && request.query.limit != null && request.query.limit <= 100);
+      // Clients may register a profile doc with score == 0 only; non-zero scores are
+      // written exclusively by the `submitScore` Cloud Function via Admin SDK.
       allow create: if isOwner(uid) &&
-        isValidLeaderboardEntry(request.resource.data, uid);
+        isValidLeaderboardEntry(request.resource.data, uid) &&
+        request.resource.data.score == 0;
+      // Clients may update profile metadata (name, country, frameId) but NEVER alter `score`.
       allow update: if (
         isOwner(uid) &&
         isValidLeaderboardEntry(request.resource.data, uid) &&
-        request.resource.data.uid == resource.data.uid
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.score == resource.data.score
       ) || isValidLeaderboardAdminScoreReset();
       allow delete: if isAdmin();
     }
@@ -406,6 +441,32 @@ service cloud.firestore {
         isValidPlayerSave(request.resource.data, uid) &&
         request.resource.data.uid == resource.data.uid;
       allow delete: if isOwner(uid);
+    }
+
+    match /claimedAnnouncements/{claimId} {
+      // Server-authoritative claim receipts written via Admin SDK only.
+      allow get: if isSignedIn() && claimId.matches('^' + request.auth.uid + '_.*');
+      allow list, create, update, delete: if false;
+    }
+
+    match /entitlements/{uid} {
+      // Server-authoritative player entitlements written via Admin SDK only.
+      allow get: if isOwner(uid) || isAdmin();
+      allow list, create, update, delete: if false;
+    }
+
+    match /scoreRateLimits/{uid} {
+      // Internal server-only rate-limiting state.
+      allow read, write: if false;
+    }
+
+    match /weeklyLeagues/{groupKey}/members/{uid} {
+      // Strictly capped at 30 seats per weekly league group to protect Spark/Blaze read quota.
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && request.query.limit != null && request.query.limit <= 30;
+      allow create, update: if isOwner(uid) &&
+        isValidWeeklyLeagueMember(request.resource.data, uid);
+      allow delete: if isAdmin();
     }
 
     // Default deny catch-all.

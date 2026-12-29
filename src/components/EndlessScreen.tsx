@@ -445,6 +445,7 @@ export function EndlessScreen({
         const cur = stateRef.current;
         if (td.dropPos) {
           soundEngine.playBlockClack();
+          soundEngine.playDragFriction(420);
           onHaptic(12);
           const spawned: EndlessPiece = { ...td.piece, x: td.dropPos.x, y: td.dropPos.y };
           const nextPieces = [...thawEndlessIce(cur.pieces), spawned];

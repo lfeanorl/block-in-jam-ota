@@ -167,8 +167,17 @@ assert.equal(stepContinuousDrag(4, frozen, 0, 0, 2, 0, [frozen]).iceBlocked, tru
 
 const eco = new EconomyStore();
 eco.resetEconomy();
-assert.equal(eco.getState().coins, 250);
-assert.equal(eco.getState().gems, 20);
+assert.equal(eco.getState().coins, 100);
+assert.equal(eco.getState().gems, 5);
+assert.deepEqual(eco.getState().boosters, {
+  undo: 1,
+  hold: 1,
+  override: 1,
+  hint: 1,
+  ctExtraMoves: 1,
+  ctSwap: 1,
+  ctColorMagnet: 1,
+});
 assert.equal(getStreakBonus(1).labelKey, null);
 assert.equal(getStreakBonus(2).extraMoves, 1);
 assert.equal(getStreakBonus(2).labelKey, 'topbar.streakBonus');

@@ -41,7 +41,7 @@ export const DEFAULT_COLOR_TILES_PROGRESS: ColorTilesProgress = {
 };
 
 /**
- * Computes highest sequentially unlocked Color Tiles level (1..100).
+ * Computes highest sequentially unlocked Prism Shift level (1..100).
  * Derived additively from `max(stored, maxCompleted + 1)`.
  */
 export function computeUnlockedColorTilesLevel(progress: ColorTilesProgress): number {

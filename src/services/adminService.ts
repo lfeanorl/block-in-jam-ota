@@ -14,7 +14,6 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { FOUNDER_ADMIN_EMAIL } from '../config/firebaseConfig';
 import type { BoosterInventory } from '../core/EconomyStore';
 import type { ThemeId } from '../core/ThemeConfig';
 import {
@@ -96,26 +95,6 @@ export type RedeemKeyResult =
         | 'network';
     };
 
-export function isFounderEmail(email?: string | null): boolean {
-  return Boolean(email && email.trim().toLowerCase() === FOUNDER_ADMIN_EMAIL.toLowerCase());
-}
-
-export async function checkAdminAccess(
-  email: string
-): Promise<{ allowed: boolean; isFounder: boolean }> {
-  const clean = email.trim().toLowerCase();
-  if (!clean) return { allowed: false, isFounder: false };
-  if (isFounderEmail(clean)) return { allowed: true, isFounder: true };
-  const db = getAdminFirebaseDb();
-  if (!db) return { allowed: false, isFounder: false };
-  try {
-    const snap = await getDoc(doc(db, 'admins', clean));
-    return { allowed: snap.exists() && snap.data().active === true, isFounder: false };
-  } catch {
-    return { allowed: false, isFounder: false };
-  }
-}
-
 export async function getCurrentAdminSession(): Promise<AdminSession | null> {
   const auth = getAdminFirebaseAuth();
   if (!auth) return null;
@@ -124,14 +103,23 @@ export async function getCurrentAdminSession(): Promise<AdminSession | null> {
   }
   const user = auth.currentUser;
   if (!user || user.isAnonymous || !user.email) return null;
-  const access = await checkAdminAccess(user.email);
-  if (!access.allowed) return null;
-  return { email: user.email.toLowerCase(), isFounder: access.isFounder };
+  try {
+    const tokenResult = await user.getIdTokenResult(true);
+    const claims = tokenResult.claims;
+    if (claims.admin !== true || user.emailVerified !== true) return null;
+    return {
+      email: user.email.toLowerCase(),
+      isFounder: claims.founder === true,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
  * Signs into the isolated secondary Firebase app so admin sessions
  * never sign out or replace the local player's anonymous UID.
+ * Requires verified email AND `admin: true` custom claim set server-side.
  */
 export async function signInAdmin(
   email: string,
@@ -142,13 +130,20 @@ export async function signInAdmin(
   const cleanEmail = email.trim().toLowerCase();
   try {
     const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
-    const signedEmail = cred.user.email ?? cleanEmail;
-    const access = await checkAdminAccess(signedEmail);
-    if (!access.allowed) {
+    const tokenResult = await cred.user.getIdTokenResult(true);
+    const claims = tokenResult.claims;
+    if (claims.admin !== true || cred.user.emailVerified !== true) {
       await signOut(auth);
       return { ok: false, error: 'unauthorized' };
     }
-    return { ok: true, session: { email: signedEmail.toLowerCase(), isFounder: access.isFounder } };
+    const signedEmail = cred.user.email ?? cleanEmail;
+    return {
+      ok: true,
+      session: {
+        email: signedEmail.toLowerCase(),
+        isFounder: claims.founder === true,
+      },
+    };
   } catch {
     return { ok: false, error: 'invalid' };
   }

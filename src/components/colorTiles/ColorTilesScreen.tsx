@@ -102,6 +102,7 @@ export function ColorTilesScreen({
   const [bump, setBump] = useState<{ dir: TileDirection; nonce: number } | null>(null);
   const [activeBooster, setActiveBooster] = useState<ActiveCtBooster>(null);
   const [swapFirstTileId, setSwapFirstTileId] = useState<string | null>(null);
+  const [showWinModal, setShowWinModal] = useState(false);
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const swipeRef = useRef<{ id: number; x: number; y: number; done: boolean } | null>(null);
@@ -111,6 +112,15 @@ export function ColorTilesScreen({
   const queuedDirRef = useRef<TileDirection | null>(null);
   const animTimerRef = useRef<number | null>(null);
   const bumpTimerRef = useRef<number | null>(null);
+  const winModalTimerRef = useRef<number | null>(null);
+
+  const clearWinModalTimer = useCallback(() => {
+    if (winModalTimerRef.current !== null) {
+      window.clearTimeout(winModalTimerRef.current);
+      winModalTimerRef.current = null;
+    }
+    setShowWinModal(false);
+  }, []);
 
   const clearInputQueue = useCallback(() => {
     queuedDirRef.current = null;
@@ -124,9 +134,10 @@ export function ColorTilesScreen({
   useEffect(() => {
     return () => {
       clearInputQueue();
+      clearWinModalTimer();
       if (bumpTimerRef.current !== null) window.clearTimeout(bumpTimerRef.current);
     };
-  }, [clearInputQueue]);
+  }, [clearInputQueue, clearWinModalTimer]);
 
   const [container, setContainer] = useState({ w: 390, h: 640 });
   useLayoutEffect(() => {
@@ -166,6 +177,7 @@ export function ColorTilesScreen({
         return;
       }
       clearInputQueue();
+      clearWinModalTimer();
       setState(createColorTilesPlayState(getColorTilesLevel(safeId)));
       setHintDir(null);
       setHintDeadEnd(false);
@@ -174,12 +186,13 @@ export function ColorTilesScreen({
       setActiveBooster(null);
       setSwapFirstTileId(null);
     },
-    [clearInputQueue, unlockedLevel]
+    [clearInputQueue, clearWinModalTimer, unlockedLevel]
   );
 
   const completeWin = useCallback(
     (levelId: number) => {
       clearInputQueue();
+      clearWinModalTimer();
       setActiveBooster(null);
       setSwapFirstTileId(null);
       soundEngine.playLevelWin();
@@ -189,8 +202,14 @@ export function ColorTilesScreen({
       onProgressChange(done.next);
       onAddCoins(done.coinReward);
       setLastRewardCoins(done.coinReward);
+      winModalTimerRef.current = window.setTimeout(() => {
+        winModalTimerRef.current = null;
+        if (stateRef.current.status === 'won') {
+          setShowWinModal(true);
+        }
+      }, 750);
     },
-    [clearInputQueue, onAddCoins, onProgressChange]
+    [clearInputQueue, clearWinModalTimer, onAddCoins, onProgressChange]
   );
 
   const triggerBump = useCallback((dir: TileDirection) => {
@@ -634,6 +653,7 @@ export function ColorTilesScreen({
             border: `1.5px solid ${theme.board.frameBorder}`,
             boxShadow: `0 6px 0 ${theme.board.frameLip}, 0 18px 34px ${theme.board.frameShadow}`,
             touchAction: 'none',
+            pointerEvents: state.status === 'won' ? 'none' : 'auto',
             position: 'relative',
             flexShrink: 0,
           }}
@@ -823,7 +843,7 @@ export function ColorTilesScreen({
 
       <ColorTilesControls
         theme={theme}
-        canUndo={state.undoStack.length > 0}
+        canUndo={state.undoStack.length > 0 && state.status === 'playing'}
         hintDeadEnd={hintDeadEnd}
         boosters={boosters}
         activeBooster={activeBooster}
@@ -832,7 +852,9 @@ export function ColorTilesScreen({
         unlockedLevel={unlockedLevel}
         completedSet={completedSet}
         onUndo={() => {
+          if (stateRef.current.status === 'won') return;
           clearInputQueue();
+          clearWinModalTimer();
           soundEngine.playLatchClick();
           setHintDir(null);
           setHintDeadEnd(false);
@@ -845,6 +867,7 @@ export function ColorTilesScreen({
           });
         }}
         onRestart={() => {
+          if (stateRef.current.status === 'won') return;
           soundEngine.playLatchClick();
           loadLevel(state.level.id);
         }}
@@ -854,7 +877,7 @@ export function ColorTilesScreen({
         onPressMagnet={handlePressMagnet}
       />
 
-      {state.status === 'won' && (
+      {state.status === 'won' && showWinModal && (
         <div data-testid="ct-win-modal" className="modal-backdrop" style={{ position: 'fixed', inset: 0, zIndex: 100, backgroundColor: theme.surface.modalBackdrop, backdropFilter: 'blur(5px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
           <div className="modal-card" style={{ width: '100%', maxWidth: 320, borderRadius: 22, padding: 22, backgroundColor: theme.surface.modalCard, border: `1.5px solid ${theme.surface.modalBorder}`, boxShadow: `0 6px 0 ${theme.surface.modalLip}`, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ fontSize: 34 }}>✨</div>

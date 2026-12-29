@@ -14,6 +14,7 @@ export class ProSoundEngine {
   private muted = false;
   private volume = 0.8;
   private lastPlayedMs = new Map<SoundEffectId, number>();
+  private lastFrictionMs = 0;
   private autoUnlockBound = false;
 
   constructor() {
@@ -170,6 +171,9 @@ export class ProSoundEngine {
     }
 
     try {
+      if (id === 'snapLock') {
+        this.playSeatFoley();
+      }
       dispatchSoundProfile(id, {
         ctx: this.ctx,
         out: this.busNode,
@@ -182,6 +186,78 @@ export class ProSoundEngine {
     } catch {
       // Ignore transient Web Audio scheduling errors on restricted devices
     }
+  }
+
+  /**
+   * Subtle velocity-sensitive acrylic drag friction foley layer.
+   */
+  playDragFriction(velocityPxPerSec = 400): void {
+    if (this.muted || this.volume <= 0 || typeof window === 'undefined') return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastFrictionMs < 55) return;
+    this.lastFrictionMs = nowMs;
+
+    this.unlock();
+    if (!this.ctx || !this.busNode || !this.warmNoiseBuffer || this.ctx.state !== 'running') {
+      return;
+    }
+
+    try {
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const speedNorm = Math.max(0.15, Math.min(1, velocityPxPerSec / 1400));
+
+      const src = ctx.createBufferSource();
+      src.buffer = this.warmNoiseBuffer;
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(650 + speedNorm * 1250, now);
+      bp.Q.setValueAtTime(2.6, now);
+
+      const gain = ctx.createGain();
+      const peak = 0.015 + speedNorm * 0.04;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(peak, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.052);
+
+      src.connect(bp);
+      bp.connect(gain);
+      gain.connect(this.busNode);
+      src.start(now);
+      src.stop(now + 0.06);
+    } catch {
+      // Ignore scheduling errors
+    }
+  }
+
+  /**
+   * Short filtered resonant body thump layered beneath block seat/snap lock.
+   */
+  private playSeatFoley(): void {
+    if (!this.ctx || !this.busNode || !this.warmNoiseBuffer) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(145, now);
+    osc.frequency.exponentialRampToValueAtTime(72, now + 0.042);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(420, now);
+
+    const thumpGain = ctx.createGain();
+    thumpGain.gain.setValueAtTime(0.0001, now);
+    thumpGain.gain.linearRampToValueAtTime(0.14, now + 0.005);
+    thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.046);
+
+    osc.connect(lp);
+    lp.connect(thumpGain);
+    thumpGain.connect(this.busNode);
+    osc.start(now);
+    osc.stop(now + 0.052);
   }
 }
 

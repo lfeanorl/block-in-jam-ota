@@ -11,14 +11,12 @@ import { settingsStore, type GameSettings } from './core/SettingsStore';
 import { economyStore, type EconomyState, type StarChestReward } from './core/EconomyStore';
 import {
   DAILY_FIRST_WIN_COINS,
-  DAILY_UNLOCK_PAST_COST,
   dailyStore,
-  generateDailyLevel,
   getTodayDateKey,
-  type DailyMilestone,
   type DailySaveState,
 } from './core/DailyChallenge';
 import { defaultEconomyService, type PurchaseResult, type ShopSku } from './core/EconomyHook';
+import { recordWeeklyLeaguePoints } from './core/leagues/leagueService';
 import { soundEngine } from './audio/SoundEngine';
 import type { BoosterType, WinRewardSummary } from './core/types';
 import {
@@ -29,7 +27,26 @@ import {
   type PlayerProfile,
 } from './core/LeaderboardService';
 import { useI18n } from './i18n';
-import { applyOtaUpdate, initOtaUpdater, type OtaUpdateInfo } from './services/otaUpdater';
+import {
+  applyOtaUpdate,
+  initOtaUpdater,
+  isOtaEnabledRuntime,
+  type OtaUpdateInfo,
+} from './services/otaUpdater';
+import {
+  initTelemetry,
+  setTelemetryEnabled,
+  syncUserProperties,
+  trackIapPurchaseSuccess,
+  trackIapRestore,
+  trackIapView,
+  trackLevelAbandon,
+  trackLevelComplete,
+  trackLevelFail,
+  trackLevelStart,
+  trackSessionStart,
+} from './services/telemetryService';
+import { Capacitor } from '@capacitor/core';
 import { forceCloudBackupSoon, hydrateFromCloud } from './services/persistenceService';
 import { reloadLanguageFromStorage } from './i18n';
 import { shouldIgnoreBackButton } from './utils/backButtonGuard';
@@ -40,6 +57,10 @@ import {
   subscribeAnnouncements,
   type AnnouncementRecord,
 } from './services/firebaseService';
+import {
+  callClaimAnnouncementReward,
+  callGetServerTimeAndDaily,
+} from './services/serverAuthorityService';
 import {
   dequeueMatchingPendingGiftReward,
   drainPendingGiftRewards,
@@ -52,7 +73,6 @@ import { HomeScreen } from './components/HomeScreen';
 import { LevelSelectScreen } from './components/LevelSelectScreen';
 import { EndlessScreen } from './components/EndlessScreen';
 import { loadColorTilesProgress, type ColorTilesProgress } from './core/colorTiles/colorTilesTypes';
-import { DailyChallengeScreen } from './components/DailyChallengeScreen';
 
 const LazyColorExitScreen = ENABLE_EXPERIMENTAL_MODES
   ? lazy(() => import('./components/endless/ColorExitScreen').then((m) => ({ default: m.ColorExitScreen })))
@@ -63,14 +83,15 @@ const LazyColorClashScreen = ENABLE_EXPERIMENTAL_MODES
 const LazyVaultMarathonScreen = ENABLE_EXPERIMENTAL_MODES
   ? lazy(() => import('./components/endless/VaultMarathonScreen').then((m) => ({ default: m.VaultMarathonScreen })))
   : null;
-const LazyEndlessHubModal = ENABLE_EXPERIMENTAL_MODES
-  ? lazy(() => import('./components/endless/EndlessHubModal').then((m) => ({ default: m.EndlessHubModal })))
-  : null;
-const LazyColorTilesScreen = ENABLE_EXPERIMENTAL_MODES
-  ? lazy(() => import('./components/colorTiles/ColorTilesScreen').then((m) => ({ default: m.ColorTilesScreen })))
-  : null;
+const LazyEndlessHubModal = lazy(() =>
+  import('./components/endless/EndlessHubModal').then((m) => ({ default: m.EndlessHubModal }))
+);
+const LazyColorTilesScreen = lazy(() =>
+  import('./components/colorTiles/ColorTilesScreen').then((m) => ({ default: m.ColorTilesScreen }))
+);
 import { CampaignGameView } from './components/CampaignGameView';
 import { AppModals } from './components/AppModals';
+import type { LegalDocType } from './components/LegalDocumentModal';
 import { AchievementToast } from './components/progression/AchievementToast';
 import type { ShopTab } from './components/ShopModal';
 import {
@@ -91,6 +112,18 @@ function formatCountdown(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return `${m}:${s < 10 ? '0' : ''}${s}`;
+}
+
+function countCompletedLevels(progress: { levels: Record<number, { completed?: boolean } | undefined> }): number {
+  let completed = 0;
+  for (let id = 1; id <= TOTAL_CAMPAIGN_LEVELS; id++) {
+    if (progress.levels[id]?.completed) completed++;
+  }
+  return completed;
+}
+
+function isEligibleForAutoPopups(progress: { levels: Record<number, { completed?: boolean } | undefined> }): boolean {
+  return countCompletedLevels(progress) >= 2;
 }
 
 export function App() {
@@ -164,11 +197,13 @@ export function App() {
 
   const [isPaused, setIsPaused] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocType | null>(null);
   const [showShop, setShowShop] = useState(false);
   const [shopInitialTab, setShopInitialTab] = useState<ShopTab>('themes');
   const openShop = useCallback((tab: ShopTab = 'themes') => {
     setShopInitialTab(tab);
     setShowShop(true);
+    trackIapView(tab);
   }, []);
   const [showDailyLogin, setShowDailyLogin] = useState(false);
   const [showDailyMissions, setShowDailyMissions] = useState(false);
@@ -186,6 +221,7 @@ export function App() {
   const [showAdminPanel, setShowAdminPanel] = useState(false);
   const [adminUnlockAllLevels, setAdminUnlockAllLevels] = useState(false);
   const [showEndlessHub, setShowEndlessHub] = useState(false);
+  const [queuedOtaUpdate, setQueuedOtaUpdate] = useState<OtaUpdateInfo | null>(null);
   const [pendingOtaUpdate, setPendingOtaUpdate] = useState<OtaUpdateInfo | null>(null);
   const dismissedOtaVersionRef = useRef<string | null>(null);
   const [announcements, setAnnouncements] = useState<AnnouncementRecord[]>([]);
@@ -196,11 +232,21 @@ export function App() {
   const [needsNickname, setNeedsNickname] = useState<boolean>(() =>
     needsNicknameSetup(loadPlayerProfile())
   );
+  const [showNicknamePrompt, setShowNicknamePrompt] = useState(false);
+  const [pendingOpenLeaderboard, setPendingOpenLeaderboard] = useState(false);
   const [showOutOfLives, setShowOutOfLives] = useState(false);
   const [starChestReward, setStarChestReward] = useState<StarChestReward | null>(null);
+  const levelStartedAtRef = useRef<number>(Date.now());
+  const boostersUsedInLevelRef = useRef<number>(0);
+  const lastFailedLevelRef = useRef<number | null>(null);
+  const telemetryBootedRef = useRef(false);
+
   const [showWinModal, setShowWinModal] = useState(false);
   const [dailyWinReward, setDailyWinReward] = useState<WinRewardSummary | null>(null);
-  const dailyAutoOpenedRef = useRef(false);
+  const [sessionAutoPopupEligible, setSessionAutoPopupEligible] = useState<boolean>(() =>
+    isEligibleForAutoPopups(controller.getState().progress)
+  );
+  const autoPopupShownThisSessionRef = useRef(false);
   const annAutoOpenedIdsRef = useRef<Set<string>>(new Set());
   const claimingAnnouncementsRef = useRef<Set<string>>(new Set());
 
@@ -218,6 +264,21 @@ export function App() {
     syncNativeStatusBar(theme.background.app, theme.isDark);
   }, [theme]);
 
+  const reloadAllLocalStores = useCallback(() => {
+    economyStore.reloadFromStorage();
+    dailyStore.reloadFromStorage();
+    settingsStore.reloadFromStorage();
+    controller.reloadFromStorage();
+    reloadLanguageFromStorage();
+    const freshProfile = loadPlayerProfile();
+    setProfile(freshProfile);
+    setNeedsNickname(needsNicknameSetup(freshProfile));
+    setSeenAnnouncementIds(loadSeenAnnouncementIds());
+    setColorTilesProgress(loadColorTilesProgress());
+    dailyMissionStore.reloadFromStorage();
+    achievementStore.reloadFromStorage();
+  }, [controller]);
+
   useEffect(() => {
     try {
       void ensureAnonymousAuth()
@@ -225,18 +286,14 @@ export function App() {
           if (!user) return;
           const restored = await hydrateFromCloud();
           if (restored) {
-            economyStore.reloadFromStorage();
-            dailyStore.reloadFromStorage();
-            settingsStore.reloadFromStorage();
-            controller.reloadFromStorage();
-            reloadLanguageFromStorage();
-            const freshProfile = loadPlayerProfile();
-            setProfile(freshProfile);
-            setNeedsNickname(needsNicknameSetup(freshProfile));
-            setSeenAnnouncementIds(loadSeenAnnouncementIds());
-            setColorTilesProgress(loadColorTilesProgress());
-            dailyMissionStore.reloadFromStorage();
-            achievementStore.reloadFromStorage();
+            reloadAllLocalStores();
+            setSessionAutoPopupEligible(isEligibleForAutoPopups(controller.getState().progress));
+          }
+          const serverTime = await callGetServerTimeAndDaily(getTodayDateKey());
+          if (serverTime && serverTime.utcDateKey) {
+            todayKeyRef.current = serverTime.utcDateKey;
+            setTodayKey(serverTime.utcDateKey);
+            dailyMissionStore.ensureDate(serverTime.utcDateKey);
           }
           const pendingRewards = drainPendingGiftRewards();
           if (pendingRewards.length > 0) {
@@ -253,21 +310,83 @@ export function App() {
     } catch {
       return undefined;
     }
-  }, [controller]);
+  }, [controller, reloadAllLocalStores]);
 
   const unreadAnnouncements = useMemo(
     () => announcements.filter((a) => !seenAnnouncementIds.includes(a.id)),
     [announcements, seenAnnouncementIds]
   );
 
+  // Single-modal session coordinator:
+  // - Never fires before Level 2+ was completed in a prior session (keeps FTUE spotless).
+  // - Fires strictly AT MOST ONE auto-popup (OTA > DailyLogin > Announcement) per session.
   useEffect(() => {
-    if (screen === 'splash' || showAdminPanel || needsNickname) return;
+    if (screen !== 'home' || !sessionAutoPopupEligible || autoPopupShownThisSessionRef.current) {
+      return;
+    }
+    const anyModalOpen =
+      showAdminPanel ||
+      showSettings ||
+      showShop ||
+      showLeaderboard ||
+      showDailyMissions ||
+      showAchievements ||
+      showSpinWheel ||
+      showRedeemKey ||
+      showEndlessHub ||
+      showNicknamePrompt ||
+      showDailyLogin ||
+      showAnnouncements ||
+      Boolean(pendingOtaUpdate) ||
+      showOutOfLives ||
+      Boolean(starChestReward);
+    if (anyModalOpen) return;
+
+    if (
+      ENABLE_OTA_UPDATES &&
+      queuedOtaUpdate &&
+      dismissedOtaVersionRef.current !== queuedOtaUpdate.version
+    ) {
+      autoPopupShownThisSessionRef.current = true;
+      setPendingOtaUpdate(queuedOtaUpdate);
+      setQueuedOtaUpdate(null);
+      return;
+    }
+
+    if (economyStore.canClaimDailyLogin(todayKey)) {
+      autoPopupShownThisSessionRef.current = true;
+      setShowDailyLogin(true);
+      return;
+    }
+
     const fresh = unreadAnnouncements.find((a) => !annAutoOpenedIdsRef.current.has(a.id));
     if (fresh) {
+      autoPopupShownThisSessionRef.current = true;
       annAutoOpenedIdsRef.current.add(fresh.id);
       setShowAnnouncements(true);
     }
-  }, [screen, unreadAnnouncements, showAdminPanel, needsNickname]);
+  }, [
+    screen,
+    sessionAutoPopupEligible,
+    queuedOtaUpdate,
+    todayKey,
+    unreadAnnouncements,
+    showAdminPanel,
+    showSettings,
+    showShop,
+    showLeaderboard,
+    showDailyMissions,
+    showAchievements,
+    showSpinWheel,
+    showRedeemKey,
+    showEndlessHub,
+    showNicknamePrompt,
+    showDailyLogin,
+    showAnnouncements,
+    pendingOtaUpdate,
+    showOutOfLives,
+    starChestReward,
+  ]);
 
   const handleClaimAnnouncement = useCallback(
     (ann: AnnouncementRecord) => {
@@ -276,12 +395,28 @@ export function App() {
       }
       claimingAnnouncementsRef.current.add(ann.id);
       if (ann.rewardCoins > 0 || ann.rewardGems > 0) {
-        economyStore.grantGiftRewards({
-          coins: ann.rewardCoins,
-          gems: ann.rewardGems,
+        void callClaimAnnouncementReward(ann.id).then((res) => {
+          if (res.ok) {
+            if (res.rewardCoins > 0 || res.rewardGems > 0) {
+              economyStore.grantGiftRewards({
+                coins: res.rewardCoins,
+                gems: res.rewardGems,
+              });
+              soundEngine.playWinChord();
+              forceCloudBackupSoon();
+            }
+          } else if (res.reason === 'not_deployed') {
+            // Safe local fallback only while Cloud Functions are not yet deployed.
+            economyStore.grantGiftRewards({
+              coins: ann.rewardCoins,
+              gems: ann.rewardGems,
+            });
+            soundEngine.playWinChord();
+            forceCloudBackupSoon();
+          }
+          setSeenAnnouncementIds(markAnnouncementSeen(ann.id));
         });
-        soundEngine.playWinChord();
-        forceCloudBackupSoon();
+        return;
       }
       setSeenAnnouncementIds(markAnnouncementSeen(ann.id));
     },
@@ -301,14 +436,14 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!ENABLE_OTA_UPDATES) return undefined;
+    if (!isOtaEnabledRuntime()) return undefined;
     return initOtaUpdater({
       onUpdatedToast: () => {
         showToast(t('common.otaUpdated'), 3000);
       },
       onUpdateAvailable: (update) => {
         if (dismissedOtaVersionRef.current !== update.version) {
-          setPendingOtaUpdate(update);
+          setQueuedOtaUpdate(update);
         }
       },
     });
@@ -317,6 +452,11 @@ export function App() {
   useEffect(() => {
     return registerHardwareBackHandler(() => {
       if (showAdminPanel) { setShowAdminPanel(false); return 'handled'; }
+      if (showNicknamePrompt) {
+        setShowNicknamePrompt(false);
+        setPendingOpenLeaderboard(false);
+        return 'handled';
+      }
       if (showEndlessHub) { setShowEndlessHub(false); return 'handled'; }
       if (showRedeemKey) { setShowRedeemKey(false); return 'handled'; }
       if (showAnnouncements) { setShowAnnouncements(false); return 'handled'; }
@@ -326,6 +466,7 @@ export function App() {
       if (showSpinWheel) { setShowSpinWheel(false); return 'handled'; }
       if (showDailyLogin) { setShowDailyLogin(false); return 'handled'; }
       if (showShop) { setShowShop(false); return 'handled'; }
+      if (activeLegalDoc) { setActiveLegalDoc(null); return 'handled'; }
       if (showSettings) { setShowSettings(false); return 'handled'; }
       if (showOutOfLives) { setShowOutOfLives(false); return 'handled'; }
       if (starChestReward) { setStarChestReward(null); return 'handled'; }
@@ -358,6 +499,7 @@ export function App() {
     state.status,
     showToast,
     showSettings,
+    activeLegalDoc,
     showShop,
     showDailyLogin,
     showDailyMissions,
@@ -367,6 +509,7 @@ export function App() {
     showAnnouncements,
     showRedeemKey,
     showAdminPanel,
+    showNicknamePrompt,
     showEndlessHub,
     showOutOfLives,
     starChestReward,
@@ -390,8 +533,15 @@ export function App() {
     const syncAudio = (s: GameSettings) => {
       soundEngine.setMuted(!s.sfxEnabled);
       soundEngine.setVolume(s.sfxVolume);
+      setTelemetryEnabled(s.analyticsEnabled);
     };
-    syncAudio(settingsStore.getSettings());
+    const initial = settingsStore.getSettings();
+    syncAudio(initial);
+    if (!telemetryBootedRef.current) {
+      telemetryBootedRef.current = true;
+      initTelemetry(initial.analyticsEnabled);
+      trackSessionStart(Capacitor.getPlatform());
+    }
     return settingsStore.subscribe((next) => {
       setSettings(next);
       syncAudio(next);
@@ -405,15 +555,6 @@ export function App() {
     }, 1000);
     return () => window.clearInterval(id);
   }, []);
-
-  useEffect(() => {
-    if (screen === 'home' && !dailyAutoOpenedRef.current && !needsNickname) {
-      dailyAutoOpenedRef.current = true;
-      if (economyStore.canClaimDailyLogin(todayKey)) {
-        setShowDailyLogin(true);
-      }
-    }
-  }, [screen, needsNickname, todayKey]);
 
   useEffect(() => {
     if (screen === 'game' && state.status === 'won') {
@@ -448,10 +589,25 @@ export function App() {
         }
       } else {
         setDailyWinReward(null);
+        const durationSec = Math.max(0, Math.round((Date.now() - levelStartedAtRef.current) / 1000));
+        const movesLeft = Math.max(0, (state.level.moveLimit ?? 0) - state.movesUsed);
+        trackLevelComplete({
+          levelId: state.level.id,
+          durationSec,
+          movesLeft,
+          boostersUsed: boostersUsedInLevelRef.current,
+          stars: state.lastWonStars,
+        });
+        void recordWeeklyLeaguePoints(
+          25 + state.lastWonStars * 10,
+          profile,
+          economyStore.getState().activeFrameId
+        );
       }
       forceCloudBackupSoon();
 
-      const timer = window.setTimeout(() => setShowWinModal(true), 550);
+      setShowWinModal(false);
+      const timer = window.setTimeout(() => setShowWinModal(true), 750);
       return () => window.clearTimeout(timer);
     }
     setShowWinModal(false);
@@ -488,6 +644,25 @@ export function App() {
   const achievementReady = unclaimedAchievementsCount > 0;
   const adTrackClaimedStep = economyStore.getShopAdTrackStep(todayKey);
 
+  useEffect(() => {
+    if (screen === 'game' && state.status === 'lost_moves' && lastFailedLevelRef.current !== state.level.id) {
+      lastFailedLevelRef.current = state.level.id;
+      trackLevelFail(state.level.id, state.movesUsed);
+    } else if (state.status !== 'lost_moves') {
+      lastFailedLevelRef.current = null;
+    }
+  }, [screen, state.status, state.level.id, state.movesUsed]);
+
+  useEffect(() => {
+    const isPayer = economy.noAds || economy.ownedThemes.length > 1;
+    syncUserProperties({
+      campaignLevel: unlockedCampaignLevel,
+      prismLevel: colorTilesProgress.currentLevel,
+      isPayer,
+      noAds: economy.noAds,
+    });
+  }, [unlockedCampaignLevel, colorTilesProgress.currentLevel, economy.noAds, economy.ownedThemes.length]);
+
   const tryStartLevel = useCallback(
     (levelId: number) => {
       const maxAllowed = effectiveAdminUnlock
@@ -505,6 +680,9 @@ export function App() {
       soundEngine.unlock();
       const started = controller.selectLevel(levelId, effectiveAdminUnlock);
       if (!started) return;
+      levelStartedAtRef.current = Date.now();
+      boostersUsedInLevelRef.current = 0;
+      trackLevelStart(levelId, 'campaign');
       setActiveDailyDateKey(null);
       setDailyWinReward(null);
       setShowWinModal(false);
@@ -516,21 +694,15 @@ export function App() {
     [controller, effectiveAdminUnlock]
   );
 
-  const handleStartDaily = useCallback(
-    (dateKey: string) => {
-      soundEngine.unlock();
-      const dailyLevel = generateDailyLevel(dateKey);
-      setActiveDailyDateKey(dateKey);
-      setDailyWinReward(null);
-      setShowWinModal(false);
-      setIsPaused(false);
-      setShowSettings(false);
-      setShowShop(false);
-      controller.selectCustomLevel(dailyLevel);
-      setScreen('game');
-    },
-    [controller]
-  );
+  const handleRequestLeaderboard = useCallback(() => {
+    soundEngine.unlock();
+    if (needsNickname || needsNicknameSetup(profile)) {
+      setPendingOpenLeaderboard(true);
+      setShowNicknamePrompt(true);
+      return;
+    }
+    setShowLeaderboard(true);
+  }, [needsNickname, profile]);
 
   const handleAbandonOrGiveUp = useCallback(
     (after: 'restart' | 'levels' | 'home') => {
@@ -539,6 +711,7 @@ export function App() {
       if (!isDailyVault && (state.status === 'lost_moves' || state.movesUsed > 0)) {
         economyStore.consumeLife();
         economyStore.resetStreak();
+        trackLevelAbandon(state.level.id, after);
       }
       setIsPaused(false);
       setShowWinModal(false);
@@ -562,8 +735,9 @@ export function App() {
   );
 
   const handlePurchaseSku = useCallback(async (sku: ShopSku): Promise<PurchaseResult> => {
-    const res = await defaultEconomyService.purchase(sku);
+    const res = await defaultEconomyService.purchase(sku, todayKey);
     if (!res.ok) return res;
+    if (res.noAdsGranted) economyStore.grantNoAds();
     if (res.coinsAdded > 0) economyStore.addCoins(res.coinsAdded);
     if (res.gemsAdded > 0) economyStore.addGems(res.gemsAdded);
     if (res.livesAdded > 0) economyStore.addLife(res.livesAdded);
@@ -572,11 +746,19 @@ export function App() {
     }
     if (!sku.startsWith('ad_')) {
       achievementStore.incrementStat('shopBundlesBought', 1);
+      trackIapPurchaseSuccess(sku, res.source);
     }
-    if (res.coinsAdded > 0 || res.gemsAdded > 0 || Object.keys(res.boostersAdded).length > 0) {
+    if (res.noAdsGranted || res.coinsAdded > 0 || res.gemsAdded > 0 || Object.keys(res.boostersAdded).length > 0) {
       forceCloudBackupSoon();
     }
     return res;
+  }, [todayKey]);
+
+  const handleRestorePurchases = useCallback(async (): Promise<boolean> => {
+    const ok = await defaultEconomyService.restorePurchases();
+    trackIapRestore(ok);
+    if (ok) forceCloudBackupSoon();
+    return ok;
   }, []);
 
   const handleClaimDailyMission = useCallback(
@@ -617,21 +799,6 @@ export function App() {
       setStarChestReward(reward);
     }
   }, []);
-
-  const handleClaimDailyMilestone = useCallback(
-    (monthPrefix: string, daysRequired: number): DailyMilestone | null => {
-      const m = dailyStore.claimMilestone(monthPrefix, daysRequired);
-      if (!m) return null;
-      soundEngine.playWinChord();
-      economyStore.addCoins(m.coins);
-      economyStore.addGems(m.gems);
-      for (const [k, v] of Object.entries(m.boosters)) {
-        if (v && v > 0) economyStore.addBooster(k as BoosterType, v);
-      }
-      return m;
-    },
-    []
-  );
 
   const handleSplashFinish = useCallback(() => {
     setScreen((cur) => (cur === 'splash' ? 'home' : cur));
@@ -675,23 +842,17 @@ export function App() {
           onPlay={tryStartLevel}
           onOpenLevels={() => setScreen('levels')}
           onOpenShop={(tab) => openShop(tab ?? 'themes')}
-          onOpenProfile={() => { soundEngine.unlock(); setShowLeaderboard(true); }}
+          onOpenProfile={handleRequestLeaderboard}
           onOpenEndless={() => {
             soundEngine.unlock();
-            if (ENABLE_EXPERIMENTAL_MODES) {
-              setShowEndlessHub(true);
-            } else {
-              setScreen('endless');
-            }
+            setShowEndlessHub(true);
           }}
           onOpenColorTiles={() => {
-            if (!ENABLE_EXPERIMENTAL_MODES) return;
             soundEngine.unlock();
             setColorTilesInitialMap(false);
             setScreen('color_tiles');
           }}
           onOpenColorTilesMap={() => {
-            if (!ENABLE_EXPERIMENTAL_MODES) return;
             soundEngine.unlock();
             setColorTilesInitialMap(true);
             setScreen('color_tiles');
@@ -704,7 +865,7 @@ export function App() {
           onOpenDailyLogin={() => { soundEngine.unlock(); setShowDailyLogin(true); }}
           onOpenSpin={() => { soundEngine.unlock(); setShowSpinWheel(true); }}
           onOpenAchievements={() => { soundEngine.unlock(); setShowAchievements(true); }}
-          onOpenLeaderboard={() => { soundEngine.unlock(); setShowLeaderboard(true); }}
+          onOpenLeaderboard={handleRequestLeaderboard}
           onOpenAnnouncements={() => { soundEngine.unlock(); setShowAnnouncements(true); }}
           onClaimStarChest={handleClaimStarChest}
           onOpenSettings={() => setShowSettings(true)}
@@ -746,12 +907,15 @@ export function App() {
             }
             return isNew;
           }}
-          onRecordEndlessProgress={(score, lines, combo) =>
-            economyStore.recordEndlessProgress(score, lines, combo, 'classic')
-          }
+          onRecordEndlessProgress={(score, lines, combo) => {
+            economyStore.recordEndlessProgress(score, lines, combo, 'classic');
+            if (lines > 0) {
+              void recordWeeklyLeaguePoints(lines * 10, profile, economyStore.getState().activeFrameId);
+            }
+          }}
           onRescueAd={async () => (await handlePurchaseSku('ad_continue')).ok}
           onOpenShop={() => openShop('boosters')}
-          onOpenLeaderboard={() => setShowLeaderboard(true)}
+          onOpenLeaderboard={handleRequestLeaderboard}
           onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
           onExit={() => setScreen('home')}
         />
@@ -825,7 +989,7 @@ export function App() {
         </Suspense>
       )}
 
-      {ENABLE_EXPERIMENTAL_MODES && LazyColorTilesScreen && screen === 'color_tiles' && (
+      {screen === 'color_tiles' && (
         <Suspense fallback={null}>
           <LazyColorTilesScreen
             theme={theme}
@@ -850,12 +1014,13 @@ export function App() {
         </Suspense>
       )}
 
-      {ENABLE_EXPERIMENTAL_MODES && LazyEndlessHubModal && showEndlessHub && (
+      {showEndlessHub && (
         <Suspense fallback={null}>
           <LazyEndlessHubModal
             theme={theme}
             classicBestScore={economy.endlessHighScore}
             onSelectMode={(mode) => {
+              if (mode !== 'classic' && !ENABLE_EXPERIMENTAL_MODES) return;
               soundEngine.unlock();
               setShowEndlessHub(false);
               setScreen(mode === 'classic' ? 'endless' : mode);
@@ -863,29 +1028,6 @@ export function App() {
             onClose={() => setShowEndlessHub(false)}
           />
         </Suspense>
-      )}
-
-      {screen === 'daily' && (
-        <DailyChallengeScreen
-          theme={theme}
-          dailyState={dailyState}
-          coins={economy.coins}
-          todayKey={todayKey}
-          onStartDaily={handleStartDaily}
-          onUnlockPastWithCoins={(dateKey) => {
-            if (!economyStore.spendCoins(DAILY_UNLOCK_PAST_COST)) return false;
-            dailyStore.unlockPastDate(dateKey);
-            return true;
-          }}
-          onUnlockPastWithAd={async (dateKey) => {
-            const res = await handlePurchaseSku('ad_daily_unlock');
-            if (!res.ok) return false;
-            dailyStore.unlockPastDate(dateKey);
-            return true;
-          }}
-          onClaimMilestone={handleClaimDailyMilestone}
-          onBack={() => setScreen('home')}
-        />
       )}
 
       {screen === 'game' && (
@@ -917,6 +1059,7 @@ export function App() {
         remainingBlocks={remainingBlocks}
         isPaused={isPaused}
         showSettings={showSettings}
+        activeLegalDoc={activeLegalDoc}
         showShop={showShop}
         shopInitialTab={shopInitialTab}
         showDailyLogin={showDailyLogin}
@@ -944,6 +1087,7 @@ export function App() {
         adTrackClaimedStep={adTrackClaimedStep}
         setIsPaused={setIsPaused}
         setShowSettings={setShowSettings}
+        setActiveLegalDoc={setActiveLegalDoc}
         setShowShop={setShowShop}
         setShowDailyLogin={setShowDailyLogin}
         setShowDailyMissions={setShowDailyMissions}
@@ -959,12 +1103,12 @@ export function App() {
         onClaimAnnouncement={handleClaimAnnouncement}
         onApplyGiftReward={handleApplyGiftReward}
         onManualOtaFound={(update) => {
-          if (!ENABLE_OTA_UPDATES) return;
+          if (!isOtaEnabledRuntime()) return;
           dismissedOtaVersionRef.current = null;
           setPendingOtaUpdate(update);
         }}
         onConfirmOtaDownload={async () => {
-          if (!ENABLE_OTA_UPDATES || !pendingOtaUpdate) {
+          if (!isOtaEnabledRuntime() || !pendingOtaUpdate) {
             return { ok: false, isOffline: false, errorMessage: 'No pending update' };
           }
           return applyOtaUpdate(pendingOtaUpdate);
@@ -978,23 +1122,34 @@ export function App() {
         setStarChestReward={setStarChestReward}
         setProfile={setProfile}
         onColorTilesReset={() => setColorTilesProgress(loadColorTilesProgress())}
-        showNicknameModal={screen !== 'splash' && needsNickname}
+        onReloadAllStores={reloadAllLocalStores}
+        showNicknameModal={showNicknamePrompt}
         onSaveNickname={(nextProfile) => {
           const saved = savePlayerProfile(nextProfile);
           setProfile(saved);
           setNeedsNickname(false);
+          setShowNicknamePrompt(false);
           void syncPlayerLeaderboard(
             saved,
             economyStore.getState().activeFrameId,
             economyStore.getState().endlessHighScore,
             true
           );
+          if (pendingOpenLeaderboard) {
+            setPendingOpenLeaderboard(false);
+            setShowLeaderboard(true);
+          }
+        }}
+        onCloseNickname={() => {
+          setShowNicknamePrompt(false);
+          setPendingOpenLeaderboard(false);
         }}
         setActiveDailyDateKey={setActiveDailyDateKey}
         setScreen={setScreen}
         tryStartLevel={tryStartLevel}
         handleAbandonOrGiveUp={handleAbandonOrGiveUp}
         handlePurchaseSku={handlePurchaseSku}
+        handleRestorePurchases={handleRestorePurchases}
       />
 
       <AchievementToast theme={theme} />

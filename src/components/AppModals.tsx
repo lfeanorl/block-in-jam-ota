@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { ENABLE_ADMIN_PANEL, ENABLE_OTA_UPDATES } from '../config/featureFlags';
+import { ENABLE_ADMIN_PANEL } from '../config/featureFlags';
 import {
   TOTAL_CAMPAIGN_LEVELS,
   getBoardFillPercent,
@@ -16,15 +16,18 @@ import {
 } from '../core/EconomyStore';
 import { dailyStore } from '../core/DailyChallenge';
 import { defaultEconomyService, type PurchaseResult, type ShopSku } from '../core/EconomyHook';
+import type { PendingLeagueReward } from '../core/leagues/leagueService';
 import { wipeAllSavedData } from '../services/persistenceService';
+import { deleteCurrentAccount } from '../services/accountAuthService';
 import { loadPlayerProfile } from '../core/LeaderboardService';
 import { settingsStore, type GameSettings } from '../core/SettingsStore';
 import { savePlayerProfile, syncPlayerLeaderboard, type PlayerProfile } from '../core/LeaderboardService';
 import { soundEngine } from '../audio/SoundEngine';
 import type { AnnouncementRecord } from '../services/firebaseService';
 import type { GiftRewardPayload } from '../services/adminService';
-import type { OtaApplyResult, OtaUpdateInfo } from '../services/otaUpdater';
+import { isOtaEnabledRuntime, type OtaApplyResult, type OtaUpdateInfo } from '../services/otaUpdater';
 import { SettingsModal } from './SettingsModal';
+import { LegalDocumentModal, type LegalDocType } from './LegalDocumentModal';
 import { OtaUpdateModal } from './OtaUpdateModal';
 import { PauseModal } from './PauseModal';
 import { ShopModal, type ShopTab } from './ShopModal';
@@ -67,6 +70,7 @@ interface AppModalsProps {
   remainingBlocks: number;
   isPaused: boolean;
   showSettings: boolean;
+  activeLegalDoc: LegalDocType | null;
   showShop: boolean;
   shopInitialTab: ShopTab;
   showDailyLogin: boolean;
@@ -94,6 +98,7 @@ interface AppModalsProps {
   adTrackClaimedStep: number;
   setIsPaused: (v: boolean) => void;
   setShowSettings: (v: boolean) => void;
+  setActiveLegalDoc: (doc: LegalDocType | null) => void;
   setShowShop: (v: boolean) => void;
   setShowDailyLogin: (v: boolean) => void;
   setShowDailyMissions: (v: boolean) => void;
@@ -116,13 +121,16 @@ interface AppModalsProps {
   setStarChestReward: (v: StarChestReward | null) => void;
   setProfile: (p: PlayerProfile) => void;
   onColorTilesReset?: () => void;
+  onReloadAllStores?: () => void;
   showNicknameModal: boolean;
   onSaveNickname: (p: PlayerProfile) => void;
+  onCloseNickname?: () => void;
   setActiveDailyDateKey: (k: string | null) => void;
   setScreen: (s: 'splash' | 'home' | 'levels' | 'game' | 'endless' | 'color_exit' | 'color_clash' | 'vault_marathon' | 'color_tiles' | 'daily') => void;
   tryStartLevel: (levelId: number) => void;
   handleAbandonOrGiveUp: (after: 'restart' | 'levels' | 'home') => void;
   handlePurchaseSku: (sku: ShopSku) => Promise<PurchaseResult>;
+  handleRestorePurchases: () => Promise<boolean>;
 }
 
 export function AppModals(p: AppModalsProps) {
@@ -155,7 +163,22 @@ export function AppModals(p: AppModalsProps) {
               p.onColorTilesReset?.();
             });
           }}
+          onDeleteAccount={async () => {
+            const res = await deleteCurrentAccount();
+            if (res.ok) {
+              dailyStore.reset();
+              dailyMissionStore.reset();
+              achievementStore.reset();
+              p.controller.resetProgress();
+              p.setProfile(loadPlayerProfile());
+              p.onColorTilesReset?.();
+            }
+            return res;
+          }}
+          onRestorePurchases={p.handleRestorePurchases}
+          onAccountDataChanged={p.onReloadAllStores}
           onOpenRedeemKey={() => p.setShowRedeemKey(true)}
+          onOpenLegalDoc={p.setActiveLegalDoc}
           onUpdateAvailable={p.onManualOtaFound}
           onSecretAdminTrigger={() => {
             if (ENABLE_ADMIN_PANEL) p.setShowAdminPanel(true);
@@ -164,7 +187,15 @@ export function AppModals(p: AppModalsProps) {
         />
       )}
 
-      {ENABLE_OTA_UPDATES && p.pendingOtaUpdate && (
+      {p.activeLegalDoc && (
+        <LegalDocumentModal
+          docType={p.activeLegalDoc}
+          theme={p.theme}
+          onClose={() => p.setActiveLegalDoc(null)}
+        />
+      )}
+
+      {isOtaEnabledRuntime() && p.pendingOtaUpdate && (
         <OtaUpdateModal
           update={p.pendingOtaUpdate}
           theme={p.theme}
@@ -177,10 +208,11 @@ export function AppModals(p: AppModalsProps) {
         <ShopModal
           economy={p.economy}
           theme={p.theme}
+          todayKey={p.todayKey}
           initialTab={p.shopInitialTab}
           adTrackClaimedStep={p.adTrackClaimedStep}
           onAdvanceAdTrack={async () => {
-            const adRes = await defaultEconomyService.watchAd('ad_track');
+            const adRes = await defaultEconomyService.watchAd('ad_track', p.todayKey);
             if (!adRes.ok) return null;
             const reward = economyStore.claimNextShopAdStep(p.todayKey);
             if (reward) soundEngine.playWinChord();
@@ -189,6 +221,7 @@ export function AppModals(p: AppModalsProps) {
           onBuyCoinItem={(id) => economyStore.buyShopItem(id)}
           onBuySpecialBundle={(id) => economyStore.buySpecialBundle(id)}
           onPurchaseSku={p.handlePurchaseSku}
+          onRestorePurchases={p.handleRestorePurchases}
           onBuyOrSelectTheme={(themeId) => economyStore.buyTheme(themeId)}
           onBuyOrSelectSkin={(skinId) => economyStore.buyOrSelectSkin(skinId)}
           onBuyOrSelectEffect={(effectId) => economyStore.buyOrSelectEffect(effectId)}
@@ -211,6 +244,12 @@ export function AppModals(p: AppModalsProps) {
             economyStore.selectFrame(frameId);
             void syncPlayerLeaderboard(saved, frameId, p.economy.endlessHighScore, true);
           }}
+          onClaimLeagueReward={(reward: PendingLeagueReward) => {
+            economyStore.addCoins(reward.coins);
+            economyStore.addGems(reward.gems);
+            soundEngine.playWinChord();
+          }}
+          onAccountDataChanged={p.onReloadAllStores}
           onClose={() => p.setShowLeaderboard(false)}
         />
       )}
@@ -249,6 +288,7 @@ export function AppModals(p: AppModalsProps) {
           theme={p.theme}
           initialCountryCode={p.profile.countryCode}
           onSave={p.onSaveNickname}
+          onClose={p.onCloseNickname}
         />
       )}
 
@@ -290,10 +330,6 @@ export function AppModals(p: AppModalsProps) {
           state={p.dailyMissionsState}
           onClaimMission={p.onClaimDailyMission}
           onClaimChest={p.onClaimDailyChest}
-          onOpenDailyVault={() => {
-            p.setShowDailyMissions(false);
-            p.setScreen('daily');
-          }}
           onClose={() => p.setShowDailyMissions(false)}
         />
       )}

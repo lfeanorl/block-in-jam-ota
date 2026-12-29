@@ -30,12 +30,14 @@ export interface ShopFeedback {
 interface ShopModalProps {
   economy: EconomyState;
   theme: ThemeDefinition;
+  todayKey: string;
   initialTab?: ShopTab;
   adTrackClaimedStep: number;
   onAdvanceAdTrack: () => Promise<ShopAdTrackStep | null>;
   onBuyCoinItem: (itemId: CoinShopItemId) => boolean;
   onBuySpecialBundle: (bundleId: SpecialBundleId) => boolean;
   onPurchaseSku: (sku: ShopSku) => Promise<PurchaseResult>;
+  onRestorePurchases: () => Promise<boolean>;
   onBuyOrSelectTheme: (themeId: ThemeId) => boolean;
   onBuyOrSelectSkin: (skinId: BlockSkinId) => boolean;
   onBuyOrSelectEffect: (effectId: ClearEffectId) => boolean;
@@ -54,12 +56,14 @@ const TABS: ReadonlyArray<{ id: ShopTab; key: string }> = [
 export function ShopModal({
   economy,
   theme,
+  todayKey,
   initialTab = 'themes',
   adTrackClaimedStep,
   onAdvanceAdTrack,
   onBuyCoinItem,
   onBuySpecialBundle,
   onPurchaseSku,
+  onRestorePurchases,
   onBuyOrSelectTheme,
   onBuyOrSelectSkin,
   onBuyOrSelectEffect,
@@ -361,12 +365,14 @@ export function ShopModal({
             <ShopPacksTab
               economy={economy}
               theme={theme}
+              todayKey={todayKey}
               adTrackClaimedStep={adTrackClaimedStep}
               shakingId={shakingId}
               runLockedPurchase={runLockedPurchase}
               onAdvanceAdTrack={onAdvanceAdTrack}
               onBuySpecialBundle={onBuySpecialBundle}
               onPurchaseSku={onPurchaseSku}
+              onRestorePurchases={onRestorePurchases}
               onOpenRedeemKey={onOpenRedeemKey}
               notifySuccess={notifySuccess}
               triggerShake={triggerShake}

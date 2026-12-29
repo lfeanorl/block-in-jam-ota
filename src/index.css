@@ -536,7 +536,7 @@ button:focus-visible {
   border-radius: 999px;
 }
 
-/* Color Tiles v1.0.4: directional bump, merge pop & undo guide */
+/* Prism Shift v1.0.4: directional bump, merge pop & undo guide */
 @keyframes ctBumpUp {
   0%, 100% { transform: translate3d(0, 0, 0); }
   45% { transform: translate3d(0, -3px, 0); }

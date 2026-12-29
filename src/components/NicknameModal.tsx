@@ -13,12 +13,14 @@ interface NicknameModalProps {
   theme: ThemeDefinition;
   initialCountryCode: string;
   onSave: (profile: PlayerProfile) => void;
+  onClose?: () => void;
 }
 
 export function NicknameModal({
   theme,
   initialCountryCode,
   onSave,
+  onClose,
 }: NicknameModalProps) {
   const { t } = useI18n();
   const [name, setName] = useState('');
@@ -42,6 +44,7 @@ export function NicknameModal({
   return (
     <div
       className="modal-backdrop"
+      onClick={() => onClose?.()}
       style={{
         position: 'fixed',
         inset: 0,
@@ -59,6 +62,7 @@ export function NicknameModal({
         className="modal-card"
         data-testid="nickname-modal"
         onSubmit={handleSubmit}
+        onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         style={{
@@ -72,8 +76,34 @@ export function NicknameModal({
           display: 'flex',
           flexDirection: 'column',
           gap: 12,
+          position: 'relative',
         }}
       >
+        {onClose && (
+          <button
+            type="button"
+            className="tactile-btn"
+            data-testid="nickname-close-btn"
+            onClick={onClose}
+            aria-label={t('common.close')}
+            style={{
+              position: 'absolute',
+              top: 12,
+              right: 12,
+              width: 32,
+              height: 32,
+              borderRadius: 10,
+              backgroundColor: theme.surface.button,
+              border: `1px solid ${theme.surface.panelBorder}`,
+              fontSize: 18,
+              fontWeight: 800,
+              color: theme.text.primary,
+              lineHeight: 1,
+            }}
+          >
+            ×
+          </button>
+        )}
         <div style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 30, lineHeight: 1, marginBottom: 6 }}>🎮</div>
           <h2 style={{ fontSize: 20, fontWeight: 900, color: theme.text.primary }}>

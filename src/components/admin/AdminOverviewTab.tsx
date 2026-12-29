@@ -36,7 +36,7 @@ export function AdminOverviewTab({ theme }: { theme: ThemeDefinition }) {
   }, []);
 
   const cards = [
-    { icon: '👥', label: t('admin.totalPlayers'), value: stats.totalPlayers, accent: '#38BDF8' },
+    { icon: '👥', label: t('admin.totalPlayers'), value: stats.totalPlayersCapped ? '100+' : stats.totalPlayers, accent: '#38BDF8' },
     { icon: '🔑', label: t('admin.activeKeys'), value: stats.activeKeys, accent: '#10B981' },
     { icon: '🎁', label: t('admin.totalKeyUses'), value: stats.totalKeyUses, accent: '#F59E0B' },
     { icon: '📢', label: t('admin.activeAnn'), value: stats.activeAnnouncements, accent: '#A855F7' },
