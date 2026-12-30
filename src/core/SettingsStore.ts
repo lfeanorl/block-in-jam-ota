@@ -7,6 +7,7 @@ import {
 
 export interface GameSettings {
   sfxEnabled: boolean;
+  uiSoundsEnabled: boolean;
   sfxVolume: number; // 0..100
   hapticsEnabled: boolean;
   ghostFootprint: boolean;
@@ -19,6 +20,7 @@ const SETTINGS_STORAGE_KEY = 'pack_in_settings_v1';
 
 export const DEFAULT_SETTINGS: GameSettings = {
   sfxEnabled: true,
+  uiSoundsEnabled: true,
   sfxVolume: 80,
   hapticsEnabled: true,
   ghostFootprint: true,
@@ -45,6 +47,10 @@ export function loadSettings(): GameSettings {
         typeof parsed.sfxEnabled === 'boolean'
           ? parsed.sfxEnabled
           : DEFAULT_SETTINGS.sfxEnabled,
+      uiSoundsEnabled:
+        typeof parsed.uiSoundsEnabled === 'boolean'
+          ? parsed.uiSoundsEnabled
+          : DEFAULT_SETTINGS.uiSoundsEnabled,
       sfxVolume:
         typeof parsed.sfxVolume === 'number'
           ? clampVolume(parsed.sfxVolume)

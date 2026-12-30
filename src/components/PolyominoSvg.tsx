@@ -74,10 +74,10 @@ export function PolyominoSvg({
       style={{
         display: 'block',
         overflow: 'visible',
-        transform: isDragging ? 'scale(1.03) translateY(-3px)' : 'scale(1)',
+        transform: isDragging ? 'scale(1.032) translateY(-3.5px)' : 'scale(1)',
         transformOrigin: 'center center',
         transition: 'transform 130ms cubic-bezier(0.22, 1, 0.36, 1)',
-        filter: isDragging ? 'drop-shadow(0 12px 14px rgba(10,14,22,0.32))' : 'none',
+        filter: isDragging ? 'drop-shadow(0 12px 16px rgba(8,12,22,0.34))' : 'none',
         pointerEvents: 'none',
       }}
     >
@@ -142,31 +142,9 @@ export function PolyominoSvg({
         />
       </g>
 
-      {/* Subtle recessed tactile center dimple on non-rail blocks */}
-      {!axisLock && (
-        <g>
-          {shape.cells.map((c) => {
-            const cx = c.dx * cellSize + cellSize / 2;
-            const cy = c.dy * cellSize + cellSize / 2 + topOffsetY;
-            const d = Math.max(4, cellSize * 0.13);
-            return (
-              <g key={`dim-${c.dx}-${c.dy}`}>
-                <circle cx={cx} cy={cy} r={d} fill={tokens.innerRecess} />
-                <circle
-                  cx={cx}
-                  cy={cy + 0.8}
-                  r={d * 0.72}
-                  fill="none"
-                  stroke="rgba(255,255,255,0.18)"
-                  strokeWidth={0.8}
-                />
-              </g>
-            );
-          })}
-        </g>
-      )}
+      {/* Molded seamless body: no per-cell circle dimples so multi-cell blocks read as one piece */}
 
-      {/* Rail Block: Brushed metal rail groove + end rivets + bright directional arrows */}
+      {/* Rail Block: Debossed recessed slot + crisp high-contrast directional arrows */}
       {axisLock && (() => {
         const avgX = shape.cells.reduce((s, c) => s + c.dx + 0.5, 0) / shape.cells.length;
         const avgY = shape.cells.reduce((s, c) => s + c.dy + 0.5, 0) / shape.cells.length;
@@ -181,15 +159,15 @@ export function PolyominoSvg({
         }
         const cx = anchor.dx * cellSize + cellSize / 2;
         const cy = anchor.dy * cellSize + cellSize / 2 + topOffsetY;
-        const arm = Math.max(10, cellSize * 0.31);
-        const head = Math.max(4.6, cellSize * 0.13);
-        const chanW = axisLock === 'horizontal' ? arm * 2.65 : Math.max(14, cellSize * 0.36);
-        const chanH = axisLock === 'horizontal' ? Math.max(14, cellSize * 0.36) : arm * 2.65;
+        const arm = Math.max(9.5, cellSize * 0.3);
+        const head = Math.max(4.4, cellSize * 0.13);
+        const chanW = axisLock === 'horizontal' ? Math.max(24, arm * 2.7) : Math.max(15, cellSize * 0.42);
+        const chanH = axisLock === 'horizontal' ? Math.max(15, cellSize * 0.42) : Math.max(24, arm * 2.7);
         const rx = Math.min(chanW, chanH) / 2;
 
         return (
           <g style={{ pointerEvents: 'none' }}>
-            {/* Machined metallic bezel */}
+            {/* Machined metallic bezel rim */}
             <rect
               x={cx - chanW / 2 - 1.5}
               y={cy - chanH / 2 - 1.5}
@@ -197,64 +175,59 @@ export function PolyominoSvg({
               height={chanH + 3}
               rx={rx + 1.5}
               fill={`url(#${railMetalId})`}
-              stroke="rgba(15,23,42,0.52)"
-              strokeWidth={0.9}
+              stroke="rgba(10,14,22,0.58)"
+              strokeWidth={1}
             />
-            {/* Brushed dark rail groove slot */}
+            {/* Deep debossed inner cavity */}
             <rect
               x={cx - chanW / 2 + 1}
               y={cy - chanH / 2 + 1}
               width={chanW - 2}
               height={chanH - 2}
               rx={Math.max(2, rx - 1)}
-              fill={theme.mechanics.railChannel}
+              fill="rgba(12,18,28,0.88)"
             />
-            {/* Faint brushed-metal hairline groove line */}
-            {axisLock === 'horizontal' ? (
-              <line
-                x1={cx - chanW / 2 + 4}
-                y1={cy - 2.5}
-                x2={cx + chanW / 2 - 4}
-                y2={cy - 2.5}
-                stroke="rgba(255,255,255,0.22)"
-                strokeWidth={0.8}
-              />
-            ) : (
-              <line
-                x1={cx - 2.5}
-                y1={cy - chanH / 2 + 4}
-                x2={cx - 2.5}
-                y2={cy + chanH / 2 - 4}
-                stroke="rgba(255,255,255,0.22)"
-                strokeWidth={0.8}
-              />
-            )}
-            {/* Bright glowing double-headed directional arrow */}
+            {/* Subtle top inset shadow + bottom inner lip highlight */}
+            <line
+              x1={cx - chanW / 2 + 4}
+              y1={cy - chanH / 2 + 2.2}
+              x2={cx + chanW / 2 - 4}
+              y2={cy - chanH / 2 + 2.2}
+              stroke="rgba(0,0,0,0.48)"
+              strokeWidth={1}
+            />
+            <line
+              x1={cx - chanW / 2 + 4}
+              y1={cy + chanH / 2 - 2}
+              x2={cx + chanW / 2 - 4}
+              y2={cy + chanH / 2 - 2}
+              stroke="rgba(255,255,255,0.18)"
+              strokeWidth={0.9}
+            />
+            {/* High-contrast embossed double-headed chevrons (crisp even at 34px cell) */}
             {axisLock === 'horizontal' ? (
               <g
-                stroke={theme.mechanics.railArrowColor}
-                strokeWidth={Math.max(2.3, cellSize * 0.058)}
+                stroke="#FFFFFF"
+                strokeWidth={Math.max(2.3, cellSize * 0.062)}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 fill="none"
-                style={{ filter: 'drop-shadow(0 0 3px rgba(255,255,255,0.75))' }}
               >
-                <line x1={cx - arm + 1} y1={cy} x2={cx + arm - 1} y2={cy} />
-                <polyline points={`${cx - arm + head},${cy - head} ${cx - arm + 0.5},${cy} ${cx - arm + head},${cy + head}`} />
-                <polyline points={`${cx + arm - head},${cy - head} ${cx + arm - 0.5},${cy} ${cx + arm - head},${cy + head}`} />
+                <line x1={cx - arm + 2.2} y1={cy} x2={cx + arm - 2.2} y2={cy} />
+                <polyline points={`${cx - arm + head + 1},${cy - head} ${cx - arm + 1},${cy} ${cx - arm + head + 1},${cy + head}`} />
+                <polyline points={`${cx + arm - head - 1},${cy - head} ${cx + arm - 1},${cy} ${cx + arm - head - 1},${cy + head}`} />
               </g>
             ) : (
               <g
-                stroke={theme.mechanics.railArrowColor}
-                strokeWidth={Math.max(2.3, cellSize * 0.058)}
+                stroke="#FFFFFF"
+                strokeWidth={Math.max(2.3, cellSize * 0.062)}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 fill="none"
-                style={{ filter: 'drop-shadow(0 0 3px rgba(255,255,255,0.75))' }}
               >
-                <line x1={cx} y1={cy - arm + 1} x2={cx} y2={cy + arm - 1} />
-                <polyline points={`${cx - head},${cy - arm + head} ${cx},${cy - arm + 0.5} ${cx + head},${cy - arm + head}`} />
-                <polyline points={`${cx - head},${cy + arm - head} ${cx},${cy + arm - 0.5} ${cx + head},${cy + arm - head}`} />
+                <line x1={cx} y1={cy - arm + 2.2} x2={cx} y2={cy + arm - 2.2} />
+                <polyline points={`${cx - head},${cy - arm + head + 1} ${cx},${cy - arm + 1} ${cx + head},${cy - arm + head + 1}`} />
+                <polyline points={`${cx - head},${cy + arm - head - 1} ${cx},${cy + arm - 1} ${cx + head},${cy + arm - head - 1}`} />
               </g>
             )}
           </g>

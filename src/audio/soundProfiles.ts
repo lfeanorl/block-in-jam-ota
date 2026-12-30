@@ -4,7 +4,20 @@
  * Every profile accepts ±3% micro-variation via `p.jitter` so rapid play never sounds robotic.
  */
 
+import {
+  playModeCombo,
+  playModeLevelWin,
+  playPrismClearFoley,
+  playPrismSlideFoley,
+  playUiSound,
+  type SoundProfileMode,
+} from './modeSoundProfiles';
+
+export type { SoundProfileMode };
+
 export type SoundEffectId =
+  | 'blockGrab'
+  | 'cellStep'
   | 'slideStep'
   | 'snapLock'
   | 'wallBump'
@@ -14,9 +27,16 @@ export type SoundEffectId =
   | 'colorTilesSlide'
   | 'colorTilesClear'
   | 'specialTrigger'
+  | 'boosterUndo'
+  | 'boosterHold'
+  | 'boosterOverride'
+  | 'boosterHint'
+  | 'deadlock'
   | 'levelWin'
   | 'levelFail'
   | 'uiClick'
+  | 'uiConfirm'
+  | 'uiBack'
   | 'modalOpen'
   | 'coinEarn'
   | 'diamondEarn'
@@ -32,6 +52,8 @@ export interface SoundPlayContext {
   now: number;
   jitter: (value: number, pct?: number) => number;
   combo?: number;
+  velocity?: number;
+  profile: SoundProfileMode;
 }
 
 const PENTATONIC_HZ = [
@@ -134,20 +156,54 @@ function playBell(
   playTone(p, 'sine', freq * 3.01, freq * 3.0, startOffset, duration * 0.26, peak * 0.12);
 }
 
-function playPentatonicChord(p: SoundPlayContext, comboRaw = 1): void {
-  const idx = Math.min(Math.max(0, Math.floor(comboRaw) - 1), PENTATONIC_HZ.length - 1);
-  const root = p.jitter(PENTATONIC_HZ[idx], 0.02);
-  // Warm root + fifth + gentle octave shimmer
-  playTone(p, 'sine', root, root * 1.004, 0, 0.36, 0.17);
-  playTone(p, 'triangle', root * 1.498, root * 1.5, 0.032, 0.31, 0.11, 2400);
-  playTone(p, 'sine', root * 2.0, root * 2.01, 0.06, 0.28, 0.07);
-  playFilteredNoise(p, p.noise, 'highpass', 3200, 5200, 1.4, 0.02, 0.11, 0.022);
+function playMarimba(
+  p: SoundPlayContext,
+  freq: number,
+  startOffset: number,
+  duration: number,
+  peak: number
+): void {
+  // Warm wooden/acrylic marimba fundamental + tuned 4x overtone transient
+  playTone(p, 'sine', freq, freq * 1.002, startOffset, duration, peak);
+  playTone(p, 'triangle', freq * 4.0, freq * 3.96, startOffset, Math.min(0.085, duration * 0.34), peak * 0.24, 5200);
 }
 
 export function dispatchSoundProfile(id: SoundEffectId, p: SoundPlayContext): void {
   const j = p.jitter;
+  const vel = Math.max(0, Math.min(1, p.velocity ?? 0.6));
 
   switch (id) {
+    case 'blockGrab':
+      // Crisp acrylic/wood touch transient + warm low-mid pickup body
+      playFilteredNoise(p, p.warmNoise, 'bandpass', j(1850), j(1120), 2.4, 0, 0.018, 0.09);
+      playTone(p, 'triangle', j(225), j(320), 0, 0.042, 0.145, 980);
+      playTone(p, 'sine', j(125), j(165), 0, 0.036, 0.11);
+      return;
+
+    case 'cellStep':
+      // Delicate velocity-sensitive ASMR notch click as block crosses a cell line
+      playFilteredNoise(
+        p,
+        p.warmNoise,
+        'bandpass',
+        j(1050 + vel * 950),
+        j(760 + vel * 480),
+        3.6,
+        0,
+        0.016,
+        0.032 + vel * 0.038
+      );
+      playTone(
+        p,
+        'sine',
+        j(460 + vel * 190),
+        j(340 + vel * 120),
+        0,
+        0.022,
+        0.024 + vel * 0.026
+      );
+      return;
+
     case 'slideStep':
       // Smooth acrylic friction + delicate glass/wood micro-tick
       playFilteredNoise(p, p.warmNoise, 'bandpass', j(420), j(920), 2.8, 0, 0.095, 0.085);
@@ -161,41 +217,79 @@ export function dispatchSoundProfile(id: SoundEffectId, p: SoundPlayContext): vo
       playTone(p, 'triangle', j(2150), j(820), 0, 0.022, 0.095);
       return;
 
-    case 'wallBump':
-      // Dampened soft rubber thud + muted air puff
-      playTone(p, 'sine', j(108), j(42), 0, 0.155, 0.3, 210);
-      playFilteredNoise(p, p.warmNoise, 'lowpass', j(250), 110, 1.2, 0, 0.05, 0.07);
+    case 'wallBump': {
+      // Velocity-scaled muffled soft rubber/wood thud + damped air puff
+      const bodyPeak = 0.16 + vel * 0.16;
+      playTone(p, 'sine', j(112 + vel * 14), j(40), 0, 0.145, bodyPeak, 215 + vel * 60);
+      playFilteredNoise(p, p.warmNoise, 'lowpass', j(220 + vel * 90), 95, 1.3, 0, 0.052, 0.055 + vel * 0.035);
+      return;
+    }
+
+    case 'doorExit': {
+      // Vacuum-pop transient + crystalline marimba note escalating up pentatonic scale
+      const comboStep = Math.min(Math.max(0, Math.floor(p.combo ?? 1) - 1), PENTATONIC_HZ.length - 1);
+      const noteHz = j(PENTATONIC_HZ[comboStep], 0.016);
+      playTone(p, 'sine', j(255), j(590), 0, 0.032, 0.14);
+      playFilteredNoise(p, p.noise, 'bandpass', j(440), j(2150), 2.1, 0, 0.088, 0.072);
+      playMarimba(p, noteHz, 0.018, 0.34, 0.145);
+      if ((p.combo ?? 1) >= 2) {
+        playBell(p, noteHz * 1.498, 0.048, 0.32, 0.08);
+        playTone(p, 'sine', noteHz * 2.0, noteHz * 2.01, 0.07, 0.26, 0.05);
+      } else {
+        playTone(p, 'sine', noteHz * 2.0, noteHz * 2.0, 0.05, 0.2, 0.045);
+      }
+      return;
+    }
+
+    case 'boosterUndo':
+      // Soft reverse-rewind felt-marimba fifth + airy reverse brush
+      playFilteredNoise(p, p.warmNoise, 'bandpass', j(1450), j(420), 2.5, 0, 0.12, 0.055);
+      playMarimba(p, 659.25, 0, 0.18, 0.11);
+      playMarimba(p, 493.88, 0.065, 0.26, 0.12);
       return;
 
-    case 'doorExit':
-      // Airy swoosh + crystalline confirmation ping
-      playFilteredNoise(p, p.noise, 'bandpass', j(380), j(1920), 2.2, 0, 0.125, 0.095);
-      playBell(p, j(1046.5, 0.02), 0.035, 0.26, 0.1);
-      playTone(p, 'sine', j(1568, 0.02), j(1568, 0.02), 0.07, 0.22, 0.065);
+    case 'boosterHold':
+      // Warm magnetic lift interval + crisp latch snap
+      playTone(p, 'triangle', j(1760), j(840), 0, 0.018, 0.065);
+      playTone(p, 'sine', 392.0, 587.33, 0.01, 0.11, 0.11, 1400);
+      playBell(p, 783.99, 0.055, 0.26, 0.09);
+      return;
+
+    case 'boosterOverride':
+      // Crisp crystalline shatter + resonant low unlock punch + shimmer
+      playTone(p, 'sine', j(140), j(52), 0, 0.16, 0.22, 320);
+      playFilteredNoise(p, p.noise, 'bandpass', j(2400), j(5200), 1.9, 0, 0.16, 0.1);
+      playBell(p, 1174.66, 0.02, 0.28, 0.1);
+      playBell(p, 1567.98, 0.06, 0.34, 0.09);
+      return;
+
+    case 'boosterHint':
+      // Warm luminous ascending fifth crystal bell chime
+      playBell(p, 783.99, 0, 0.28, 0.11);
+      playBell(p, 1174.66, 0.085, 0.42, 0.12);
+      playTone(p, 'sine', 1567.98, 1567.98, 0.14, 0.34, 0.055);
+      return;
+
+    case 'deadlock':
+      // Non-intrusive, warm soft double-bass two-note cue (D3 -> A2)
+      playTone(p, 'sine', 146.83, 142, 0, 0.22, 0.16, 480);
+      playTone(p, 'triangle', 146.83, 142, 0, 0.2, 0.06, 380);
+      playTone(p, 'sine', 110.0, 105, 0.19, 0.38, 0.17, 420);
+      playTone(p, 'triangle', 110.0, 105, 0.19, 0.34, 0.065, 340);
       return;
 
     case 'colorMerge':
     case 'combo':
-      playPentatonicChord(p, p.combo ?? 1);
+      playModeCombo(p, p.combo ?? 1);
       return;
 
     case 'colorTilesSlide':
-      // Tactile ceramic/stone collective slide
-      playFilteredNoise(p, p.warmNoise, 'bandpass', j(260), j(610), 2.5, 0, 0.095, 0.095);
-      playTone(p, 'triangle', j(520), j(240), 0.008, 0.036, 0.065, 1100);
-      playTone(p, 'sine', j(185), j(92), 0.008, 0.055, 0.14, 480);
+      playPrismSlideFoley(p);
       return;
 
-    case 'colorTilesClear': {
-      // Sparkling glass bell + joyful "+1 move" ascending double note
-      const step = Math.min(Math.max(0, (p.combo ?? 1) - 1), 6);
-      const base = j(PENTATONIC_HZ[step] * 1.25, 0.02);
-      playBell(p, base, 0, 0.36, 0.13);
-      playBell(p, base * 1.5, 0.04, 0.32, 0.09);
-      playTone(p, 'sine', j(783.99, 0.015), j(783.99, 0.015), 0.09, 0.16, 0.11);
-      playTone(p, 'sine', j(1046.5, 0.015), j(1046.5, 0.015), 0.145, 0.26, 0.125);
+    case 'colorTilesClear':
+      playPrismClearFoley(p, p.combo ?? 1);
       return;
-    }
 
     case 'specialTrigger':
       // Cinematic sub drop + bandpass energy sweep + shimmering chord
@@ -215,11 +309,7 @@ export function dispatchSoundProfile(id: SoundEffectId, p: SoundPlayContext): vo
       return;
 
     case 'levelWin':
-      // 4-note major-9th victory arpeggio with harmonic bloom
-      [523.25, 659.25, 783.99, 987.77].forEach((hz, i) => {
-        playBell(p, hz, i * 0.068, 0.56 - i * 0.03, 0.145);
-      });
-      playTone(p, 'sine', 1174.66, 1174.66, 0.22, 0.52, 0.075);
+      playModeLevelWin(p);
       return;
 
     case 'levelFail':
@@ -230,15 +320,10 @@ export function dispatchSoundProfile(id: SoundEffectId, p: SoundPlayContext): vo
       return;
 
     case 'uiClick':
-      // Crisp micro mechanical switch tick
-      playTone(p, 'triangle', j(1550), j(680), 0, 0.018, 0.085);
-      playTone(p, 'sine', j(330), j(175), 0, 0.022, 0.075);
-      return;
-
+    case 'uiConfirm':
+    case 'uiBack':
     case 'modalOpen':
-      // Soft glass puff + gentle rising harmonic
-      playFilteredNoise(p, p.warmNoise, 'bandpass', j(450), j(1320), 2.4, 0, 0.08, 0.06);
-      playTone(p, 'sine', j(520, 0.02), j(740, 0.02), 0.01, 0.11, 0.065);
+      playUiSound(id, p);
       return;
 
     case 'coinEarn':

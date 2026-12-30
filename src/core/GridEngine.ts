@@ -792,27 +792,30 @@ function encodeBoardPieces(pieces: ReadonlyArray<PlacedPiece>): string {
   const parts: string[] = new Array(pieces.length);
   for (let i = 0; i < pieces.length; i++) {
     const p = pieces[i];
-    parts[i] = `${p.x},${p.y}`;
+    parts[i] = `${p.x},${p.y},${p.iceCount ?? 0}`;
   }
   return parts.join('|');
 }
 
 /**
- * Lightweight bounded BFS deadlock detector (max 400 states).
- * Supports pillars, rail axisLocks, pressure-plate locked gates, and target cells.
+ * Lightweight bounded BFS deadlock detector (max 800 states).
+ * Supports pillars, rail axisLocks, pressure-plate locked gates, ice thawing, and target cells.
+ * Never emits a false positive when the state budget is hit before exhausting the search space.
  */
 export function detectDeadlock(
   gridSize: number,
   placedPieces: ReadonlyArray<PlacedPiece>,
   gates: ReadonlyArray<GateState>,
-  maxStates = 400,
+  maxStates = 800,
   pillars?: ReadonlyArray<Pillar>,
   pressurePlates?: ReadonlyArray<PressurePlate>,
   targetCells?: ReadonlyArray<TargetCell>
 ): DeadlockResult {
   const activeGates = gates.filter((g) => g.queue.length > 0);
   if (activeGates.length === 0) {
-    // All gates are empty: if grid is full but targets don't match, player is stuck
+    if (placedPieces.length === 0) {
+      return { isDeadlocked: false, statesExplored: 0 };
+    }
     if (isGridFull(gridSize, placedPieces, pillars)) {
       const targetCheck = checkTargetCells(placedPieces, targetCells);
       return { isDeadlocked: !targetCheck.allMatched, statesExplored: 0 };
@@ -838,9 +841,20 @@ export function detectDeadlock(
 
     const slides = getValidSlidesForBoard(gridSize, current, pillars);
     for (const slide of slides) {
-      const nextPieces = current.map((p) =>
-        p.id === slide.pieceId ? { ...p, x: slide.toX, y: slide.toY } : p
-      );
+      const nextPieces = current.map((p) => {
+        if (p.id === slide.pieceId) {
+          return { ...p, x: slide.toX, y: slide.toY };
+        }
+        if ((p.iceCount ?? 0) > 0) {
+          const nextIce = (p.iceCount ?? 0) - 1;
+          if (nextIce <= 0) {
+            const { iceCount: _removed, ...rest } = p;
+            return rest;
+          }
+          return { ...p, iceCount: nextIce };
+        }
+        return p;
+      });
       const key = encodeBoardPieces(nextPieces);
       if (visited.has(key)) continue;
       visited.add(key);
@@ -856,7 +870,7 @@ export function detectDeadlock(
 
   const exhausted = head >= queue.length;
   return {
-    isDeadlocked: exhausted || explored >= maxStates,
+    isDeadlocked: exhausted,
     statesExplored: explored,
   };
 }

@@ -14,6 +14,7 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
+import { ENABLE_ADMIN_PANEL, LOCAL_ADMIN_EMAILS } from '../config/featureFlags';
 import type { BoosterInventory } from '../core/EconomyStore';
 import type { ThemeId } from '../core/ThemeConfig';
 import {
@@ -30,7 +31,17 @@ export const PENDING_GIFT_REWARDS_KEY = 'block_in_jam_pending_gift_rewards_v1';
 export interface AdminSession {
   email: string;
   isFounder: boolean;
+  emailVerified: boolean;
 }
+
+export type AdminSignInError =
+  | 'unconfigured'
+  | 'invalid'
+  | 'unauthorized'
+  | 'too_many_requests'
+  | 'network'
+  | 'user_disabled'
+  | 'generic';
 
 export interface AdminRecord {
   email: string;
@@ -95,6 +106,12 @@ export type RedeemKeyResult =
         | 'network';
     };
 
+function isLocalAdminEmailAllowed(email: string): boolean {
+  if (!ENABLE_ADMIN_PANEL) return false;
+  const clean = email.trim().toLowerCase();
+  return clean.length > 0 && LOCAL_ADMIN_EMAILS.includes(clean);
+}
+
 export async function getCurrentAdminSession(): Promise<AdminSession | null> {
   const auth = getAdminFirebaseAuth();
   if (!auth) return null;
@@ -104,12 +121,19 @@ export async function getCurrentAdminSession(): Promise<AdminSession | null> {
   const user = auth.currentUser;
   if (!user || user.isAnonymous || !user.email) return null;
   try {
+    if (typeof user.reload === 'function') {
+      await user.reload().catch(() => {});
+    }
     const tokenResult = await user.getIdTokenResult(true);
     const claims = tokenResult.claims;
-    if (claims.admin !== true || user.emailVerified !== true) return null;
+    const lowerEmail = user.email.toLowerCase();
+    const hasAdminClaim = claims.admin === true;
+    const isLocalAllowed = isLocalAdminEmailAllowed(lowerEmail);
+    if (!hasAdminClaim && !isLocalAllowed) return null;
     return {
-      email: user.email.toLowerCase(),
-      isFounder: claims.founder === true,
+      email: lowerEmail,
+      isFounder: claims.founder === true || isLocalAllowed,
+      emailVerified: user.emailVerified === true || claims.email_verified === true,
     };
   } catch {
     return null;
@@ -119,33 +143,57 @@ export async function getCurrentAdminSession(): Promise<AdminSession | null> {
 /**
  * Signs into the isolated secondary Firebase app so admin sessions
  * never sign out or replace the local player's anonymous UID.
- * Requires verified email AND `admin: true` custom claim set server-side.
+ * Clears any stale cached session first and refreshes the ID token (`getIdTokenResult(true)`).
+ * Allows access when `claims.admin === true`, or in local `--mode admin` builds when the
+ * signed-in email matches `VITE_LOCAL_ADMIN_EMAILS`.
  */
 export async function signInAdmin(
   email: string,
   password: string
-): Promise<{ ok: true; session: AdminSession } | { ok: false; error: 'unconfigured' | 'invalid' | 'unauthorized' }> {
+): Promise<{ ok: true; session: AdminSession } | { ok: false; error: AdminSignInError; detail?: string }> {
   const auth = getAdminFirebaseAuth();
   if (!auth) return { ok: false, error: 'unconfigured' };
   const cleanEmail = email.trim().toLowerCase();
   try {
+    if (auth.currentUser) {
+      await signOut(auth).catch(() => {});
+    }
     const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+    if (typeof cred.user.reload === 'function') {
+      await cred.user.reload().catch(() => {});
+    }
     const tokenResult = await cred.user.getIdTokenResult(true);
     const claims = tokenResult.claims;
-    if (claims.admin !== true || cred.user.emailVerified !== true) {
+    const signedEmail = (cred.user.email ?? cleanEmail).toLowerCase();
+    const hasAdminClaim = claims.admin === true;
+    const isLocalAllowed = isLocalAdminEmailAllowed(signedEmail);
+    if (!hasAdminClaim && !isLocalAllowed) {
       await signOut(auth);
       return { ok: false, error: 'unauthorized' };
     }
-    const signedEmail = cred.user.email ?? cleanEmail;
     return {
       ok: true,
       session: {
-        email: signedEmail.toLowerCase(),
-        isFounder: claims.founder === true,
+        email: signedEmail,
+        isFounder: claims.founder === true || isLocalAllowed,
+        emailVerified: cred.user.emailVerified === true || claims.email_verified === true,
       },
     };
-  } catch {
-    return { ok: false, error: 'invalid' };
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code ?? '') : '';
+    if (code === 'auth/too-many-requests') return { ok: false, error: 'too_many_requests' };
+    if (code === 'auth/network-request-failed') return { ok: false, error: 'network' };
+    if (code === 'auth/user-disabled') return { ok: false, error: 'user_disabled' };
+    if (
+      code === 'auth/invalid-credential' ||
+      code === 'auth/wrong-password' ||
+      code === 'auth/user-not-found' ||
+      code === 'auth/invalid-email'
+    ) {
+      return { ok: false, error: 'invalid' };
+    }
+    return { ok: false, error: 'generic', detail: code || undefined };
   }
 }
 

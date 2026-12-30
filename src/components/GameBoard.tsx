@@ -26,6 +26,7 @@ import {
   snapToNearestValidCell,
   stepContinuousDrag,
 } from '../core/GridEngine';
+import { hitTestGridPiece } from '../core/boardHitTest';
 import {
   detectFlickDirection,
   recordVelocitySample,
@@ -53,6 +54,10 @@ import { BoardHoldSlot } from './board/BoardHoldSlot';
 import { BoardBumpPeek, BoardGates } from './board/BoardGates';
 import { BoardFloorLayers } from './board/BoardFloorLayers';
 import { HintSlideArrow, WinParticlesOverlay } from './board/BoardOverlays';
+import {
+  BoardParticlesCanvas,
+  type BoardParticlesHandle,
+} from './board/BoardParticlesCanvas';
 
 interface GameBoardProps {
   gridSize: number;
@@ -106,8 +111,21 @@ interface ActivePieceDrag {
   originFy: number;
   currentFx: number;
   currentFy: number;
+  lastCellX: number;
+  lastCellY: number;
+  lastMoveX: number;
+  lastMoveY: number;
+  lastMoveT: number;
   movedEnough: boolean;
   samples?: VelocitySample[];
+}
+
+interface ComboBadgeState {
+  combo: number;
+  x: number;
+  y: number;
+  color: string;
+  nonce: number;
 }
 
 interface ActiveGateDrag {
@@ -164,6 +182,8 @@ export function GameBoard({
 }: GameBoardProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const particlesRef = useRef<BoardParticlesHandle | null>(null);
   const pieceElRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const dragRef = useRef<ActivePointerDrag | null>(null);
   const placedRef = useRef<PlacedPiece[]>(placedPieces);
@@ -173,6 +193,9 @@ export function GameBoard({
   const timersRef = useRef<number[]>([]);
   const lastAxisBumpRef = useRef<number>(0);
   const lastSquashRef = useRef<number>(0);
+  const lastGatePullRef = useRef<{ time: number; combo: number }>({ time: 0, combo: 0 });
+  const alignedKeyRef = useRef<string>('');
+  const prevWinWaveRef = useRef<boolean>(false);
 
   placedRef.current = placedPieces;
   gatesRef.current = gates;
@@ -181,6 +204,8 @@ export function GameBoard({
 
   const [containerSize, setContainerSize] = useState({ w: 340, h: 420 });
   const [hoveredGateId, setHoveredGateId] = useState<string | null>(null);
+  const [alignedGateIds, setAlignedGateIds] = useState<Set<string>>(() => new Set());
+  const [comboBadge, setComboBadge] = useState<ComboBadgeState | null>(null);
   const [draggingPieceId, setDraggingPieceId] = useState<string | null>(null);
   const [bumpFlashMap, setBumpFlashMap] = useState<Record<string, number>>({});
   const [bumpAnim, setBumpAnim] = useState<BumpAnimState | null>(null);
@@ -202,6 +227,15 @@ export function GameBoard({
       timersRef.current = [];
     };
   }, []);
+
+  useEffect(() => {
+    if (placedPieces.length === 0 && status === 'playing') {
+      dragRef.current = null;
+      setDraggingPieceId(null);
+      setHoveredGateId(null);
+      clearBoardInteractions();
+    }
+  }, [placedPieces.length, status]);
 
   useLayoutEffect(() => {
     const el = wrapperRef.current;
@@ -369,10 +403,125 @@ export function GameBoard({
     return () => window.cancelAnimationFrame(raf);
   }, [spawnGlide, placedPieces, layout.cellSize]);
 
-  const handlePiecePointerDown = useCallback(
-    (e: ReactPointerEvent<HTMLDivElement>, piece: PlacedPiece) => {
+  const updateAlignedGates = useCallback(
+    (piece: PlacedPiece | null, fx: number, fy: number) => {
+      const nextIds: string[] = [];
+      if (piece) {
+        const sh = getShape(piece.shapeId);
+        const px0 = fx;
+        const py0 = fy;
+        const px1 = fx + sh.width;
+        const py1 = fy + sh.height;
+
+        for (const g of gatesRef.current) {
+          if (g.queue.length === 0) continue;
+          if (g.queue[0].colorKey !== piece.colorKey) continue;
+          if ((g.counterLock ?? 0) > 0) continue;
+          if (isGateLockedByPlate(g, placedRef.current, platesRef.current)) continue;
+          const span0 = g.spanStart;
+          const span1 = g.spanStart + g.spanLength;
+          let near = false;
+          if (g.wall === 'top') {
+            near = py0 <= 1.6 && px1 > span0 - 0.5 && px0 < span1 + 0.5;
+          } else if (g.wall === 'bottom') {
+            near = gridSize - py1 <= 1.6 && px1 > span0 - 0.5 && px0 < span1 + 0.5;
+          } else if (g.wall === 'left') {
+            near = px0 <= 1.6 && py1 > span0 - 0.5 && py0 < span1 + 0.5;
+          } else {
+            near = gridSize - px1 <= 1.6 && py1 > span0 - 0.5 && py0 < span1 + 0.5;
+          }
+          if (near) nextIds.push(g.id);
+        }
+      }
+      const key = nextIds.join(',');
+      if (key !== alignedKeyRef.current) {
+        alignedKeyRef.current = key;
+        setAlignedGateIds(new Set(nextIds));
+      }
+    },
+    [gridSize]
+  );
+
+  const emitGateReleaseFx = useCallback(
+    (gate: GateState) => {
+      const colorKey = gate.queue[0]?.colorKey;
+      const color = colorKey ? theme.blocks[colorKey].face : theme.mechanics.ledActive;
+      const spanCenter = layout.gridOffset + (gate.spanStart + gate.spanLength / 2) * layout.cellSize;
+      let gx = spanCenter;
+      let gy = spanCenter;
+      if (gate.wall === 'top') gy = layout.gateThickness + layout.gateGap * 0.5;
+      else if (gate.wall === 'bottom') gy = layout.stagePx - layout.gateThickness - layout.gateGap * 0.5;
+      else if (gate.wall === 'left') gx = layout.gateThickness + layout.gateGap * 0.5;
+      else gx = layout.stagePx - layout.gateThickness - layout.gateGap * 0.5;
+
+      const now = performance.now();
+      const combo = now - lastGatePullRef.current.time < 2600 ? lastGatePullRef.current.combo + 1 : 1;
+      lastGatePullRef.current = { time: now, combo };
+
+      soundEngine.playDoorExit(combo);
+      particlesRef.current?.emitGateBurst({ x: gx, y: gy, color, wall: gate.wall });
+
+      if (combo >= 2) {
+        const clampedX = Math.max(36, Math.min(layout.stagePx - 36, gx));
+        const clampedY = Math.max(26, Math.min(layout.stagePx - 26, gy));
+        const nonce = now + Math.random();
+        setComboBadge({ combo, x: clampedX, y: clampedY, color, nonce });
+        const t = window.setTimeout(() => {
+          setComboBadge((cur) => (cur && cur.nonce === nonce ? null : cur));
+        }, 880);
+        timersRef.current.push(t);
+      }
+    },
+    [layout.cellSize, layout.gateGap, layout.gateThickness, layout.gridOffset, layout.stagePx, theme.blocks, theme.mechanics.ledActive]
+  );
+
+  useEffect(() => {
+    if (winWaveActive && !prevWinWaveRef.current) {
+      const palette = [
+        theme.blocks.coral.face,
+        theme.blocks.cyan.face,
+        theme.blocks.amber.face,
+        theme.blocks.emerald.face,
+        theme.blocks.violet.face,
+        '#FDE047',
+      ];
+      particlesRef.current?.emitWinCelebration({
+        width: layout.stagePx,
+        height: layout.stagePx,
+        colors: palette,
+      });
+    }
+    prevWinWaveRef.current = winWaveActive;
+  }, [winWaveActive, layout.stagePx, theme.blocks]);
+
+  const handleGridPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
       if (status !== 'playing') return;
       if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (dragRef.current !== null) return; // Multi-touch pointerId guard
+
+      const gridEl = gridRef.current;
+      if (!gridEl) return;
+      const rect = gridEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const cellPx = rect.width / gridSize;
+      const fx = (e.clientX - rect.left) / cellPx;
+      const fy = (e.clientY - rect.top) / cellPx;
+
+      // Drop held piece into grid cavity
+      if (heldPiece && boosterMode === 'hold_place') {
+        e.stopPropagation();
+        soundEngine.unlock();
+        soundEngine.playBoosterHold();
+        onHaptic?.(14);
+        onHoldDrop?.(fx, fy);
+        return;
+      }
+
+      // Pixel-accurate two-pass hit test (exact occupied cell first, tight 18% empty-seam fallback)
+      const piece = hitTestGridPiece(gridSize, placedRef.current, fx, fy, 0.18);
+      if (!piece) return;
+
       e.stopPropagation();
       soundEngine.unlock();
       markBoardInteractionStart(e.pointerId);
@@ -380,13 +529,13 @@ export function GameBoard({
       // Handle Booster Targeting: Hold Pick
       if (boosterMode === 'hold_pick') {
         if ((piece.iceCount ?? 0) > 0) {
-          soundEngine.playBumpThud();
+          soundEngine.playWallBump(0.45);
           setIceShakePieceId(piece.id);
           const t = window.setTimeout(() => setIceShakePieceId((c) => (c === piece.id ? null : c)), 240);
           timersRef.current.push(t);
           return;
         }
-        soundEngine.playLatchClick();
+        soundEngine.playBoosterHold();
         onHaptic?.(16);
         onHoldPickup?.(piece.id);
         return;
@@ -395,7 +544,7 @@ export function GameBoard({
       // Handle Booster Targeting: Override Pick (breaks rail OR ice)
       if (boosterMode === 'override_pick') {
         if (piece.axisLock || (piece.iceCount ?? 0) > 0) {
-          soundEngine.playLatchClick();
+          soundEngine.playBoosterOverride();
           onHaptic?.([15, 25, 15]);
           const sh = getShape(piece.shapeId);
           setOverrideBurst({
@@ -407,14 +556,14 @@ export function GameBoard({
           timersRef.current.push(t);
           onOverridePiece?.(piece.id);
         } else {
-          soundEngine.playBumpThud();
+          soundEngine.playWallBump(0.4);
         }
         return;
       }
 
       // Frozen Ice Block cannot be dragged — cold crack shake
       if ((piece.iceCount ?? 0) > 0) {
-        soundEngine.playBumpThud();
+        soundEngine.playWallBump(0.45);
         onHaptic?.(14);
         setIceShakePieceId(piece.id);
         const t = window.setTimeout(() => setIceShakePieceId((c) => (c === piece.id ? null : c)), 240);
@@ -431,6 +580,8 @@ export function GameBoard({
         }
       }
 
+      soundEngine.playGrab();
+      const now = performance.now();
       dragRef.current = {
         mode: 'piece',
         pointerId: e.pointerId,
@@ -441,21 +592,32 @@ export function GameBoard({
         originFy: piece.y,
         currentFx: piece.x,
         currentFy: piece.y,
+        lastCellX: Math.round(piece.x),
+        lastCellY: Math.round(piece.y),
+        lastMoveX: e.clientX,
+        lastMoveY: e.clientY,
+        lastMoveT: now,
         movedEnough: false,
-        samples: enableFlick ? [{ x: e.clientX, y: e.clientY, t: performance.now() }] : undefined,
+        samples: enableFlick ? [{ x: e.clientX, y: e.clientY, t: now }] : undefined,
       };
       setDraggingPieceId(piece.id);
       setHoveredGateId(null);
+      updateAlignedGates(piece, piece.x, piece.y);
       applyPieceTransform(piece.id, piece.x, piece.y, true);
     },
     [
       status,
+      gridSize,
+      heldPiece,
       boosterMode,
       layout.cellSize,
+      enableFlick,
       onHaptic,
       onHoldPickup,
+      onHoldDrop,
       onOverridePiece,
       applyPieceTransform,
+      updateAlignedGates,
     ]
   );
 
@@ -464,24 +626,25 @@ export function GameBoard({
       if (status !== 'playing') return;
       if (gate.queue.length === 0) return;
       if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (dragRef.current !== null) return; // Multi-touch pointerId guard
       e.stopPropagation();
       soundEngine.unlock();
 
       // Handle Booster Targeting: Override Pick on locked gate (counter OR plate lock)
       if (boosterMode === 'override_pick') {
         if ((gate.counterLock ?? 0) > 0 || gate.lockedByPlateId) {
-          soundEngine.playLatchClick();
+          soundEngine.playBoosterOverride();
           onHaptic?.([15, 25, 15]);
           onOverrideGate?.(gate.id);
         } else {
-          soundEngine.playBumpThud();
+          soundEngine.playWallBump(0.4);
         }
         return;
       }
 
       // Counter-Lock Gate shake feedback
       if ((gate.counterLock ?? 0) > 0) {
-        soundEngine.playBumpThud();
+        soundEngine.playWallBump(0.5);
         onHaptic?.([15, 25, 15]);
         setLockShakeGateId(gate.id);
         setRedLedGateId(gate.id);
@@ -507,6 +670,7 @@ export function GameBoard({
         }
       }
 
+      soundEngine.playGrab();
       markBoardInteractionStart(e.pointerId);
       dragRef.current = {
         mode: 'gate',
@@ -565,9 +729,8 @@ export function GameBoard({
 
           const pullRes = onPullGate(gate.id);
           if (pullRes.ok && pullRes.spawnedPieceId) {
-            soundEngine.playDrawerSlide();
+            emitGateReleaseFx(gate);
             soundEngine.playDragFriction(520);
-            soundEngine.playLatchClick();
             onHaptic?.(12);
             if (pullRes.plateActivated) {
               window.setTimeout(() => soundEngine.playLatchClick(), 90);
@@ -577,9 +740,11 @@ export function GameBoard({
             if (pullRes.won) {
               dragRef.current = null;
               setDraggingPieceId(null);
+              updateAlignedGates(null, 0, 0);
               return;
             }
 
+            const now = performance.now();
             dragRef.current = {
               mode: 'piece',
               pointerId: e.pointerId,
@@ -590,6 +755,11 @@ export function GameBoard({
               originFy: check.entryPos.y,
               currentFx: check.entryPos.x,
               currentFy: check.entryPos.y,
+              lastCellX: check.entryPos.x,
+              lastCellY: check.entryPos.y,
+              lastMoveX: e.clientX,
+              lastMoveY: e.clientY,
+              lastMoveT: now,
               movedEnough: false,
             };
             setDraggingPieceId(pullRes.spawnedPieceId);
@@ -605,11 +775,20 @@ export function GameBoard({
       if (!piece) {
         dragRef.current = null;
         setDraggingPieceId(null);
+        updateAlignedGates(null, 0, 0);
         return;
       }
 
+      const now = performance.now();
+      const dtSec = Math.max(0.008, (now - drag.lastMoveT) / 1000);
+      const speedPx = Math.hypot(e.clientX - drag.lastMoveX, e.clientY - drag.lastMoveY) / dtSec;
+      const speedNorm = Math.max(0.25, Math.min(1, speedPx / 1200));
+      drag.lastMoveX = e.clientX;
+      drag.lastMoveY = e.clientY;
+      drag.lastMoveT = now;
+
       if (drag.samples && enableFlick) {
-        recordVelocitySample(drag.samples, e.clientX, e.clientY, performance.now());
+        recordVelocitySample(drag.samples, e.clientX, e.clientY, now);
       }
       const targetFx = drag.originFx + (e.clientX - drag.startClientX) / cell;
       const targetFy = drag.originFy + (e.clientY - drag.startClientY) / cell;
@@ -626,10 +805,9 @@ export function GameBoard({
       );
 
       if (stepped.axisBlocked) {
-        const now = performance.now();
         if (now - lastAxisBumpRef.current > 240) {
           lastAxisBumpRef.current = now;
-          soundEngine.playBlockClack();
+          soundEngine.playWallBump(speedNorm * 0.7);
           setAxisBump({ pieceId: piece.id, dir: stepped.axisBlocked, nonce: now });
           const t = window.setTimeout(() => {
             setAxisBump((cur) => (cur && cur.nonce === now ? null : cur));
@@ -640,12 +818,18 @@ export function GameBoard({
         (stepped.hitObstacleX || stepped.hitObstacleY) &&
         Math.hypot(targetFx - drag.currentFx, targetFy - drag.currentFy) > 0.22
       ) {
-        soundEngine.playBlockClack();
-        const now = performance.now();
-        if (now - lastSquashRef.current > 220) {
+        if (now - lastSquashRef.current > 200) {
           lastSquashRef.current = now;
+          soundEngine.playWallBump(speedNorm);
           const axis = stepped.hitObstacleX ? 'x' : 'y';
           setSquashAnim({ pieceId: piece.id, axis, nonce: now });
+          const sh = getShape(piece.shapeId);
+          particlesRef.current?.emitBumpSparks({
+            x: layout.gridOffset + (stepped.fx + sh.width / 2) * cell,
+            y: layout.gridOffset + (stepped.fy + sh.height / 2) * cell,
+            color: theme.blocks[piece.colorKey].face,
+            axis,
+          });
           const t = window.setTimeout(() => {
             setSquashAnim((cur) => (cur && cur.nonce === now ? null : cur));
           }, 190);
@@ -655,17 +839,30 @@ export function GameBoard({
 
       drag.currentFx = stepped.fx;
       drag.currentFy = stepped.fy;
+      const cellX = Math.round(stepped.fx);
+      const cellY = Math.round(stepped.fy);
+      if (cellX !== drag.lastCellX || cellY !== drag.lastCellY) {
+        drag.lastCellX = cellX;
+        drag.lastCellY = cellY;
+        soundEngine.playCellStep(speedPx);
+      }
       if (Math.hypot(stepped.fx - piece.x, stepped.fy - piece.y) > 0.08) {
         drag.movedEnough = true;
       }
+      updateAlignedGates(piece, stepped.fx, stepped.fy);
       applyPieceTransform(piece.id, stepped.fx, stepped.fy, true);
     },
     [
       status,
       layout.cellSize,
+      layout.gridOffset,
       gridSize,
+      enableFlick,
+      theme.blocks,
       onHaptic,
       onPullGate,
+      emitGateReleaseFx,
+      updateAlignedGates,
       triggerBumpFeedback,
       triggerLockedGateFeedback,
       applyPieceTransform,
@@ -716,8 +913,7 @@ export function GameBoard({
             } else {
               const pullRes = onPullGate(gate.id);
               if (pullRes.ok && pullRes.spawnedPieceId) {
-                soundEngine.playDrawerSlide();
-                soundEngine.playLatchClick();
+                emitGateReleaseFx(gate);
                 onHaptic?.(12);
                 if (pullRes.plateActivated) {
                   window.setTimeout(() => soundEngine.playLatchClick(), 90);
@@ -737,6 +933,7 @@ export function GameBoard({
       }
 
       setDraggingPieceId(null);
+      updateAlignedGates(null, 0, 0);
       const piece = placedRef.current.find((p) => p.id === drag.pieceId);
       if (!piece) return;
 
@@ -805,9 +1002,12 @@ export function GameBoard({
       layout.cellSize,
       status,
       tapToEnter,
+      enableFlick,
       onHaptic,
       onPullGate,
       onCommitSlide,
+      emitGateReleaseFx,
+      updateAlignedGates,
       triggerBumpFeedback,
       triggerLockedGateFeedback,
       applyPieceTransform,
@@ -885,6 +1085,7 @@ export function GameBoard({
           boosterMode={boosterMode}
           activeHint={activeHint}
           hoveredGateId={hoveredGateId}
+          alignedGateIds={alignedGateIds}
           redLedGateId={redLedGateId}
           lockShakeGateId={lockShakeGateId}
           isDraggingRef={Boolean(dragRef.current)}
@@ -933,15 +1134,9 @@ export function GameBoard({
           />
 
           <div
-            onClick={(e) => {
-              if (heldPiece && boosterMode === 'hold_place') {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const cx = (e.clientX - rect.left) / layout.cellSize;
-                const cy = (e.clientY - rect.top) / layout.cellSize;
-                soundEngine.playBlockClack();
-                onHoldDrop?.(cx, cy);
-              }
-            }}
+            ref={gridRef}
+            data-testid="campaign-board-grid"
+            onPointerDown={handleGridPointerDown}
             style={{
               position: 'relative',
               width: layout.gridPx,
@@ -950,6 +1145,7 @@ export function GameBoard({
               backgroundColor: theme.board.cavityBg,
               boxShadow: `inset 0 3px 8px ${theme.board.cavityShadow}, inset 0 0 0 1px rgba(35,38,43,0.06)`,
               overflow: 'hidden',
+              touchAction: 'none',
             }}
           >
             <BoardFloorLayers
@@ -1054,7 +1250,6 @@ export function GameBoard({
                     if (el) pieceElRefs.current.set(piece.id, el);
                     else pieceElRefs.current.delete(piece.id);
                   }}
-                  onPointerDown={(e) => handlePiecePointerDown(e, piece)}
                   style={{
                     position: 'absolute',
                     left: 0,
@@ -1062,19 +1257,9 @@ export function GameBoard({
                     width: shape.width * layout.cellSize,
                     height: shape.height * layout.cellSize,
                     transform: `translate3d(${piece.x * layout.cellSize}px, ${piece.y * layout.cellSize}px, 0)`,
-                    cursor:
-                      status === 'playing'
-                        ? isOverrideTarget || isHoldTarget
-                          ? 'pointer'
-                          : (piece.iceCount ?? 0) > 0
-                            ? 'not-allowed'
-                            : isDragging
-                              ? 'grabbing'
-                              : 'grab'
-                        : 'default',
+                    pointerEvents: 'none',
                     zIndex: isDragging ? 30 : isFlashing ? 22 : 12,
                     willChange: 'transform',
-                    touchAction: 'none',
                     outline: isOverrideTarget
                       ? `2.5px solid ${theme.text.accent}`
                       : isHoldTarget
@@ -1157,6 +1342,38 @@ export function GameBoard({
             )}
           </div>
         </div>
+
+        <BoardParticlesCanvas
+          ref={particlesRef}
+          width={layout.stagePx}
+          height={layout.stagePx}
+        />
+
+        {comboBadge && (
+          <div
+            key={`cb-${comboBadge.nonce}`}
+            className="combo-float-up"
+            style={{
+              position: 'absolute',
+              left: comboBadge.x,
+              top: comboBadge.y,
+              padding: '3px 10px',
+              borderRadius: 999,
+              backgroundColor: comboBadge.color,
+              color: '#FFFFFF',
+              border: '1.5px solid rgba(255,255,255,0.85)',
+              fontSize: 13,
+              fontWeight: 900,
+              letterSpacing: 0.4,
+              whiteSpace: 'nowrap',
+              pointerEvents: 'none',
+              zIndex: 48,
+              boxShadow: '0 4px 14px rgba(0,0,0,0.32)',
+            }}
+          >
+            x{comboBadge.combo}
+          </div>
+        )}
 
         <WinParticlesOverlay active={winWaveActive} effectId={effectId} />
       </div>

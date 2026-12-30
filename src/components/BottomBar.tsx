@@ -23,6 +23,7 @@ interface BottomBarProps {
   onOverrideToggle: () => void;
   onHint: () => void;
   onCancelMode: () => void;
+  onDeadlockRestart?: () => void;
   onOpenShop: (forBooster?: BoosterType) => void;
 }
 
@@ -40,6 +41,7 @@ export function BottomBar({
   onOverrideToggle,
   onHint,
   onCancelMode,
+  onDeadlockRestart,
   onOpenShop,
 }: BottomBarProps) {
   const { t } = useI18n();
@@ -179,21 +181,61 @@ export function BottomBar({
       {!activeModeLabel && isDeadlocked && (
         <div
           className="banner-enter"
+          data-testid="deadlock-banner"
           role="alert"
           style={{
             width: '100%',
             maxWidth: 420,
-            padding: '8px 12px',
-            borderRadius: 11,
+            padding: '6px 8px 6px 11px',
+            borderRadius: 12,
             backgroundColor: theme.feedback.deadlockBg,
             border: `1.5px solid ${theme.feedback.deadlockBorder}`,
             color: theme.feedback.deadlockText,
-            fontSize: 12,
-            fontWeight: 700,
-            textAlign: 'center',
+            fontSize: 11.5,
+            fontWeight: 800,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            boxSizing: 'border-box',
           }}
         >
-          {t('booster.deadlock')}
+          <span
+            style={{
+              minWidth: 0,
+              flex: 1,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            ⚠️ {t('booster.deadlockShort')}
+          </span>
+          {onDeadlockRestart && (
+            <button
+              type="button"
+              className="tactile-btn"
+              data-testid="deadlock-restart-btn"
+              data-ui-sound="confirm"
+              onClick={onDeadlockRestart}
+              style={{
+                height: 30,
+                paddingInline: 10,
+                borderRadius: 9,
+                backgroundColor: theme.feedback.deadlockBorder,
+                color: '#FFFFFF',
+                fontSize: 11,
+                fontWeight: 900,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              ↻ {t('booster.deadlockRestart')}
+            </button>
+          )}
         </div>
       )}
 
@@ -252,7 +294,11 @@ export function BottomBar({
         {/* 1. Undo */}
         <button
           type="button"
-          className="tactile-btn"
+          className={
+            isDeadlocked && boosters.undo > 0 && canUndoHistory
+              ? 'tactile-btn deadlock-booster-pulse'
+              : 'tactile-btn'
+          }
           data-testid="booster-undo-btn"
           disabled={boosters.undo > 0 && !canUndoHistory}
           onClick={() => (boosters.undo > 0 ? onUndo() : onOpenShop('undo'))}
@@ -266,7 +312,11 @@ export function BottomBar({
         {/* 2. Hold (Magnetic Spare Slot) */}
         <button
           type="button"
-          className="tactile-btn"
+          className={
+            isDeadlocked && boosters.hold > 0
+              ? 'tactile-btn deadlock-booster-pulse'
+              : 'tactile-btn'
+          }
           data-testid="booster-hold-btn"
           onClick={() =>
             boosters.hold > 0 || boosterMode === 'hold_place'

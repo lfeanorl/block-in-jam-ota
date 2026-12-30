@@ -11,9 +11,19 @@ import type { ThemeDefinition } from '../../core/ThemeConfig';
 import {
   COLOR_TILES_EXTRA_MOVES_COST,
   COLOR_TILES_TOTAL_LEVELS,
+  PRISM_MAX_LIVES,
+  PRISM_REVIVE_GEM_COST,
+  claimStageStarChest,
   computeUnlockedColorTilesLevel,
+  consumePrismLife,
+  getStageForLevel,
+  grantPrismLife,
   markColorTilesLevelCompleted,
+  resetActiveStageRun,
+  setActivePrismStageAndLevel,
   type ColorTilesProgress,
+  type PrismChestBoosterType,
+  type StageChestReward,
   type TileDirection,
 } from '../../core/colorTiles/colorTilesTypes';
 import {
@@ -21,18 +31,20 @@ import {
   applyColorTilesExtraMoves,
   applyColorTilesSwap,
   applyColorTilesSwipe,
+  calculateColorTilesStars,
   createColorTilesPlayState,
   tilesToGrid,
   undoColorTilesMove,
   type ColorTilesPlayState,
 } from '../../core/colorTiles/colorTilesEngine';
-import type { ColorTilesBoosterType } from '../../core/EconomyStore';
+import type { CoinShopItemId, ColorTilesBoosterType } from '../../core/EconomyStore';
 import { getHintAnalysis } from '../../core/colorTiles/colorTilesSolver';
 import { getColorTilesLevel } from '../../core/colorTiles/colorTilesLevels';
 import { achievementStore } from '../../core/progression/achievements';
 import { dailyMissionStore } from '../../core/progression/dailyMissions';
 import { soundEngine } from '../../audio/SoundEngine';
 import {
+  clearBoardInteractions,
   markBoardInteractionEnd,
   markBoardInteractionStart,
 } from '../../utils/backButtonGuard';
@@ -44,13 +56,28 @@ import {
 } from './ColorTileCell';
 import { TileClearBurst, TileClearPlusOne } from '../art/CeramicTileArt';
 import { RecessedCellGrid, VaultFrameArt } from '../art/VaultFrameArt';
+import { HeartIcon } from '../art/UiIllustrationKit';
 import { ColorTilesMapModal } from './ColorTilesMapModal';
 import { ColorTilesControls, type ActiveCtBooster } from './ColorTilesControls';
+import {
+  ColorTilesLostModal,
+  ColorTilesOutOfLivesModal,
+  ColorTilesResetConfirmModal,
+  ColorTilesWinModal,
+  type WinSummaryInfo,
+} from './ColorTilesModals';
+import {
+  ColorTilesQuickBuyModal,
+  type QuickBuyBoosterKey,
+} from './ColorTilesQuickBuyModal';
 
 interface ColorTilesScreenProps {
   theme: ThemeDefinition;
   coins: number;
+  gems: number;
   boosters: {
+    undo: number;
+    hint: number;
     ctExtraMoves: number;
     ctSwap: number;
     ctColorMagnet: number;
@@ -60,8 +87,14 @@ interface ColorTilesScreenProps {
   initialShowMap?: boolean;
   onProgressChange: (next: ColorTilesProgress) => void;
   onAddCoins: (amount: number) => void;
+  onAddGems: (amount: number) => void;
   onSpendCoins: (amount: number) => boolean;
+  onSpendGems: (amount: number) => boolean;
+  onConsumeSharedBooster: (type: 'undo' | 'hint') => boolean;
   onConsumeCtBooster: (type: ColorTilesBoosterType) => boolean;
+  onAddBooster: (type: PrismChestBoosterType, count: number) => void;
+  onBuyShopItem: (itemId: CoinShopItemId, payWith?: 'coins' | 'gems') => boolean;
+  onWatchAd: (placement: 'ad_ct_booster' | 'ad_ct_life') => Promise<boolean>;
   onOpenShop: () => void;
   onOpenShopForBooster: () => void;
   onHaptic: (pattern?: number | number[]) => void;
@@ -78,14 +111,21 @@ const ARROW_CHAR: Record<TileDirection, string> = {
 export function ColorTilesScreen({
   theme,
   coins,
+  gems,
   boosters,
   progress,
   unlockAllLevels = false,
   initialShowMap = false,
   onProgressChange,
   onAddCoins,
+  onAddGems,
   onSpendCoins,
+  onSpendGems,
+  onConsumeSharedBooster,
   onConsumeCtBooster,
+  onAddBooster,
+  onBuyShopItem,
+  onWatchAd,
   onOpenShop,
   onOpenShopForBooster,
   onHaptic,
@@ -98,7 +138,11 @@ export function ColorTilesScreen({
   const [hintDir, setHintDir] = useState<TileDirection | null>(null);
   const [hintDeadEnd, setHintDeadEnd] = useState(false);
   const [showMap, setShowMap] = useState(initialShowMap);
-  const [lastRewardCoins, setLastRewardCoins] = useState(0);
+  const [winSummary, setWinSummary] = useState<WinSummaryInfo | null>(null);
+  const [quickBuyBooster, setQuickBuyBooster] = useState<QuickBuyBoosterKey | null>(null);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [showOutOfLives, setShowOutOfLives] = useState(() => progress.prismLives <= 0);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [bump, setBump] = useState<{ dir: TileDirection; nonce: number } | null>(null);
   const [activeBooster, setActiveBooster] = useState<ActiveCtBooster>(null);
   const [swapFirstTileId, setSwapFirstTileId] = useState<string | null>(null);
@@ -167,7 +211,7 @@ export function ColorTilesScreen({
     : computeUnlockedColorTilesLevel(progress);
 
   const loadLevel = useCallback(
-    (id: number, allowNextAfterWin = false) => {
+    (id: number, allowNextAfterWin = false, skipStageSync = false) => {
       const safeId = Math.max(1, Math.min(COLOR_TILES_TOTAL_LEVELS, Math.floor(id)));
       const maxAllowed = allowNextAfterWin
         ? Math.max(unlockedLevel, Math.min(COLOR_TILES_TOTAL_LEVELS, stateRef.current.level.id + 1))
@@ -176,32 +220,52 @@ export function ColorTilesScreen({
         soundEngine.playLockedShake();
         return;
       }
+      if (!skipStageSync) {
+        const synced = setActivePrismStageAndLevel(safeId);
+        onProgressChange(synced);
+        if (synced.prismLives <= 0) {
+          setShowOutOfLives(true);
+          return;
+        }
+      }
       clearInputQueue();
       clearWinModalTimer();
       setState(createColorTilesPlayState(getColorTilesLevel(safeId)));
       setHintDir(null);
       setHintDeadEnd(false);
-      setLastRewardCoins(0);
+      setStatusNotice(null);
+      setWinSummary(null);
       setBump(null);
       setActiveBooster(null);
       setSwapFirstTileId(null);
+      setShowResetConfirm(false);
     },
-    [clearInputQueue, clearWinModalTimer, unlockedLevel]
+    [clearInputQueue, clearWinModalTimer, onProgressChange, unlockedLevel]
   );
 
   const completeWin = useCallback(
-    (levelId: number) => {
+    (wonState: ColorTilesPlayState) => {
       clearInputQueue();
       clearWinModalTimer();
       setActiveBooster(null);
       setSwapFirstTileId(null);
       soundEngine.playLevelWin();
-      const done = markColorTilesLevelCompleted(levelId);
+      const stars = calculateColorTilesStars(wonState.level, wonState.movesLeft);
+      const done = markColorTilesLevelCompleted(wonState.level.id, stars);
       achievementStore.setStatMax('ctCompleted', done.next.completedLevels.length);
       dailyMissionStore.recordEvent({ type: 'ct_win' });
       onProgressChange(done.next);
       onAddCoins(done.coinReward);
-      setLastRewardCoins(done.coinReward);
+      if (done.gemReward > 0) onAddGems(done.gemReward);
+      setWinSummary({
+        levelId: wonState.level.id,
+        stage: wonState.level.stage,
+        stars,
+        coins: done.coinReward,
+        gems: done.gemReward,
+        isStageFinale: done.isStageFinale,
+        unlockedNewStage: done.unlockedNewStage,
+      });
       winModalTimerRef.current = window.setTimeout(() => {
         winModalTimerRef.current = null;
         if (stateRef.current.status === 'won') {
@@ -209,7 +273,7 @@ export function ColorTilesScreen({
         }
       }, 750);
     },
-    [clearInputQueue, clearWinModalTimer, onAddCoins, onProgressChange]
+    [clearInputQueue, clearWinModalTimer, onAddCoins, onAddGems, onProgressChange]
   );
 
   const triggerBump = useCallback((dir: TileDirection) => {
@@ -258,7 +322,7 @@ export function ColorTilesScreen({
       stateRef.current = res.next;
       setState(res.next);
       if (res.won) {
-        completeWin(res.next.level.id);
+        completeWin(res.next);
       } else if (res.lost) {
         clearInputQueue();
         setActiveBooster(null);
@@ -292,8 +356,14 @@ export function ColorTilesScreen({
   }, [activeBooster]);
 
   useEffect(() => {
+    if (progress.prismLives <= 0 && state.status !== 'won') {
+      setShowOutOfLives(true);
+    }
+  }, [progress.prismLives, state.status]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (showMap || e.repeat || activeBooster !== null) return;
+      if (showMap || showOutOfLives || showResetConfirm || quickBuyBooster || e.repeat || activeBooster !== null) return;
       const map: Record<string, TileDirection> = {
         ArrowUp: 'up', w: 'up', W: 'up',
         ArrowDown: 'down', s: 'down', S: 'down',
@@ -307,7 +377,7 @@ export function ColorTilesScreen({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [enqueueSwipe, showMap, activeBooster]);
+  }, [enqueueSwipe, showMap, showOutOfLives, showResetConfirm, quickBuyBooster, activeBooster]);
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (stateRef.current.status !== 'playing' || activeBooster !== null) return;
@@ -325,10 +395,10 @@ export function ColorTilesScreen({
       if (activeBooster === 'magnet') {
         if (!onConsumeCtBooster('ctColorMagnet')) {
           setActiveBooster(null);
-          onOpenShopForBooster();
+          setQuickBuyBooster('ctColorMagnet');
           return;
         }
-        const res = applyColorTilesColorMagnet(cur, tileColor as 1 | 2 | 3 | 4 | 5);
+        const res = applyColorTilesColorMagnet(cur, tileColor as 1 | 2 | 3 | 4 | 5 | 6);
         setActiveBooster(null);
         setSwapFirstTileId(null);
         setHintDir(null);
@@ -340,12 +410,19 @@ export function ColorTilesScreen({
           onHaptic([16, 22, 16]);
           stateRef.current = res.next;
           setState(res.next);
-          if (res.won) completeWin(res.next.level.id);
+          if (res.won) completeWin(res.next);
         }
         return;
       }
 
-      // Swap mode
+      // Swap mode: block locked tiles
+      const tappedTile = cur.tiles.find((t) => t.id === tileId);
+      if (tappedTile?.locked) {
+        soundEngine.playLockedShake();
+        setStatusNotice(t('colorTiles.lockedTileHint'));
+        window.setTimeout(() => setStatusNotice(null), 1600);
+        return;
+      }
       if (!swapFirstTileId) {
         soundEngine.playUiClick();
         onHaptic(8);
@@ -360,7 +437,7 @@ export function ColorTilesScreen({
       if (!onConsumeCtBooster('ctSwap')) {
         setActiveBooster(null);
         setSwapFirstTileId(null);
-        onOpenShopForBooster();
+        setQuickBuyBooster('ctSwap');
         return;
       }
       const res = applyColorTilesSwap(cur, swapFirstTileId, tileId);
@@ -380,10 +457,10 @@ export function ColorTilesScreen({
         }
         stateRef.current = res.next;
         setState(res.next);
-        if (res.won) completeWin(res.next.level.id);
+        if (res.won) completeWin(res.next);
       }
     },
-    [activeBooster, completeWin, onConsumeCtBooster, onHaptic, onOpenShopForBooster, swapFirstTileId]
+    [activeBooster, completeWin, onConsumeCtBooster, onHaptic, swapFirstTileId, t]
   );
 
   const handlePressExtraMoves = () => {
@@ -391,7 +468,7 @@ export function ColorTilesScreen({
     soundEngine.unlock();
     if (boosters.ctExtraMoves <= 0) {
       soundEngine.playUiClick();
-      onOpenShopForBooster();
+      setQuickBuyBooster('ctExtraMoves');
       return;
     }
     if (!onConsumeCtBooster('ctExtraMoves')) return;
@@ -411,7 +488,7 @@ export function ColorTilesScreen({
     soundEngine.unlock();
     if (boosters.ctSwap <= 0) {
       soundEngine.playUiClick();
-      onOpenShopForBooster();
+      setQuickBuyBooster('ctSwap');
       return;
     }
     soundEngine.playUiClick();
@@ -424,7 +501,7 @@ export function ColorTilesScreen({
     soundEngine.unlock();
     if (boosters.ctColorMagnet <= 0) {
       soundEngine.playUiClick();
-      onOpenShopForBooster();
+      setQuickBuyBooster('ctColorMagnet');
       return;
     }
     soundEngine.playUiClick();
@@ -463,9 +540,42 @@ export function ColorTilesScreen({
     }
   };
 
+  const handleUndo = () => {
+    if (stateRef.current.status !== 'playing') return;
+    soundEngine.unlock();
+    if (boosters.undo <= 0) {
+      soundEngine.playUiClick();
+      setQuickBuyBooster('undo');
+      return;
+    }
+    if (stateRef.current.undoStack.length === 0) return;
+    if (!onConsumeSharedBooster('undo')) {
+      setQuickBuyBooster('undo');
+      return;
+    }
+    clearInputQueue();
+    clearWinModalTimer();
+    soundEngine.playLatchClick();
+    setHintDir(null);
+    setHintDeadEnd(false);
+    setActiveBooster(null);
+    setSwapFirstTileId(null);
+    setState((s) => {
+      const prev = undoColorTilesMove(s);
+      stateRef.current = prev;
+      return prev;
+    });
+  };
+
   const handleHint = () => {
     if (state.status !== 'playing') return;
     soundEngine.unlock();
+    if (boosters.hint <= 0) {
+      soundEngine.playUiClick();
+      setQuickBuyBooster('hint');
+      return;
+    }
+    if (hintDir !== null) return;
     const grid = tilesToGrid(state.tiles, state.obstacles, state.level.size);
     const analysis = getHintAnalysis(grid, state.level.size, 14000, 35);
     const deadEnd =
@@ -478,9 +588,49 @@ export function ColorTilesScreen({
       soundEngine.playBumpThud();
       return;
     }
+    if (!onConsumeSharedBooster('hint')) {
+      setQuickBuyBooster('hint');
+      return;
+    }
     soundEngine.playLatchClick();
     setHintDeadEnd(false);
     setHintDir(analysis.path[0]);
+  };
+
+  const handleSpendLifeAndRetryOrRescue = () => {
+    const { next, livesLeft } = consumePrismLife();
+    onProgressChange(next);
+    setShowResetConfirm(false);
+    if (livesLeft <= 0) {
+      setShowOutOfLives(true);
+    } else {
+      loadLevel(stateRef.current.level.id, false, true);
+    }
+  };
+
+  const handleExitGuarded = () => {
+    if (stateRef.current.status === 'lost') {
+      const { next, livesLeft } = consumePrismLife();
+      onProgressChange(next);
+      if (livesLeft <= 0) {
+        setShowOutOfLives(true);
+        return;
+      }
+    }
+    clearInputQueue();
+    clearWinModalTimer();
+    clearBoardInteractions();
+    onExit();
+  };
+
+  const handleClaimStageChest = (stage: number, milestone: 20 | 30): StageChestReward | null => {
+    const claimed = claimStageStarChest(stage, milestone);
+    if (!claimed) return null;
+    onProgressChange(claimed.next);
+    onAddCoins(claimed.reward.coins);
+    if (claimed.reward.gems > 0) onAddGems(claimed.reward.gems);
+    onAddBooster(claimed.reward.booster, claimed.reward.boosterCount);
+    return claimed.reward;
   };
 
   const tileLinks = useMemo(() => {
@@ -535,9 +685,9 @@ export function ColorTilesScreen({
       style={{ width: '100%', height: '100dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden', color: theme.text.primary }}
     >
       {/* Top Bar */}
-      <header style={{ width: '100%', paddingTop: 'max(10px, env(safe-area-inset-top))', paddingBottom: 8, paddingInline: 8, backgroundColor: theme.surface.topBar, borderBottom: `1.5px solid ${theme.surface.panelBorder}`, backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, flexShrink: 0 }}>
+      <header style={{ width: '100%', paddingTop: 'max(10px, env(safe-area-inset-top))', paddingBottom: 8, paddingInline: 7, backgroundColor: theme.surface.topBar, borderBottom: `1.5px solid ${theme.surface.panelBorder}`, backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-          <button type="button" className="tactile-btn" data-testid="ct-back-btn" onClick={onExit} style={{ height: 32, paddingInline: 8, borderRadius: 10, backgroundColor: theme.shell.cardBg, border: `1px solid ${theme.shell.cardBorder}`, fontSize: 11.5, fontWeight: 800, whiteSpace: 'nowrap', flexShrink: 0 }}>
+          <button type="button" className="tactile-btn" data-testid="ct-back-btn" onClick={handleExitGuarded} style={{ height: 30, paddingInline: 7, borderRadius: 9, backgroundColor: theme.shell.cardBg, border: `1px solid ${theme.shell.cardBorder}`, fontSize: 10.8, fontWeight: 800, whiteSpace: 'nowrap', flexShrink: 0 }}>
             {t('common.finish')}
           </button>
 
@@ -547,22 +697,22 @@ export function ColorTilesScreen({
             data-testid="ct-levels-btn"
             onClick={() => { soundEngine.playModalOpen(); setShowMap(true); }}
             style={{
-              height: 32,
-              paddingInline: 8,
-              borderRadius: 10,
+              height: 30,
+              paddingInline: 7,
+              borderRadius: 9,
               backgroundColor: theme.isDark ? 'rgba(16,185,129,0.22)' : '#ECFDF5',
               border: '1.5px solid #10B981',
               color: theme.isDark ? '#6EE7B7' : '#047857',
-              fontSize: 11,
+              fontSize: 10.5,
               fontWeight: 900,
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 4,
+              gap: 3,
               whiteSpace: 'nowrap',
               flexShrink: 0,
             }}
           >
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
               <rect x="0.5" y="0.5" width="4.5" height="4.5" rx="1" />
               <rect x="7" y="0.5" width="4.5" height="4.5" rx="1" />
               <rect x="0.5" y="7" width="4.5" height="4.5" rx="1" />
@@ -572,13 +722,34 @@ export function ColorTilesScreen({
           </button>
         </div>
 
-        <button type="button" className="tactile-btn" data-testid="ct-level-pill" onClick={() => { soundEngine.playModalOpen(); setShowMap(true); }} style={{ height: 32, paddingInline: 10, borderRadius: 999, backgroundColor: theme.shell.cardBg, border: `1.5px solid ${theme.shell.cardBorder}`, fontSize: 11.5, fontWeight: 900, whiteSpace: 'nowrap', flexShrink: 0 }}>
-          {t('colorTiles.levelBadge', { id: state.level.id })} ▾
+        <button type="button" className="tactile-btn" data-testid="ct-level-pill" onClick={() => { soundEngine.playModalOpen(); setShowMap(true); }} style={{ height: 30, paddingInline: 8, borderRadius: 999, backgroundColor: theme.shell.cardBg, border: `1.5px solid ${state.level.isBoss ? '#F59E0B' : theme.shell.cardBorder}`, fontSize: 10.5, fontWeight: 900, whiteSpace: 'nowrap', flexShrink: 0 }}>
+          {state.level.isBoss ? '👑 ' : ''}{t('colorTiles.stageBadge', { stage: state.level.stage, id: state.level.id })} ▾
         </button>
 
-        <button type="button" className="tactile-btn" onClick={onOpenShop} style={{ height: 30, paddingInline: 9, borderRadius: 999, backgroundColor: theme.isDark ? 'rgba(245,166,35,0.16)' : '#FFF6E6', border: `1px solid ${theme.mechanics.coinGold}`, fontSize: 11, fontWeight: 900, color: theme.isDark ? theme.mechanics.coinGold : '#9A6305', whiteSpace: 'nowrap', flexShrink: 0 }}>
-          ● {coins}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+          <span
+            data-testid="ct-lives-pill"
+            style={{
+              height: 28,
+              paddingInline: 7,
+              borderRadius: 999,
+              backgroundColor: theme.isDark ? 'rgba(244,63,94,0.18)' : '#FFF1F2',
+              border: `1.5px solid ${progress.prismLives === 0 ? '#F43F5E' : '#10B981'}`,
+              fontSize: 10.5,
+              fontWeight: 900,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 3,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <HeartIcon size={11} /> {progress.prismLives}/{PRISM_MAX_LIVES}
+          </span>
+
+          <button type="button" className="tactile-btn" onClick={onOpenShop} style={{ height: 28, paddingInline: 7, borderRadius: 999, backgroundColor: theme.isDark ? 'rgba(245,166,35,0.16)' : '#FFF6E6', border: `1px solid ${theme.mechanics.coinGold}`, fontSize: 10.5, fontWeight: 900, color: theme.isDark ? theme.mechanics.coinGold : '#9A6305', whiteSpace: 'nowrap', flexShrink: 0 }}>
+            ● {coins}
+          </button>
+        </div>
       </header>
 
       {/* Main Board Area */}
@@ -631,8 +802,16 @@ export function ColorTilesScreen({
             </button>
           </div>
         ) : (
-          <div style={{ fontSize: 11.5, fontWeight: 800, color: hintDeadEnd ? '#D97706' : theme.text.secondary, textAlign: 'center', minHeight: 16 }}>
-            {hintDeadEnd ? t('colorTiles.useUndo') : state.movesUsed === 0 ? t('colorTiles.swipeHint') : `${state.level.size}×${state.level.size} · ${t(`colorTiles.tier.${state.level.tier}`)}`}
+          <div style={{ fontSize: 11.5, fontWeight: 800, color: statusNotice ? '#E11D48' : hintDeadEnd ? '#D97706' : state.level.isBoss ? '#D97706' : theme.text.secondary, textAlign: 'center', minHeight: 16 }}>
+            {statusNotice
+              ? statusNotice
+              : hintDeadEnd
+                ? t('colorTiles.useUndo')
+                : state.level.isBoss
+                  ? `👑 ${t('colorTiles.miniBoss')} · ${state.level.size}×${state.level.size}`
+                  : state.movesUsed === 0
+                    ? t('colorTiles.swipeHint')
+                    : `${state.level.size}×${state.level.size} · ${t(`colorTiles.tier.${state.level.tier}`)}`}
           </div>
         )}
 
@@ -726,7 +905,12 @@ export function ColorTilesScreen({
                       outlineOffset: -1,
                     }}
                   >
-                    <ColorTileGlyph color={tile.color} size={layout.cellSize - 8} links={lk} />
+                    <ColorTileGlyph
+                      color={tile.color}
+                      size={layout.cellSize - 8}
+                      links={lk}
+                      locked={tile.locked}
+                    />
                   </div>
                 </div>
               );
@@ -844,6 +1028,8 @@ export function ColorTilesScreen({
       <ColorTilesControls
         theme={theme}
         canUndo={state.undoStack.length > 0 && state.status === 'playing'}
+        movesUsed={state.movesUsed}
+        status={state.status}
         hintDeadEnd={hintDeadEnd}
         boosters={boosters}
         activeBooster={activeBooster}
@@ -851,25 +1037,11 @@ export function ColorTilesScreen({
         activeLevelId={state.level.id}
         unlockedLevel={unlockedLevel}
         completedSet={completedSet}
-        onUndo={() => {
-          if (stateRef.current.status === 'won') return;
-          clearInputQueue();
-          clearWinModalTimer();
-          soundEngine.playLatchClick();
-          setHintDir(null);
-          setHintDeadEnd(false);
-          setActiveBooster(null);
-          setSwapFirstTileId(null);
-          setState((s) => {
-            const prev = undoColorTilesMove(s);
-            stateRef.current = prev;
-            return prev;
-          });
-        }}
+        onUndo={handleUndo}
         onRestart={() => {
-          if (stateRef.current.status === 'won') return;
-          soundEngine.playLatchClick();
-          loadLevel(state.level.id);
+          if (stateRef.current.status !== 'playing' || stateRef.current.movesUsed === 0) return;
+          soundEngine.playUiClick();
+          setShowResetConfirm(true);
         }}
         onHint={handleHint}
         onPressExtraMoves={handlePressExtraMoves}
@@ -877,76 +1049,108 @@ export function ColorTilesScreen({
         onPressMagnet={handlePressMagnet}
       />
 
-      {state.status === 'won' && showWinModal && (
-        <div data-testid="ct-win-modal" className="modal-backdrop" style={{ position: 'fixed', inset: 0, zIndex: 100, backgroundColor: theme.surface.modalBackdrop, backdropFilter: 'blur(5px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-          <div className="modal-card" style={{ width: '100%', maxWidth: 320, borderRadius: 22, padding: 22, backgroundColor: theme.surface.modalCard, border: `1.5px solid ${theme.surface.modalBorder}`, boxShadow: `0 6px 0 ${theme.surface.modalLip}`, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ fontSize: 34 }}>✨</div>
-            <h2 style={{ fontSize: 21, fontWeight: 900 }}>{t('colorTiles.winTitle', { id: state.level.id })}</h2>
-            <p style={{ fontSize: 13, fontWeight: 700, color: theme.text.secondary }}>
-              {t('colorTiles.winSub', { coins: lastRewardCoins })}
-            </p>
-            <button
-              type="button"
-              className="tactile-btn"
-              data-testid="ct-next-btn"
-              onClick={() => loadLevel(state.level.id >= COLOR_TILES_TOTAL_LEVELS ? 1 : state.level.id + 1, true)}
-              style={{ height: 48, borderRadius: 14, background: `linear-gradient(180deg, ${theme.shell.primaryCtaStart}, ${theme.shell.primaryCtaEnd})`, color: theme.shell.primaryCtaText, fontSize: 14.5, fontWeight: 900, boxShadow: `0 3.5px 0 ${theme.shell.primaryCtaLip}` }}
-            >
-              {state.level.id >= COLOR_TILES_TOTAL_LEVELS ? t('colorTiles.allDone') : t('colorTiles.nextLevel')}
-            </button>
-          </div>
-        </div>
+      {state.status === 'won' && showWinModal && winSummary && (
+        <ColorTilesWinModal
+          theme={theme}
+          summary={winSummary}
+          onNext={() =>
+            loadLevel(
+              state.level.id >= COLOR_TILES_TOTAL_LEVELS ? 1 : state.level.id + 1,
+              true
+            )
+          }
+          onOpenMap={() => {
+            clearWinModalTimer();
+            setShowMap(true);
+          }}
+          onHome={() => {
+            clearInputQueue();
+            clearWinModalTimer();
+            clearBoardInteractions();
+            onExit();
+          }}
+        />
       )}
 
-      {state.status === 'lost' && (
-        <div data-testid="ct-lost-modal" className="modal-backdrop" style={{ position: 'fixed', inset: 0, zIndex: 100, backgroundColor: theme.surface.modalBackdrop, backdropFilter: 'blur(5px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-          <div className="modal-card" style={{ width: '100%', maxWidth: 320, borderRadius: 22, padding: 22, backgroundColor: theme.surface.modalCard, border: `1.5px solid ${theme.surface.modalBorder}`, boxShadow: `0 6px 0 ${theme.surface.modalLip}`, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <h2 style={{ fontSize: 20, fontWeight: 900 }}>{t('colorTiles.outOfMoves')}</h2>
-            {boosters.ctExtraMoves > 0 && (
-              <button
-                type="button"
-                className="tactile-btn"
-                data-testid="ct-lost-use-extra-btn"
-                onClick={handlePressExtraMoves}
-                style={{
-                  height: 46,
-                  borderRadius: 13,
-                  background: 'linear-gradient(180deg, #10B981, #059669)',
-                  color: '#FFFFFF',
-                  fontSize: 13.5,
-                  fontWeight: 900,
-                  boxShadow: '0 3px 0 #047857',
-                }}
-              >
-                {t('colorTiles.useExtraMoves', { count: boosters.ctExtraMoves })}
-              </button>
-            )}
-            <button
-              type="button"
-              className="tactile-btn"
-              data-testid="ct-buy-moves-btn"
-              onClick={() => {
-                if (!onSpendCoins(COLOR_TILES_EXTRA_MOVES_COST)) { onOpenShop(); return; }
-                soundEngine.playComboClear(2);
-                const next = applyColorTilesExtraMoves(stateRef.current, 3);
-                stateRef.current = next;
-                setState(next);
-              }}
-              style={{ height: 44, borderRadius: 13, backgroundColor: '#F59E0B', color: '#23262B', fontSize: 13.5, fontWeight: 900, boxShadow: '0 3px 0 #B45309' }}
-            >
-              {t('colorTiles.buyMoves', { cost: COLOR_TILES_EXTRA_MOVES_COST })}
-            </button>
-            <button
-              type="button"
-              className="tactile-btn"
-              data-testid="ct-retry-btn"
-              onClick={() => loadLevel(state.level.id)}
-              style={{ height: 42, borderRadius: 13, backgroundColor: theme.shell.cardBg, border: `1.5px solid ${theme.shell.cardBorder}`, color: theme.text.primary, fontSize: 13, fontWeight: 800 }}
-            >
-              {t('colorTiles.retry')}
-            </button>
-          </div>
-        </div>
+      {state.status === 'lost' && !showOutOfLives && (
+        <ColorTilesLostModal
+          theme={theme}
+          prismLives={progress.prismLives}
+          extraMovesOwned={boosters.ctExtraMoves}
+          onUseExtraMoves={handlePressExtraMoves}
+          onBuyExtraMoves={() => {
+            if (!onSpendCoins(COLOR_TILES_EXTRA_MOVES_COST)) {
+              onOpenShop();
+              return;
+            }
+            soundEngine.playComboClear(2);
+            const next = applyColorTilesExtraMoves(stateRef.current, 3);
+            stateRef.current = next;
+            setState(next);
+          }}
+          onRetryLoseLife={handleSpendLifeAndRetryOrRescue}
+        />
+      )}
+
+      {showResetConfirm && (
+        <ColorTilesResetConfirmModal
+          theme={theme}
+          stage={state.level.stage}
+          prismLives={progress.prismLives}
+          onConfirm={handleSpendLifeAndRetryOrRescue}
+          onCancel={() => setShowResetConfirm(false)}
+        />
+      )}
+
+      {showOutOfLives && (
+        <ColorTilesOutOfLivesModal
+          theme={theme}
+          levelId={state.level.id}
+          stage={getStageForLevel(state.level.id)}
+          gems={gems}
+          onReviveAd={async () => {
+            const ok = await onWatchAd('ad_ct_life');
+            if (!ok) return false;
+            const next = grantPrismLife(1);
+            onProgressChange(next);
+            setShowOutOfLives(false);
+            loadLevel(stateRef.current.level.id, false, true);
+            return true;
+          }}
+          onReviveGems={() => {
+            if (!onSpendGems(PRISM_REVIVE_GEM_COST)) return false;
+            const next = grantPrismLife(1);
+            onProgressChange(next);
+            setShowOutOfLives(false);
+            loadLevel(stateRef.current.level.id, false, true);
+            return true;
+          }}
+          onResetStage={() => {
+            const res = resetActiveStageRun(getStageForLevel(state.level.id));
+            onProgressChange(res.next);
+            setShowOutOfLives(false);
+            loadLevel(res.resetToLevel, false, true);
+          }}
+        />
+      )}
+
+      {quickBuyBooster && (
+        <ColorTilesQuickBuyModal
+          theme={theme}
+          boosterKey={quickBuyBooster}
+          coins={coins}
+          gems={gems}
+          onBuyWithCoins={(itemId) => onBuyShopItem(itemId, 'coins')}
+          onBuyWithGems={(itemId) => onBuyShopItem(itemId, 'gems')}
+          onWatchAd={async (bKey) => {
+            const ok = await onWatchAd('ad_ct_booster');
+            if (!ok) return false;
+            onAddBooster(bKey, 1);
+            return true;
+          }}
+          onOpenShop={onOpenShopForBooster}
+          onClose={() => setQuickBuyBooster(null)}
+        />
       )}
 
       {showMap && (
@@ -955,7 +1159,8 @@ export function ColorTilesScreen({
           progress={progress}
           unlockedLevel={unlockedLevel}
           activeLevelId={state.level.id}
-          onSelectLevel={loadLevel}
+          onSelectLevel={(id) => loadLevel(id)}
+          onClaimChest={handleClaimStageChest}
           onClose={() => setShowMap(false)}
         />
       )}

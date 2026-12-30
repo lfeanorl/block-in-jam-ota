@@ -1,7 +1,7 @@
 import { proSoundEngine } from './proSoundEngine';
-import type { SoundEffectId } from './soundProfiles';
+import type { SoundEffectId, SoundProfileMode } from './soundProfiles';
 
-export type { SoundEffectId };
+export type { SoundEffectId, SoundProfileMode };
 
 /**
  * Backward-compatible facade over `proSoundEngine`.
@@ -25,11 +25,27 @@ class SoundEngineBridge {
     return proSoundEngine.isMuted();
   }
 
+  setUiSoundsEnabled(enabled: boolean): void {
+    proSoundEngine.setUiSoundsEnabled(enabled);
+  }
+
+  isUiSoundsEnabled(): boolean {
+    return proSoundEngine.isUiSoundsEnabled();
+  }
+
+  setSoundProfile(mode: SoundProfileMode): void {
+    proSoundEngine.setSoundProfile(mode);
+  }
+
+  getSoundProfile(): SoundProfileMode {
+    return proSoundEngine.getSoundProfile();
+  }
+
   unlock(): void {
     proSoundEngine.unlock();
   }
 
-  play(id: SoundEffectId, opts?: { combo?: number }): void {
+  play(id: SoundEffectId, opts?: { combo?: number; velocity?: number }): void {
     proSoundEngine.play(id, opts);
   }
 
@@ -67,6 +83,15 @@ class SoundEngineBridge {
   }
 
   // Studio-quality named signature methods
+  playGrab(): void {
+    proSoundEngine.play('blockGrab');
+  }
+
+  playCellStep(velocityPxPerSec = 420): void {
+    const velocity = Math.max(0.1, Math.min(1, velocityPxPerSec / 1400));
+    proSoundEngine.play('cellStep', { velocity });
+  }
+
   playSlideStep(): void {
     proSoundEngine.play('slideStep');
   }
@@ -79,12 +104,32 @@ class SoundEngineBridge {
     proSoundEngine.play('snapLock');
   }
 
-  playWallBump(): void {
-    proSoundEngine.play('wallBump');
+  playWallBump(velocityNorm = 0.6): void {
+    proSoundEngine.play('wallBump', { velocity: velocityNorm });
   }
 
-  playDoorExit(): void {
-    proSoundEngine.play('doorExit');
+  playDoorExit(combo = 1): void {
+    proSoundEngine.play('doorExit', { combo });
+  }
+
+  playBoosterUndo(): void {
+    proSoundEngine.play('boosterUndo');
+  }
+
+  playBoosterHold(): void {
+    proSoundEngine.play('boosterHold');
+  }
+
+  playBoosterOverride(): void {
+    proSoundEngine.play('boosterOverride');
+  }
+
+  playBoosterHint(): void {
+    proSoundEngine.play('boosterHint');
+  }
+
+  playDeadlock(): void {
+    proSoundEngine.play('deadlock');
   }
 
   playColorMerge(combo = 1): void {
@@ -113,6 +158,14 @@ class SoundEngineBridge {
 
   playUiClick(): void {
     proSoundEngine.play('uiClick');
+  }
+
+  playUiConfirm(): void {
+    proSoundEngine.play('uiConfirm');
+  }
+
+  playUiBack(): void {
+    proSoundEngine.play('uiBack');
   }
 
   playModalOpen(): void {

@@ -1,10 +1,11 @@
 {
   "name": "block-in-jam",
   "private": true,
-  "version": "1.0.8",
+  "version": "1.0.11",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "admin": "vite --mode admin",
     "build": "tsc -b && vite build",
     "build:ios": "node -e \"const {execSync}=require('node:child_process'); execSync('npm run build',{stdio:'inherit',env:{...process.env,VITE_ENABLE_OTA:'false'}});\"",
     "preview": "vite preview",

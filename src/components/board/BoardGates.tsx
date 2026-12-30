@@ -64,6 +64,7 @@ interface BoardGatesProps {
   boosterMode: BoosterMode;
   activeHint: ActiveHint | null;
   hoveredGateId: string | null;
+  alignedGateIds?: Set<string>;
   redLedGateId: string | null;
   lockShakeGateId: string | null;
   isDraggingRef: boolean;
@@ -84,6 +85,7 @@ export function BoardGates({
   boosterMode,
   activeHint,
   hoveredGateId,
+  alignedGateIds,
   redLedGateId,
   lockShakeGateId,
   isDraggingRef,
@@ -104,6 +106,7 @@ export function BoardGates({
         const counterVal = gate.counterLock ?? 0;
         const isCounterLocked = counterVal > 0 && isOpen;
         const isLocked = isLockedByPlate || isCounterLocked;
+        const isAligned = Boolean(isOpen && !isLocked && alignedGateIds?.has(gate.id));
         const isRedLed = redLedGateId === gate.id;
         const isOverrideTarget = boosterMode === 'override_pick' && isLocked && isOpen;
         const isHinted =
@@ -187,9 +190,9 @@ export function BoardGates({
               cursor:
                 isOpen && status === 'playing' ? (isLocked ? 'pointer' : 'grab') : 'default',
               touchAction: 'none',
-              transition: 'transform 130ms ease, box-shadow 130ms ease',
-              transform: isHovered ? 'scale(1.03)' : 'scale(1)',
-              zIndex: isHinted ? 28 : isHovered ? 20 : 10,
+              transition: 'transform 130ms ease, box-shadow 130ms ease, border-color 140ms ease',
+              transform: isHovered ? 'scale(1.03)' : isAligned ? 'scale(1.025)' : 'scale(1)',
+              zIndex: isHinted ? 28 : isHovered || isAligned ? 20 : 10,
               background: isOpen
                 ? `linear-gradient(180deg, ${theme.gate.handleTop}, ${theme.gate.handleBg})`
                 : `linear-gradient(180deg, ${theme.gate.closedMetalLight}, ${theme.gate.closedMetalBg})`,
@@ -199,13 +202,17 @@ export function BoardGates({
                   ? `1.5px solid ${
                       isRedLed
                         ? theme.mechanics.ledAlert
-                        : isLocked
-                          ? theme.gate.closedMetalBorder
-                          : theme.gate.handleBorder
+                        : isAligned && tokens
+                          ? tokens.face
+                          : isLocked
+                            ? theme.gate.closedMetalBorder
+                            : theme.gate.handleBorder
                     }`
                   : `1px solid ${theme.gate.closedMetalBorder}`,
               boxShadow: isOpen
-                ? `inset 0 1.5px 0 rgba(255,255,255,0.35), 0 3px 0 ${theme.gate.handleLip}, 0 6px 12px rgba(35,38,43,0.14)`
+                ? isAligned && tokens
+                  ? `inset 0 1.5px 0 rgba(255,255,255,0.45), 0 3px 0 ${theme.gate.handleLip}, 0 0 16px ${tokens.face}99`
+                  : `inset 0 1.5px 0 rgba(255,255,255,0.35), 0 3px 0 ${theme.gate.handleLip}, 0 6px 12px rgba(35,38,43,0.14)`
                 : 'inset 0 2px 3px rgba(35,38,43,0.14)',
             }}
           >
@@ -216,7 +223,7 @@ export function BoardGates({
                 <GateLightStrip
                   wall={gate.wall}
                   color={tokens!.face}
-                  active={isHovered || isHinted}
+                  active={isHovered || isHinted || isAligned}
                   flow={!isLocked}
                   locked={isLocked}
                 />

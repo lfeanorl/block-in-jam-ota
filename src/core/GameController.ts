@@ -1,6 +1,7 @@
 import type {
   BoosterMode,
   GameState,
+  GateState,
   LevelConfig,
   PlacedPiece,
   SavedProgress,
@@ -204,10 +205,42 @@ export class GameController {
     }
   }
 
+  private computeDeadlocked(
+    placedPieces: ReadonlyArray<PlacedPiece>,
+    gates: ReadonlyArray<GateState>,
+    heldPiece: PlacedPiece | null
+  ): boolean {
+    if (heldPiece !== null) return false;
+    const allEmpty = gates.every((g) => g.queue.length === 0);
+    if (allEmpty && placedPieces.length === 0) return false;
+    const { gridSize, pillars, pressurePlates, targetCells } = this.state.level;
+    return detectDeadlock(
+      gridSize,
+      placedPieces,
+      gates,
+      800,
+      pillars,
+      pressurePlates,
+      targetCells
+    ).isDeadlocked;
+  }
+
   private evaluatePostMove(nextState: GameState): GameState {
-    const { gridSize, pillars, pressurePlates, targetCells } = nextState.level;
+    if (nextState.status !== 'playing') {
+      return {
+        ...nextState,
+        isDeadlocked: false,
+      };
+    }
+    const { gridSize, pillars, targetCells } = nextState.level;
     const allEmpty = nextState.gates.every((g) => g.queue.length === 0);
     const noHeld = nextState.heldPiece === null;
+    if (allEmpty && noHeld && nextState.placedPieces.length === 0) {
+      return {
+        ...nextState,
+        isDeadlocked: false,
+      };
+    }
     const full = isGridFull(gridSize, nextState.placedPieces, pillars);
 
     if (allEmpty && noHeld && full) {
@@ -303,20 +336,15 @@ export class GameController {
         };
       }
 
-      const deadlock = detectDeadlock(
-        gridSize,
-        nextState.placedPieces,
-        nextState.gates,
-        400,
-        pillars,
-        pressurePlates,
-        targetCells
-      );
       return {
         ...nextState,
         targetMismatchCells: targetCheck.mismatchedCells,
         targetMismatchNonce: nextState.targetMismatchNonce + 1,
-        isDeadlocked: deadlock.isDeadlocked,
+        isDeadlocked: this.computeDeadlocked(
+          nextState.placedPieces,
+          nextState.gates,
+          nextState.heldPiece
+        ),
       };
     }
 
@@ -332,19 +360,13 @@ export class GameController {
       };
     }
 
-    const deadlock = detectDeadlock(
-      gridSize,
-      nextState.placedPieces,
-      nextState.gates,
-      400,
-      pillars,
-      pressurePlates,
-      targetCells
-    );
-
     return {
       ...nextState,
-      isDeadlocked: nextState.heldPiece ? false : deadlock.isDeadlocked,
+      isDeadlocked: this.computeDeadlocked(
+        nextState.placedPieces,
+        nextState.gates,
+        nextState.heldPiece
+      ),
     };
   }
 
@@ -530,18 +552,6 @@ export class GameController {
     const restoredGates = cloneGates(last.gates);
     const restoredHeld = last.heldPiece ? { ...last.heldPiece } : null;
 
-    const deadlock = restoredHeld
-      ? { isDeadlocked: false }
-      : detectDeadlock(
-          this.state.level.gridSize,
-          restoredPieces,
-          restoredGates,
-          400,
-          this.state.level.pillars,
-          this.state.level.pressurePlates,
-          this.state.level.targetCells
-        );
-
     this.state = {
       ...this.state,
       placedPieces: restoredPieces,
@@ -555,7 +565,7 @@ export class GameController {
       hintMessage: null,
       targetMismatchCells: [],
       status: 'playing',
-      isDeadlocked: deadlock.isDeadlocked,
+      isDeadlocked: this.computeDeadlocked(restoredPieces, restoredGates, restoredHeld),
       winWaveActive: false,
     };
     this.emit();
@@ -686,6 +696,11 @@ export class GameController {
       undoStack: this.pushSnapshot('override'),
       activeHint: null,
       hintMessage: null,
+      isDeadlocked: this.computeDeadlocked(
+        this.state.placedPieces,
+        nextGates,
+        this.state.heldPiece
+      ),
     };
     this.emit();
     return true;
@@ -715,6 +730,11 @@ export class GameController {
       undoStack: this.pushSnapshot('override'),
       activeHint: null,
       hintMessage: null,
+      isDeadlocked: this.computeDeadlocked(
+        nextPlaced,
+        this.state.gates,
+        this.state.heldPiece
+      ),
     };
     this.emit();
     return true;
@@ -777,6 +797,11 @@ export class GameController {
         ...this.state,
         effectiveMoveLimit: (this.state.effectiveMoveLimit ?? this.state.movesUsed) + extraMoves,
         status: 'playing',
+        isDeadlocked: this.computeDeadlocked(
+          this.state.placedPieces,
+          this.state.gates,
+          this.state.heldPiece
+        ),
       };
       this.emit();
     }

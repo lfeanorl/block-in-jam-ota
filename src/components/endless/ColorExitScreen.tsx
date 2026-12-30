@@ -1,3 +1,4 @@
+import { hitTestCellPieces } from '../../core/boardHitTest';
 import {
   useCallback,
   useLayoutEffect,
@@ -204,13 +205,25 @@ export function ColorExitScreen({
     [layout.cellSize, onHaptic, onRecordEndlessProgress, triggerLandAnim]
   );
 
-  const handlePiecePointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>, piece: ModePiece) => {
+  const handleGridPointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     if (stateRef.current.isGameOver) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (dragRef.current !== null) return;
+    const gridEl = gridRef.current;
+    if (!gridEl) return;
+    const rect = gridEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const cellPx = rect.width / MODE_GRID_SIZE;
+    const fx = (e.clientX - rect.left) / cellPx;
+    const fy = (e.clientY - rect.top) / cellPx;
+    const piece = hitTestCellPieces(MODE_GRID_SIZE, stateRef.current.pieces, fx, fy, 0.18);
+    if (!piece) return;
+
     e.stopPropagation();
     soundEngine.unlock();
     if (vaporizeMode) {
       if (!onConsumeBooster('override')) { onOpenShop(); return; }
-      soundEngine.playComboClear(2);
+      soundEngine.playBoosterOverride();
       onHaptic([14, 18, 14]);
       const cur = stateRef.current;
       setState({
@@ -223,12 +236,13 @@ export function ColorExitScreen({
       return;
     }
     if ((piece.petrifiedTurns ?? 0) > 0) {
-      soundEngine.playBumpThud();
+      soundEngine.playWallBump(0.45);
       onHaptic(18);
       triggerLandAnim(piece.id, 'shake');
       setPetrifiedToast(Date.now());
       return;
     }
+    soundEngine.playGrab();
     try { gridRef.current?.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     markBoardInteractionStart(e.pointerId);
     const now = performance.now();
@@ -441,7 +455,7 @@ export function ColorExitScreen({
           <VaultFrameArt size={layout.framePx} radius={18} framePad={layout.framePad} innerRadius={8} theme={theme} />
           {(['top', 'right', 'bottom', 'left'] as const).map(renderVaultGate)}
 
-          <div ref={gridRef} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} style={{ position: 'relative', width: layout.gridPx, height: layout.gridPx, borderRadius: 8, backgroundColor: theme.board.cavityBg, boxShadow: `inset 0 3px 8px ${theme.board.cavityShadow}`, overflow: 'hidden', touchAction: 'none' }}>
+          <div ref={gridRef} onPointerDown={handleGridPointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} style={{ position: 'relative', width: layout.gridPx, height: layout.gridPx, borderRadius: 8, backgroundColor: theme.board.cavityBg, boxShadow: `inset 0 3px 8px ${theme.board.cavityShadow}`, overflow: 'hidden', touchAction: 'none' }}>
             <RecessedCellGrid size={MODE_GRID_SIZE} cellSize={layout.cellSize} pad={1} radius={4} theme={theme} />
 
             {(['top', 'right', 'bottom', 'left'] as const).map(renderGateArrows)}
@@ -540,7 +554,6 @@ export function ColorExitScreen({
                   data-risk-countdown={p.riskCountdown ?? undefined}
                   data-petrified={p.petrifiedTurns ?? undefined}
                   ref={(el) => { if (el) pieceElsRef.current.set(p.id, el); else pieceElsRef.current.delete(p.id); }}
-                  onPointerDown={(e) => handlePiecePointerDown(e, p)}
                   style={{
                     position: 'absolute',
                     left: 0,
@@ -549,8 +562,7 @@ export function ColorExitScreen({
                     height: p.height * layout.cellSize,
                     transform: `translate3d(${p.x * layout.cellSize}px, ${p.y * layout.cellSize}px, 0)`,
                     zIndex: draggingId === p.id ? 30 : 12,
-                    touchAction: 'none',
-                    cursor: vaporizeMode ? 'pointer' : (p.petrifiedTurns ?? 0) > 0 ? 'not-allowed' : 'grab',
+                    pointerEvents: 'none',
                     outline: vaporizeMode ? `2.5px solid ${theme.text.danger}` : ready ? '2.5px solid #FFFFFF' : undefined,
                     borderRadius: 7,
                     willChange: 'transform',

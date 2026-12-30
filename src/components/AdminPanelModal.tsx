@@ -50,6 +50,7 @@ export function AdminPanelModal({
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -68,10 +69,12 @@ export function AdminPanelModal({
     if (busy || !email.trim() || !password) return;
     setBusy(true);
     setErrorKey(null);
+    setErrorDetail(null);
     const res = await signInAdmin(email, password);
     setBusy(false);
     if (!res.ok) {
       setErrorKey(`admin.err.${res.error}`);
+      setErrorDetail(res.error === 'generic' && res.detail ? res.detail : null);
       return;
     }
     setPassword('');
@@ -241,6 +244,7 @@ export function AdminPanelModal({
                 }}
               >
                 {t(errorKey)}
+                {errorDetail ? ` (${errorDetail})` : ''}
               </div>
             )}
             <button
@@ -262,6 +266,25 @@ export function AdminPanelModal({
           </form>
         ) : (
           <>
+            {!session.emailVerified && (
+              <div
+                data-testid="admin-email-unverified-warn"
+                style={{
+                  padding: '7px 10px',
+                  borderRadius: 10,
+                  backgroundColor: theme.isDark ? 'rgba(245,158,11,0.2)' : '#FEF3C7',
+                  border: '1.5px solid #F59E0B',
+                  color: theme.isDark ? '#FDE68A' : '#92400E',
+                  fontSize: 11,
+                  fontWeight: 800,
+                  lineHeight: 1.35,
+                  flexShrink: 0,
+                }}
+              >
+                ⚠️ {t('admin.warn.emailUnverified')}
+              </div>
+            )}
+
             {/* Admin-Only Local Test Switch (never visible to normal players, defaults false) */}
             {onToggleUnlockAllLevels && (
               <div

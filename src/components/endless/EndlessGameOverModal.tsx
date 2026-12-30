@@ -156,6 +156,7 @@ export function EndlessGameOverModal({
           type="button"
           className="tactile-btn"
           data-testid="endless-finish-btn"
+          data-ui-sound="back"
           onClick={onFinishSession}
           style={{
             width: '100%',

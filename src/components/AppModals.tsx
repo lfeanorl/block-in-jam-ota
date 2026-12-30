@@ -129,6 +129,7 @@ interface AppModalsProps {
   setScreen: (s: 'splash' | 'home' | 'levels' | 'game' | 'endless' | 'color_exit' | 'color_clash' | 'vault_marathon' | 'color_tiles' | 'daily') => void;
   tryStartLevel: (levelId: number) => void;
   onNextCampaignLevel?: (nextId: number) => void;
+  onWinGoHome?: () => void;
   handleAbandonOrGiveUp: (after: 'restart' | 'levels' | 'home') => void;
   handlePurchaseSku: (sku: ShopSku) => Promise<PurchaseResult>;
   handleRestorePurchases: () => Promise<boolean>;
@@ -219,7 +220,7 @@ export function AppModals(p: AppModalsProps) {
             if (reward) soundEngine.playWinChord();
             return reward;
           }}
-          onBuyCoinItem={(id) => economyStore.buyShopItem(id)}
+          onBuyCoinItem={(id, payWith) => economyStore.buyShopItem(id, payWith)}
           onBuySpecialBundle={(id) => economyStore.buySpecialBundle(id)}
           onPurchaseSku={p.handlePurchaseSku}
           onRestorePurchases={p.handleRestorePurchases}
@@ -393,6 +394,13 @@ export function AppModals(p: AppModalsProps) {
           onReplay={() => {
             p.setShowWinModal(false);
             p.controller.restartLevel();
+          }}
+          onGoHome={() => {
+            p.setShowWinModal(false);
+            p.setIsPaused(false);
+            p.setActiveDailyDateKey(null);
+            if (p.onWinGoHome) p.onWinGoHome();
+            else p.setScreen('home');
           }}
         />
       )}

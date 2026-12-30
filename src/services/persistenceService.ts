@@ -26,7 +26,7 @@ export interface PlayerSaveBundle {
 }
 
 export const DEFAULT_CAMPAIGN_LEVEL_CAP = 200;
-export const DEFAULT_COLOR_TILES_LEVEL_CAP = 100;
+export const DEFAULT_COLOR_TILES_LEVEL_CAP = 300;
 
 const LOCAL_UPDATED_AT_KEY = 'block_in_jam_local_updated_at_v1';
 const DB_NAME = 'block_in_jam_persistence_v1';
@@ -342,8 +342,18 @@ export function mergeBundles(
     } else if (key === 'block_in_jam_seen_announcements_v1') {
       merged[key] = JSON.stringify(unionStrings(safeParseJson(lVal), safeParseJson(bVal)));
     } else if (key === 'block_in_jam_color_tiles_v1') {
-      const lCt = safeParseJson<{ currentLevel?: number; unlockedColorTilesLevel?: number; completedLevels?: number[] }>(lVal);
-      const bCt = safeParseJson<{ currentLevel?: number; unlockedColorTilesLevel?: number; completedLevels?: number[] }>(bVal);
+      interface CtSaveShape {
+        currentLevel?: number;
+        unlockedColorTilesLevel?: number;
+        completedLevels?: number[];
+        starsByLevel?: Record<string, number>;
+        prismLives?: number;
+        unlockedStage?: number;
+        activeStage?: number;
+        claimedStageChests?: string[];
+      }
+      const lCt = safeParseJson<CtSaveShape>(lVal);
+      const bCt = safeParseJson<CtSaveShape>(bVal);
       if (!lCt || typeof lCt !== 'object') merged[key] = bVal;
       else if (!bCt || typeof bCt !== 'object') merged[key] = lVal;
       else {
@@ -360,10 +370,39 @@ export function mergeBundles(
           ceiling,
           Math.max(storedL, storedB, maxCompleted + 1)
         );
+        const starsByLevel: Record<string, number> = {};
+        const starKeys = new Set([
+          ...Object.keys(bCt.starsByLevel ?? {}),
+          ...Object.keys(lCt.starsByLevel ?? {}),
+        ]);
+        for (const sk of starKeys) {
+          const val = Math.max(
+            Number(bCt.starsByLevel?.[sk] ?? 0) || 0,
+            Number(lCt.starsByLevel?.[sk] ?? 0) || 0
+          );
+          if (val >= 1 && val <= 3) starsByLevel[sk] = Math.floor(val);
+        }
+        const primaryCt = preferBackup ? bCt : lCt;
+        const unlockedStage = Math.max(
+          Number(lCt.unlockedStage ?? 1) || 1,
+          Number(bCt.unlockedStage ?? 1) || 1,
+          Math.ceil(unlockedColorTilesLevel / 10)
+        );
+        const activeStage = Math.min(
+          unlockedStage,
+          Math.max(1, Number(primaryCt.activeStage ?? Math.ceil(Number(primaryCt.currentLevel ?? 1) / 10)) || 1)
+        );
+        const rawLives = Number(primaryCt.prismLives);
+        const prismLives = Number.isFinite(rawLives) ? Math.max(0, Math.min(3, Math.floor(rawLives))) : 3;
         merged[key] = JSON.stringify({
           currentLevel: Math.max(Number(lCt.currentLevel ?? 1), Number(bCt.currentLevel ?? 1)),
           unlockedColorTilesLevel,
           completedLevels,
+          starsByLevel,
+          prismLives,
+          unlockedStage,
+          activeStage,
+          claimedStageChests: unionStrings(lCt.claimedStageChests, bCt.claimedStageChests),
         });
       }
     } else if (key === 'block_in_jam_daily_missions_v1') {

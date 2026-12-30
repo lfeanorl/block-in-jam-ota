@@ -69,11 +69,12 @@ export function BoardFloorLayers({
             >
               <div
                 style={{
-                  width: 4.5,
-                  height: 4.5,
+                  width: gridSize >= 8 ? 3.5 : 4.2,
+                  height: gridSize >= 8 ? 3.5 : 4.2,
                   borderRadius: '50%',
                   backgroundColor: theme.board.cellSocketDot,
-                  boxShadow: 'inset 0 1px 1px rgba(0,0,0,0.22)',
+                  opacity: theme.isDark ? 0.65 : 0.72,
+                  boxShadow: 'inset 0 1px 1px rgba(0,0,0,0.2)',
                 }}
               />
             </div>

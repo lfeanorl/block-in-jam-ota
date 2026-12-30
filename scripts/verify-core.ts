@@ -50,7 +50,9 @@ import {
 } from '../src/core/LeaderboardService';
 import { getModeBestScore } from '../src/core/endlessModes/modeCommon';
 import { getLevelById } from '../src/core/LevelGenerator';
-import type { LevelConfig } from '../src/core/types';
+import { detectDeadlock } from '../src/core/GridEngine';
+import { hitTestGridPiece } from '../src/core/boardHitTest';
+import type { GateState, LevelConfig, PlacedPiece } from '../src/core/types';
 import {
   DEFAULT_CAMPAIGN_LEVEL_CAP,
   hasValidCoreLocalSave,
@@ -72,6 +74,17 @@ import {
 } from '../src/core/leagues/leagueService';
 import { isOtaEnabledRuntime } from '../src/services/otaUpdater';
 import { SettingsStore } from '../src/core/SettingsStore';
+import {
+  COLOR_TILES_STORAGE_KEY,
+  PRISM_MAX_LIVES,
+  claimStageStarChest,
+  consumePrismLife,
+  getStageStars,
+  grantPrismLife,
+  loadColorTilesProgress,
+  markColorTilesLevelCompleted,
+  resetActiveStageRun,
+} from '../src/core/colorTiles/colorTilesTypes';
 
 console.log('=== BLOCK IN JAM Phase A1 Core Verification ===\n');
 
@@ -498,7 +511,220 @@ console.log('=== BLOCK IN JAM Phase A1 Core Verification ===\n');
   assert.equal(sReloaded.getSettings().sfxEnabled, true, 'Existing settings defaults preserved');
   console.log('[7] Phase C iOS OTA lockdown & Settings analyticsEnabled persistence passed');
 
-  console.log('\nALL CORE PHASE A1/A2/B3/C CHECKS PASSED SUCCESSFULLY!');
+  // ---------------------------------------------------------------------------
+  // 8. v1.0.9 Regressions: Deadlock False Positives & Pixel-Accurate Hit-Test
+  // ---------------------------------------------------------------------------
+  {
+    // Test A: Campaign winning move -> status === 'won' and isDeadlocked === false
+    localStorageShim.clear();
+    const ecoWin = new EconomyStore();
+    ecoWin.resetEconomy();
+    const winLevel: LevelConfig = {
+      id: 1,
+      name: 'Win Deadlock Test',
+      gridSize: 4,
+      mode: 'moves',
+      difficulty: 'normal',
+      coinReward: 25,
+      moveLimit: 10,
+      minRequiredSlides: 0,
+      optimalMoves: 4,
+      gates: [
+        { id: 't1', wall: 'top', spanStart: 0, spanLength: 2, queue: [{ id: 'p1', shapeId: '2x2', colorKey: 'coral' }] },
+        { id: 't2', wall: 'top', spanStart: 2, spanLength: 2, queue: [{ id: 'p2', shapeId: '2x2', colorKey: 'cyan' }] },
+        { id: 'b1', wall: 'bottom', spanStart: 0, spanLength: 2, queue: [{ id: 'p3', shapeId: '2x2', colorKey: 'amber' }] },
+        { id: 'b2', wall: 'bottom', spanStart: 2, spanLength: 2, queue: [{ id: 'p4', shapeId: '2x2', colorKey: 'emerald' }] },
+      ],
+    };
+    const winCtrl = new GameController(winLevel, ecoWin);
+    assert.equal(winCtrl.pullFromGate('t1').ok, true);
+    assert.equal(winCtrl.pullFromGate('t2').ok, true);
+    assert.equal(winCtrl.pullFromGate('b1').ok, true);
+    const finalPull = winCtrl.pullFromGate('b2');
+    assert.equal(finalPull.ok, true);
+    assert.equal(finalPull.won, true);
+    assert.equal(winCtrl.getState().status, 'won');
+    assert.equal(winCtrl.getState().isDeadlocked, false, 'Winning move must NEVER set isDeadlocked');
+
+    // Test B: Empty board / 0 active gates -> isDeadlocked === false
+    assert.equal(detectDeadlock(8, [], []).isDeadlocked, false, 'Empty board must not deadlock');
+    assert.equal(
+      detectDeadlock(4, [{ id: 'solo', shapeId: '2x2', colorKey: 'coral', x: 0, y: 0 }], []).isDeadlocked,
+      false,
+      'Non-full board with 0 active gates must not deadlock'
+    );
+
+    // Test C: Valid intermediate slide (L-shape shifting into own cells, ice thaw) -> false
+    const lShiftPieces: PlacedPiece[] = [
+      { id: 'l_piece', shapeId: 'L3_0', colorKey: 'coral', x: 0, y: 0 },
+    ];
+    const lGate: GateState[] = [
+      { id: 'g_left', wall: 'left', spanStart: 0, spanLength: 2, queue: [{ id: 'nxt', shapeId: '1x2', colorKey: 'cyan' }] },
+    ];
+    assert.equal(
+      detectDeadlock(4, lShiftPieces, lGate, 400).isDeadlocked,
+      false,
+      'L-piece with valid intermediate slide must NOT deadlock'
+    );
+    // Ice block blocking gate, freed after 1 slide of a separate movable piece
+    const icePieces: PlacedPiece[] = [
+      { id: 'ice_blocker', shapeId: '2x1', colorKey: 'cyan', x: 0, y: 0, iceCount: 1 },
+      { id: 'thaw_helper', shapeId: '1x2', colorKey: 'amber', x: 2, y: 1 },
+    ];
+    const iceGates: GateState[] = [
+      { id: 'g_ice', wall: 'top', spanStart: 0, spanLength: 2, queue: [{ id: 'q_in', shapeId: '2x1', colorKey: 'coral' }] },
+    ];
+    assert.equal(
+      detectDeadlock(4, icePieces, iceGates, 400).isDeadlocked,
+      false,
+      'Slide that thaws ice blocker and opens gate must NOT deadlock'
+    );
+
+    // Test D: Crowded 8x8 board with many movable pieces & tiny maxStates -> NO budget-cutoff false positive
+    const crowd8: PlacedPiece[] = [
+      { id: 'c1', shapeId: '2x1', colorKey: 'coral', x: 0, y: 0 },
+      { id: 'c2', shapeId: '2x1', colorKey: 'cyan', x: 3, y: 1 },
+      { id: 'c3', shapeId: '1x2', colorKey: 'amber', x: 5, y: 2 },
+      { id: 'c4', shapeId: '2x2', colorKey: 'emerald', x: 1, y: 4 },
+      { id: 'c5', shapeId: '3x1', colorKey: 'violet', x: 4, y: 6 },
+    ];
+    const crowdGate: GateState[] = [
+      { id: 'cg', wall: 'top', spanStart: 0, spanLength: 2, queue: [{ id: 'q1', shapeId: '2x1', colorKey: 'rose' }] },
+    ];
+    assert.equal(
+      detectDeadlock(8, crowd8, crowdGate, 15).isDeadlocked,
+      false,
+      'Budget-capped BFS must NOT emit false-positive deadlock'
+    );
+
+    // Test E: True deadlock (blocked by vertical-only rail piece) -> true; Override clears it -> false
+    const ecoOv = new EconomyStore();
+    ecoOv.resetEconomy();
+    ecoOv.addBooster('override', 2);
+    const deadLevel: LevelConfig = {
+      id: 2,
+      name: 'True Deadlock Override',
+      gridSize: 4,
+      mode: 'moves',
+      difficulty: 'normal',
+      coinReward: 25,
+      moveLimit: 10,
+      minRequiredSlides: 0,
+      optimalMoves: 2,
+      pillars: [
+        { row: 1, col: 0 }, { row: 1, col: 1 }, { row: 1, col: 2 }, { row: 1, col: 3 },
+        { row: 2, col: 0 }, { row: 2, col: 1 }, { row: 2, col: 2 }, { row: 2, col: 3 },
+        { row: 3, col: 0 }, { row: 3, col: 1 }, { row: 3, col: 2 }, { row: 3, col: 3 },
+      ],
+      gates: [
+        { id: 'g1', wall: 'top', spanStart: 0, spanLength: 2, queue: [{ id: 'r1', shapeId: '2x1', colorKey: 'coral', axisLock: 'vertical' }] },
+        { id: 'g2', wall: 'top', spanStart: 0, spanLength: 2, queue: [{ id: 'r2', shapeId: '2x1', colorKey: 'cyan' }] },
+      ],
+    };
+    const deadCtrl = new GameController(deadLevel, ecoOv);
+    assert.equal(deadCtrl.pullFromGate('g1').ok, true);
+    assert.equal(deadCtrl.getState().isDeadlocked, true, 'Truly immobile rail blocker must detect deadlock');
+    assert.equal(deadCtrl.getState().status, 'playing');
+    assert.equal(deadCtrl.applyOverrideToPiece('r1'), true);
+    assert.equal(deadCtrl.getState().isDeadlocked, false, 'Override must clear deadlock immediately');
+
+    // Test F: Pixel-accurate hitTestGridPiece inside concave L4_0 notch on 8x8 board
+    // Note: pieceB is tucked inside pieceA's concave notch at (3, 1..2). pieceA is listed AFTER pieceB too!
+    const pieceB: PlacedPiece = { id: 'nested_B', shapeId: '1x2', colorKey: 'cyan', x: 3, y: 1 };
+    const pieceA: PlacedPiece = { id: 'outer_L', shapeId: 'L4_0', colorKey: 'coral', x: 2, y: 0 };
+    const ordered: PlacedPiece[] = [pieceA, pieceB];
+    const reversed: PlacedPiece[] = [pieceB, pieceA];
+    // Touching nested_B cell (3, 1) and (3, 2) must ALWAYS pick nested_B
+    assert.equal(hitTestGridPiece(8, ordered, 3.5, 1.5, 0.18)?.id, 'nested_B');
+    assert.equal(hitTestGridPiece(8, reversed, 3.5, 2.1, 0.18)?.id, 'nested_B');
+    // Touching outer_L cells must ALWAYS pick outer_L
+    assert.equal(hitTestGridPiece(8, ordered, 2.5, 0.5, 0.18)?.id, 'outer_L');
+    assert.equal(hitTestGridPiece(8, reversed, 2.5, 1.5, 0.18)?.id, 'outer_L');
+    assert.equal(hitTestGridPiece(8, ordered, 3.5, 0.5, 0.18), null); // (3,0) is empty -> 0.5 from any cell
+    // Empty cell (4, 1) at fx=4.12 (distance 0.12 from nested_B cell (3,1)) snaps to nested_B
+    assert.equal(hitTestGridPiece(8, ordered, 4.12, 1.5, 0.18)?.id, 'nested_B');
+    // Empty cell (4, 1) at fx=4.4 (distance 0.40 > 0.18) returns null
+    assert.equal(hitTestGridPiece(8, ordered, 4.4, 1.5, 0.18), null);
+  }
+  console.log('[8] v1.0.9 deadlock false-positive & pixel hit-test regressions passed!');
+
+  // ---------------------------------------------------------------------------
+  // 9. Prizma Kaydır 2.0 (v1.0.11): Migration, Separate 3 Lives, Stars & Chests
+  // ---------------------------------------------------------------------------
+  {
+    localStorageShim.clear();
+    // Legacy save: player reached Level 6 (completed 1..5), no starsByLevel / prismLives
+    localStorageShim.setItem(
+      COLOR_TILES_STORAGE_KEY,
+      JSON.stringify({ currentLevel: 6, unlockedColorTilesLevel: 6, completedLevels: [1, 2, 3, 4, 5] })
+    );
+    const ecoPrism = new EconomyStore();
+    ecoPrism.resetEconomy();
+    const campaignLivesBefore = ecoPrism.getState().lives;
+
+    const migrated = loadColorTilesProgress();
+    assert.equal(migrated.currentLevel, 6, 'Legacy player at L6 must stay at L6');
+    assert.equal(migrated.activeStage, 1);
+    assert.equal(migrated.unlockedStage, 1);
+    assert.equal(migrated.prismLives, PRISM_MAX_LIVES, 'Legacy player gets 3/3 Prism lives');
+    assert.equal(migrated.starsByLevel[1], 2, 'Legacy cleared level migrates with 2★');
+
+    // Separate lives: consuming Prism lives does NOT affect Campaign lives
+    assert.equal(consumePrismLife().livesLeft, 2);
+    assert.equal(consumePrismLife().livesLeft, 1);
+    assert.equal(consumePrismLife().livesLeft, 0);
+    assert.equal(ecoPrism.getState().lives, campaignLivesBefore, 'Campaign lives must stay untouched');
+
+    // Grant +1 life rescue works without touching Campaign lives
+    const rescued = grantPrismLife(1);
+    assert.equal(rescued.prismLives, 1);
+
+    // Stage 1 finale (L10) unlocks Stage 2 and refreshes Prism lives to 3/3
+    for (let id = 6; id <= 9; id++) {
+      markColorTilesLevelCompleted(id, 3);
+    }
+    const bossWin = markColorTilesLevelCompleted(10, 3);
+    assert.equal(bossWin.isStageFinale, true);
+    assert.equal(bossWin.unlockedNewStage, true);
+    assert.equal(bossWin.gemReward, 3);
+    assert.equal(bossWin.next.unlockedStage, 2);
+    assert.equal(bossWin.next.prismLives, 3);
+
+    // Higher star score must NEVER be downgraded by a lower replay clear
+    const replayLower = markColorTilesLevelCompleted(10, 1);
+    assert.equal(replayLower.bestStars, 3);
+    assert.equal(replayLower.next.starsByLevel[10], 3);
+
+    // Stage 1 has 5*2 + 5*3 = 25 stars -> 20★ chest claimable once, 30★ locked
+    assert.equal(getStageStars(replayLower.next, 1), 25);
+    const midChest = claimStageStarChest(1, 20);
+    assert(midChest && midChest.reward.coins === 100);
+    assert.equal(claimStageStarChest(1, 20), null, '20★ chest must be single-claim');
+    assert.equal(claimStageStarChest(1, 30), null, '30★ chest locked at 25★');
+
+    // Losing all lives on Stage 2 & resetting restarts at Stage 2 start (L11), preserves Stage 1 stars
+    markColorTilesLevelCompleted(11, 2);
+    markColorTilesLevelCompleted(12, 2);
+    consumePrismLife();
+    consumePrismLife();
+    consumePrismLife();
+    const resetRes = resetActiveStageRun(2);
+    assert.equal(resetRes.resetToLevel, 11);
+    assert.equal(resetRes.next.prismLives, 3);
+    assert.equal(resetRes.next.unlockedStage, 2);
+    assert.equal(resetRes.next.starsByLevel[10], 3, 'Stage reset must preserve recorded stars');
+
+    // Dual Coin/Gem booster purchasing in EconomyStore
+    ecoPrism.addCoins(500);
+    ecoPrism.addGems(50);
+    assert.equal(ecoPrism.buyShopItem('undo_1', 'coins'), true);
+    assert.equal(ecoPrism.buyShopItem('hint_1', 'gems'), true);
+    assert.equal(ecoPrism.buyShopItem('ct_magnet_3', 'gems'), true);
+    assert.equal(ecoPrism.buyShopItem('lives_full', 'gems'), false, 'lives_full has no gem price');
+  }
+  console.log('[9] Prizma Kaydır 2.0 migration, 3 lives, stars, chests & dual currency shop passed!');
+
+  console.log('\nALL CORE PHASE A1/A2/B3/C + v1.0.9 + v1.0.11 CHECKS PASSED SUCCESSFULLY!');
   process.exit(0);
 })().catch((err) => {
   console.error(err);

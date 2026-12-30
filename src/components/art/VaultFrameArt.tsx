@@ -458,11 +458,26 @@ export function GateLightStrip({
         className={active ? 'ta-gate-energize' : undefined}
         style={{
           position: 'absolute',
-          inset: -1.5,
+          inset: -2,
           borderRadius: 99,
-          boxShadow: `0 0 ${active ? 14 : 9}px ${stripColor}`,
-          opacity: active ? 1 : 0.45,
+          boxShadow: `0 0 ${active ? 18 : 10}px ${stripColor}${active ? ', 0 0 6px rgba(255,255,255,0.65)' : ''}`,
+          opacity: active ? 1 : 0.48,
+          transition: 'opacity 140ms ease, box-shadow 140ms ease',
           pointerEvents: 'none',
+        }}
+      />
+      {/* Luminous laser filament core strip */}
+      <div
+        style={{
+          position: 'absolute',
+          borderRadius: 99,
+          backgroundColor: 'rgba(255,255,255,0.55)',
+          opacity: active ? 0.92 : 0.38,
+          transition: 'opacity 140ms ease',
+          pointerEvents: 'none',
+          ...(isHoriz
+            ? { left: 6, right: 6, height: 1.5, top: '50%', transform: 'translateY(-50%)' }
+            : { top: 6, bottom: 6, width: 1.5, left: '50%', transform: 'translateX(-50%)' }),
         }}
       />
       {flow && (

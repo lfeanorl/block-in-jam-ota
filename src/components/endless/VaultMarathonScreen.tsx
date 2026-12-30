@@ -354,7 +354,7 @@ export function VaultMarathonScreen({
         boosters={economy.boosters}
         boosterMode={state.boosterMode}
         canUndoHistory={state.undoStack.length > 0 && !state.winWaveActive}
-        isDeadlocked={state.isDeadlocked}
+        isDeadlocked={!state.isGameOver && !state.winWaveActive && state.isDeadlocked}
         hintMessage={state.hintMessage ? t('hint.undoFirst') : null}
         movesUsed={state.vaultMovesUsed}
         theme={theme}

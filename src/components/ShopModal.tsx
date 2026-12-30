@@ -34,7 +34,7 @@ interface ShopModalProps {
   initialTab?: ShopTab;
   adTrackClaimedStep: number;
   onAdvanceAdTrack: () => Promise<ShopAdTrackStep | null>;
-  onBuyCoinItem: (itemId: CoinShopItemId) => boolean;
+  onBuyCoinItem: (itemId: CoinShopItemId, payWith?: 'coins' | 'gems') => boolean;
   onBuySpecialBundle: (bundleId: SpecialBundleId) => boolean;
   onPurchaseSku: (sku: ShopSku) => Promise<PurchaseResult>;
   onRestorePurchases: () => Promise<boolean>;

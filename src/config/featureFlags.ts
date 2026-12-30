@@ -14,6 +14,14 @@ export const ENABLE_ADMIN_PANEL: boolean =
     ? import.meta.env.VITE_ENABLE_ADMIN === 'true'
     : false;
 
+export const LOCAL_ADMIN_EMAILS: ReadonlyArray<string> =
+  ENABLE_ADMIN_PANEL && typeof import.meta.env !== 'undefined'
+    ? String(import.meta.env.VITE_LOCAL_ADMIN_EMAILS ?? '')
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter((s) => s.length > 0)
+    : [];
+
 export const ENABLE_OTA_UPDATES: boolean =
   typeof import.meta.env !== 'undefined'
     ? import.meta.env.VITE_ENABLE_OTA !== 'false'

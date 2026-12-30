@@ -323,6 +323,22 @@ export function SettingsModal({
           />
         </div>
 
+        <div style={{ opacity: settings.sfxEnabled ? 1 : 0.45 }}>
+          <ToggleRow
+            label={t('settings.uiSounds')}
+            description={t('settings.uiSoundsDesc')}
+            checked={settings.sfxEnabled && settings.uiSoundsEnabled}
+            testId="setting-ui-sounds-toggle"
+            theme={theme}
+            onToggle={() => {
+              if (!settings.sfxEnabled) return;
+              const next = !settings.uiSoundsEnabled;
+              onUpdate({ uiSoundsEnabled: next });
+              if (next) window.setTimeout(() => soundEngine.playUiConfirm(), 25);
+            }}
+          />
+        </div>
+
         <ToggleRow
           label={t('settings.haptics')}
           description={t('settings.hapticsDesc')}

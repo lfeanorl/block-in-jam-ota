@@ -104,34 +104,40 @@ export function AcrylicDefs({
   const ids = acrylicIds(uid);
   return (
     <>
-      <linearGradient id={ids.face} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={w} y2={h}>
+      {/* Sculpted 3-stop satin acrylic body gradient */}
+      <linearGradient id={ids.face} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={w * 0.25} y2={h}>
         <stop offset="0%" stopColor={tokens.face} />
+        <stop offset="56%" stopColor={tokens.face} />
         <stop offset="100%" stopColor={tokens.faceGradientEnd} />
       </linearGradient>
-      <radialGradient id={ids.glow} cx="50%" cy="55%" r="72%">
-        <stop offset="0%" stopColor="rgba(255,255,255,0.16)" />
-        <stop offset="58%" stopColor="rgba(255,255,255,0)" />
-        <stop offset="100%" stopColor="rgba(0,0,0,0.24)" />
+      {/* Subtle satin inner cushion glow */}
+      <radialGradient id={ids.glow} cx="42%" cy="28%" r="78%">
+        <stop offset="0%" stopColor="rgba(255,255,255,0.22)" />
+        <stop offset="52%" stopColor="rgba(255,255,255,0.03)" />
+        <stop offset="100%" stopColor="rgba(0,0,0,0.18)" />
       </radialGradient>
-      <radialGradient id={ids.spec} cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stopColor="rgba(255,255,255,0.85)" />
-        <stop offset="100%" stopColor="rgba(255,255,255,0)" />
-      </radialGradient>
+      {/* Soft top-edge sheen (no harsh glare) */}
       <linearGradient
         id={ids.gloss}
         gradientUnits="userSpaceOnUse"
         x1="0"
         y1="0"
-        x2={w * 0.72}
-        y2={h * 0.72}
+        x2="0"
+        y2={Math.max(12, h * 0.42)}
       >
-        <stop offset="0%" stopColor="rgba(255,255,255,0.38)" />
-        <stop offset="48%" stopColor="rgba(255,255,255,0.09)" />
+        <stop offset="0%" stopColor="rgba(255,255,255,0.24)" />
         <stop offset="100%" stopColor="rgba(255,255,255,0)" />
       </linearGradient>
+      {/* Subtle micro-grain specular spot */}
+      <radialGradient id={ids.spec} cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor="rgba(255,255,255,0.42)" />
+        <stop offset="100%" stopColor="rgba(255,255,255,0)" />
+      </radialGradient>
+      {/* Rich multi-tone molded 3D cheek bevel */}
       <linearGradient id={ids.cheek} x1="0%" y1="0%" x2="0%" y2="100%">
         <stop offset="0%" stopColor={tokens.sideDepth} />
-        <stop offset="100%" stopColor="rgba(8,10,16,0.78)" />
+        <stop offset="68%" stopColor="rgba(10,14,22,0.55)" />
+        <stop offset="100%" stopColor="rgba(6,8,14,0.82)" />
       </linearGradient>
     </>
   );
@@ -280,6 +286,38 @@ export function AcrylicBase({
   );
 }
 
+function buildHorizontalEdgeRuns(
+  cells: ReadonlyArray<{ dx: number; dy: number }>,
+  cellSet: Set<string>,
+  side: 'top' | 'bottom'
+): Array<{ row: number; startDx: number; endDx: number }> {
+  const byRow = new Map<number, number[]>();
+  for (const c of cells) {
+    const neighborKey = side === 'top' ? `${c.dx},${c.dy - 1}` : `${c.dx},${c.dy + 1}`;
+    if (cellSet.has(neighborKey)) continue;
+    const list = byRow.get(c.dy);
+    if (list) list.push(c.dx);
+    else byRow.set(c.dy, [c.dx]);
+  }
+  const runs: Array<{ row: number; startDx: number; endDx: number }> = [];
+  for (const [row, cols] of byRow.entries()) {
+    cols.sort((a, b) => a - b);
+    let start = cols[0];
+    let prev = cols[0];
+    for (let i = 1; i < cols.length; i++) {
+      if (cols[i] === prev + 1) {
+        prev = cols[i];
+      } else {
+        runs.push({ row, startDx: start, endDx: prev });
+        start = cols[i];
+        prev = cols[i];
+      }
+    }
+    runs.push({ row, startDx: start, endDx: prev });
+  }
+  return runs;
+}
+
 export function AcrylicFace({
   ids,
   w,
@@ -311,59 +349,78 @@ export function AcrylicFace({
   const actualFaceH = faceH ?? cellSize - inset * 2;
   const stripYOffset = topY !== undefined ? actualTopY : inset + topOffsetY;
   const bottomYOffset = topY !== undefined ? actualTopY + actualFaceH : cellSize - inset + topOffsetY;
+  const topRuns = buildHorizontalEdgeRuns(cells, cellSet, 'top');
+  const bottomRuns = buildHorizontalEdgeRuns(cells, cellSet, 'bottom');
 
   return (
     <>
+      {/* Unified satin-acrylic fill (zero internal seams) */}
       <rect x={0} y={-depth} width={w} height={h + depth * 2} fill={`url(#${ids.face})`} />
       <rect x={0} y={-depth} width={w} height={h + depth * 2} fill={`url(#${ids.glow})`} />
-      <polygon
-        points={`0,${-depth} ${w * 0.85},${-depth} ${w * 0.2},${h} 0,${h}`}
-        fill={`url(#${ids.gloss})`}
-      />
-      {/* Top-left specular highlight on every exposed top-left corner cell */}
+      {/* Subtle overhead ambient satin sheen */}
+      <rect x={0} y={-depth} width={w} height={Math.max(12, h * 0.42)} fill={`url(#${ids.gloss})`} />
+      {/* Contiguous specular top rim light across merged horizontal spans */}
+      {topRuns.map((run) => {
+        const hasLeftOpen = !cellSet.has(`${run.startDx - 1},${run.row}`);
+        const hasRightOpen = !cellSet.has(`${run.endDx + 1},${run.row}`);
+        const x0 = run.startDx * cellSize + inset + (hasLeftOpen ? radius * 0.48 : 0);
+        const x1 = (run.endDx + 1) * cellSize - inset - (hasRightOpen ? radius * 0.48 : 0);
+        const runW = Math.max(4, x1 - x0);
+        return (
+          <g key={`tr-${run.row}-${run.startDx}`}>
+            <rect
+              x={x0}
+              y={run.row * cellSize + stripYOffset + 1.1}
+              width={runW}
+              height={Math.max(2, actualFaceH * 0.085)}
+              rx={Math.max(1.2, radius * 0.2)}
+              fill="rgba(255,255,255,0.46)"
+            />
+            <rect
+              x={x0 + 1}
+              y={run.row * cellSize + stripYOffset + 0.5}
+              width={Math.max(2, runW - 2)}
+              height={1}
+              rx={0.5}
+              fill="rgba(255,255,255,0.72)"
+            />
+          </g>
+        );
+      })}
+      {/* Contiguous bottom ambient occlusion chamfer across merged horizontal spans */}
+      {bottomRuns.map((run) => {
+        const hasLeftOpen = !cellSet.has(`${run.startDx - 1},${run.row}`);
+        const hasRightOpen = !cellSet.has(`${run.endDx + 1},${run.row}`);
+        const x0 = run.startDx * cellSize + inset + (hasLeftOpen ? radius * 0.35 : 0);
+        const x1 = (run.endDx + 1) * cellSize - inset - (hasRightOpen ? radius * 0.35 : 0);
+        const by = run.row * cellSize + bottomYOffset - 1.5;
+        return (
+          <line
+            key={`br-${run.row}-${run.startDx}`}
+            x1={x0}
+            y1={by}
+            x2={Math.max(x0 + 2, x1)}
+            y2={by}
+            stroke="rgba(0,0,0,0.28)"
+            strokeWidth={1.8}
+            strokeLinecap="round"
+          />
+        );
+      })}
+      {/* Subtle satin micro-reflection dot on top-most left exposed corner only */}
       {cells.map((c) => {
         if (cellSet.has(`${c.dx},${c.dy - 1}`) || cellSet.has(`${c.dx - 1},${c.dy}`)) return null;
-        const specCx = c.dx * cellSize + inset + cellSize * 0.3;
-        const specCy = c.dy * cellSize + stripYOffset + actualFaceH * 0.22;
+        const specCx = c.dx * cellSize + inset + Math.max(7, radius * 0.9);
+        const specCy = c.dy * cellSize + stripYOffset + Math.max(6, actualFaceH * 0.2);
         return (
           <ellipse
             key={`sp-${c.dx}-${c.dy}`}
             cx={specCx}
             cy={specCy}
-            rx={cellSize * 0.32}
-            ry={Math.max(2.5, actualFaceH * 0.14)}
-            transform={`rotate(-18 ${specCx} ${specCy})`}
+            rx={Math.max(4, cellSize * 0.16)}
+            ry={Math.max(2, actualFaceH * 0.08)}
+            transform={`rotate(-16 ${specCx} ${specCy})`}
             fill={`url(#${ids.spec})`}
-          />
-        );
-      })}
-      {cells.map((c) => {
-        if (cellSet.has(`${c.dx},${c.dy - 1}`)) return null;
-        return (
-          <rect
-            key={`ts-${c.dx}-${c.dy}`}
-            x={c.dx * cellSize + inset + radius * 0.45}
-            y={c.dy * cellSize + stripYOffset + 1.2}
-            width={Math.max(4, cellSize - inset * 2 - radius * 0.9)}
-            height={Math.max(2, actualFaceH * 0.065)}
-            rx={2}
-            fill="rgba(255,255,255,0.6)"
-          />
-        );
-      })}
-      {cells.map((c) => {
-        if (cellSet.has(`${c.dx},${c.dy + 1}`)) return null;
-        const bx = c.dx * cellSize + inset + 2;
-        const by = c.dy * cellSize + bottomYOffset - 1.4;
-        return (
-          <line
-            key={`brim-${c.dx}-${c.dy}`}
-            x1={bx}
-            y1={by}
-            x2={bx + Math.max(4, cellSize - inset * 2 - 4)}
-            y2={by}
-            stroke="rgba(0,0,0,0.26)"
-            strokeWidth={1.5}
           />
         );
       })}

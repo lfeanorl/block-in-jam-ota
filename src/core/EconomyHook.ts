@@ -20,7 +20,9 @@ export type ShopSku =
   | 'ad_continue'
   | 'ad_spin'
   | 'ad_track'
-  | 'ad_daily_unlock';
+  | 'ad_daily_unlock'
+  | 'ad_ct_booster'
+  | 'ad_ct_life';
 
 export type AdPlacementSku =
   | 'ad_coins'
@@ -28,7 +30,9 @@ export type AdPlacementSku =
   | 'ad_continue'
   | 'ad_spin'
   | 'ad_track'
-  | 'ad_daily_unlock';
+  | 'ad_daily_unlock'
+  | 'ad_ct_booster'
+  | 'ad_ct_life';
 
 /**
  * Policy cap for daily rewarded-ad coin claims (`ad_coins`).
@@ -289,6 +293,8 @@ export class EconomyService implements EconomyProvider {
       ad_spin: { coinsAdded: 0, gemsAdded: 0, livesAdded: 0, boostersAdded: {}, messageKey: 'spin.title' },
       ad_track: { coinsAdded: 0, gemsAdded: 0, livesAdded: 0, boostersAdded: {}, messageKey: 'shop.adTrack' },
       ad_daily_unlock: { coinsAdded: 0, gemsAdded: 0, livesAdded: 0, boostersAdded: {}, messageKey: 'daily.unlockedMsg' },
+      ad_ct_booster: { coinsAdded: 0, gemsAdded: 0, livesAdded: 0, boostersAdded: {}, messageKey: 'colorTiles.quickBuyAdded' },
+      ad_ct_life: { coinsAdded: 0, gemsAdded: 0, livesAdded: 0, boostersAdded: {}, messageKey: 'colorTiles.reviveAd' },
     };
     return { ok: true, sku, source: adRes.source, ...adGrants[sku] };
   }

@@ -24,7 +24,9 @@ export type RewardedAdPlacement =
   | 'ad_continue'
   | 'ad_spin'
   | 'ad_track'
-  | 'ad_daily_unlock';
+  | 'ad_daily_unlock'
+  | 'ad_ct_booster'
+  | 'ad_ct_life';
 
 export interface RewardedAdOutcome {
   ok: boolean;

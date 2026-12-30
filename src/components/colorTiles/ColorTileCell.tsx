@@ -81,10 +81,12 @@ export function ColorTileGlyph({
   color,
   size,
   links,
+  locked = false,
 }: {
   color: TileColorId;
   size: number;
   links?: TileLinkFlags;
+  locked?: boolean;
 }) {
   const v = TILE_VISUALS[color];
   const radius = Math.max(8, Math.round(size * 0.22));
@@ -189,6 +191,41 @@ export function ColorTileGlyph({
       )}
 
       <CeramicSymbol color={color} size={iconPx} />
+
+      {locked && (
+        <div
+          data-ct-locked-tile="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            borderRadius: 'inherit',
+            border: '2px solid rgba(15,23,42,0.55)',
+            boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.45)',
+            pointerEvents: 'none',
+          }}
+        >
+          <span
+            style={{
+              position: 'absolute',
+              top: 2,
+              right: 2,
+              width: Math.max(13, Math.round(size * 0.34)),
+              height: Math.max(13, Math.round(size * 0.34)),
+              borderRadius: 5,
+              backgroundColor: 'rgba(15,23,42,0.82)',
+              border: '1px solid rgba(255,255,255,0.72)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: Math.max(8, Math.round(size * 0.2)),
+              lineHeight: 1,
+              color: '#FDE68A',
+            }}
+          >
+            🔒
+          </span>
+        </div>
+      )}
     </div>
   );
 }

@@ -17,7 +17,8 @@ import {
 } from './core/DailyChallenge';
 import { defaultEconomyService, type PurchaseResult, type ShopSku } from './core/EconomyHook';
 import { recordWeeklyLeaguePoints } from './core/leagues/leagueService';
-import { soundEngine } from './audio/SoundEngine';
+import { soundEngine, type SoundProfileMode } from './audio/SoundEngine';
+import { installUiSoundDelegator } from './audio/uiSoundDelegator';
 import type { BoosterType, WinRewardSummary } from './core/types';
 import {
   loadPlayerProfile,
@@ -49,7 +50,7 @@ import {
 import { Capacitor } from '@capacitor/core';
 import { forceCloudBackupSoon, hydrateFromCloud } from './services/persistenceService';
 import { reloadLanguageFromStorage } from './i18n';
-import { shouldIgnoreBackButton } from './utils/backButtonGuard';
+import { clearBoardInteractions, shouldIgnoreBackButton } from './utils/backButtonGuard';
 import {
   ensureAnonymousAuth,
   loadSeenAnnouncementIds,
@@ -72,7 +73,12 @@ import { SplashScreen } from './components/SplashScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { LevelSelectScreen } from './components/LevelSelectScreen';
 import { EndlessScreen } from './components/EndlessScreen';
-import { loadColorTilesProgress, type ColorTilesProgress } from './core/colorTiles/colorTilesTypes';
+import {
+  getStageForLevel,
+  getTotalColorTilesStars,
+  loadColorTilesProgress,
+  type ColorTilesProgress,
+} from './core/colorTiles/colorTilesTypes';
 
 const LazyColorExitScreen = ENABLE_EXPERIMENTAL_MODES
   ? lazy(() => import('./components/endless/ColorExitScreen').then((m) => ({ default: m.ColorExitScreen })))
@@ -541,20 +547,41 @@ export function App() {
     const syncAudio = (s: GameSettings) => {
       soundEngine.setMuted(!s.sfxEnabled);
       soundEngine.setVolume(s.sfxVolume);
+      soundEngine.setUiSoundsEnabled(s.uiSoundsEnabled);
       setTelemetryEnabled(s.analyticsEnabled);
     };
     const initial = settingsStore.getSettings();
     syncAudio(initial);
+    const uninstallUiAudio = installUiSoundDelegator();
     if (!telemetryBootedRef.current) {
       telemetryBootedRef.current = true;
       initTelemetry(initial.analyticsEnabled);
       trackSessionStart(Capacitor.getPlatform());
     }
-    return settingsStore.subscribe((next) => {
+    const unsubSettings = settingsStore.subscribe((next) => {
       setSettings(next);
       syncAudio(next);
     });
+    return () => {
+      uninstallUiAudio();
+      unsubSettings();
+    };
   }, []);
+
+  useEffect(() => {
+    const mode: SoundProfileMode =
+      screen === 'game' || screen === 'daily'
+        ? 'campaign'
+        : screen === 'color_tiles'
+          ? 'prism'
+          : screen === 'endless' ||
+              screen === 'color_exit' ||
+              screen === 'color_clash' ||
+              screen === 'vault_marathon'
+            ? 'endless'
+            : 'menu';
+    soundEngine.setSoundProfile(mode);
+  }, [screen]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -845,8 +872,11 @@ export function App() {
           unclaimedMissionsCount={unclaimedMissionsCount}
           unclaimedAchievementsCount={unclaimedAchievementsCount}
           unreadAnnouncementsCount={unreadAnnouncements.length}
+          colorTilesStage={getStageForLevel(colorTilesProgress.currentLevel)}
           colorTilesLevel={colorTilesProgress.currentLevel}
           colorTilesCompletedCount={colorTilesProgress.completedLevels.length}
+          colorTilesTotalStars={getTotalColorTilesStars(colorTilesProgress)}
+          colorTilesLives={colorTilesProgress.prismLives}
           onPlay={tryStartLevel}
           onOpenLevels={() => setScreen('levels')}
           onOpenShop={(tab) => openShop(tab ?? 'themes')}
@@ -1002,7 +1032,10 @@ export function App() {
           <LazyColorTilesScreen
             theme={theme}
             coins={economy.coins}
+            gems={economy.gems}
             boosters={{
+              undo: economy.boosters.undo,
+              hint: economy.boosters.hint,
               ctExtraMoves: economy.boosters.ctExtraMoves,
               ctSwap: economy.boosters.ctSwap,
               ctColorMagnet: economy.boosters.ctColorMagnet,
@@ -1012,8 +1045,14 @@ export function App() {
             initialShowMap={colorTilesInitialMap}
             onProgressChange={setColorTilesProgress}
             onAddCoins={(amt) => economyStore.addCoins(amt)}
+            onAddGems={(amt) => economyStore.addGems(amt)}
             onSpendCoins={(amt) => economyStore.spendCoins(amt)}
+            onSpendGems={(amt) => economyStore.spendGems(amt)}
+            onConsumeSharedBooster={(type) => economyStore.consumeBooster(type)}
             onConsumeCtBooster={(type) => economyStore.consumeColorTilesBooster(type)}
+            onAddBooster={(type, count) => economyStore.addBooster(type, count)}
+            onBuyShopItem={(itemId, payWith) => economyStore.buyShopItem(itemId, payWith)}
+            onWatchAd={async (placement) => (await handlePurchaseSku(placement)).ok}
             onOpenShop={() => openShop('packs')}
             onOpenShopForBooster={() => openShop('boosters')}
             onHaptic={(pattern) => settingsStore.triggerHaptic(pattern)}
@@ -1048,6 +1087,15 @@ export function App() {
           activeDailyDateKey={activeDailyDateKey}
           onPause={() => {
             if (state.status !== 'won') setIsPaused(true);
+          }}
+          onDeadlockRestart={() => {
+            if (state.status !== 'playing') return;
+            clearBoardInteractions();
+            setIsPaused(false);
+            setShowWinModal(false);
+            levelStartedAtRef.current = Date.now();
+            boostersUsedInLevelRef.current = 0;
+            controller.restartLevel();
           }}
           onOpenShop={() => openShop('boosters')}
         />
@@ -1169,6 +1217,14 @@ export function App() {
             return;
           }
           tryStartLevel(nextId);
+        }}
+        onWinGoHome={() => {
+          clearBoardInteractions();
+          setShowWinModal(false);
+          setIsPaused(false);
+          setActiveDailyDateKey(null);
+          setDailyWinReward(null);
+          setScreen('home');
         }}
         handleAbandonOrGiveUp={handleAbandonOrGiveUp}
         handlePurchaseSku={handlePurchaseSku}

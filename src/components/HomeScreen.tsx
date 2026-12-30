@@ -44,8 +44,11 @@ interface HomeScreenProps {
   unclaimedMissionsCount: number;
   unclaimedAchievementsCount: number;
   unreadAnnouncementsCount: number;
+  colorTilesStage: number;
   colorTilesLevel: number;
   colorTilesCompletedCount: number;
+  colorTilesTotalStars: number;
+  colorTilesLives: number;
   onPlay: (levelId: number) => void;
   onOpenLevels: () => void;
   onOpenShop: (tab?: ShopTab) => void;
@@ -78,8 +81,11 @@ export function HomeScreen({
   unclaimedMissionsCount,
   unclaimedAchievementsCount,
   unreadAnnouncementsCount,
+  colorTilesStage,
   colorTilesLevel,
   colorTilesCompletedCount,
+  colorTilesTotalStars,
+  colorTilesLives,
   onPlay,
   onOpenLevels,
   onOpenShop,
@@ -520,8 +526,11 @@ export function HomeScreen({
           lifeCountdownText={lifeCountdownText}
           completedCount={completedCount}
           continueLevelId={continueLevelId}
+          colorTilesStage={colorTilesStage}
           colorTilesLevel={colorTilesLevel}
           colorTilesCompletedCount={colorTilesCompletedCount}
+          colorTilesTotalStars={colorTilesTotalStars}
+          colorTilesLives={colorTilesLives}
           onPlay={onPlay}
           onOpenLevels={onOpenLevels}
           onOpenEndless={onOpenEndless}

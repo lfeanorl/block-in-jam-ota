@@ -185,9 +185,11 @@ export const SHOP_AD_TRACK_STEPS: ReadonlyArray<ShopAdTrackStep> = [
 ];
 
 export type CoinShopItemId =
+  | 'undo_1'
   | 'undo_3'
   | 'hold_2'
   | 'override_2'
+  | 'hint_1'
   | 'hint_2'
   | 'lives_full'
   | 'ct_extra_1'
@@ -203,6 +205,7 @@ export interface CoinShopItem {
   titleKey: string;
   subtitleKey: string;
   priceCoins: number;
+  priceGems?: number;
   badge?: string;
   boosterType?: BoosterType;
   ctBoosterType?: ColorTilesBoosterType;
@@ -212,11 +215,22 @@ export interface CoinShopItem {
 
 export const COIN_SHOP_ITEMS: ReadonlyArray<CoinShopItem> = [
   {
+    id: 'undo_1',
+    group: 'campaign',
+    titleKey: 'shop.item.undo_1',
+    subtitleKey: 'shop.item.undo_1.sub',
+    priceCoins: 40,
+    priceGems: 4,
+    boosterType: 'undo',
+    amount: 1,
+  },
+  {
     id: 'undo_3',
     group: 'campaign',
     titleKey: 'shop.item.undo_3',
     subtitleKey: 'shop.item.undo_3.sub',
     priceCoins: 100,
+    priceGems: 9,
     boosterType: 'undo',
     amount: 3,
   },
@@ -239,11 +253,22 @@ export const COIN_SHOP_ITEMS: ReadonlyArray<CoinShopItem> = [
     amount: 2,
   },
   {
+    id: 'hint_1',
+    group: 'campaign',
+    titleKey: 'shop.item.hint_1',
+    subtitleKey: 'shop.item.hint_1.sub',
+    priceCoins: 55,
+    priceGems: 5,
+    boosterType: 'hint',
+    amount: 1,
+  },
+  {
     id: 'hint_2',
     group: 'campaign',
     titleKey: 'shop.item.hint_2',
     subtitleKey: 'shop.item.hint_2.sub',
     priceCoins: 100,
+    priceGems: 9,
     boosterType: 'hint',
     amount: 2,
   },
@@ -261,6 +286,7 @@ export const COIN_SHOP_ITEMS: ReadonlyArray<CoinShopItem> = [
     titleKey: 'shop.item.ct_extra_1',
     subtitleKey: 'shop.item.ct_extra_1.sub',
     priceCoins: 75,
+    priceGems: 6,
     ctBoosterType: 'ctExtraMoves',
     amount: 1,
   },
@@ -270,6 +296,7 @@ export const COIN_SHOP_ITEMS: ReadonlyArray<CoinShopItem> = [
     titleKey: 'shop.item.ct_extra_3',
     subtitleKey: 'shop.item.ct_extra_3.sub',
     priceCoins: 190,
+    priceGems: 15,
     badge: '-16%',
     ctBoosterType: 'ctExtraMoves',
     amount: 3,
@@ -280,6 +307,7 @@ export const COIN_SHOP_ITEMS: ReadonlyArray<CoinShopItem> = [
     titleKey: 'shop.item.ct_swap_1',
     subtitleKey: 'shop.item.ct_swap_1.sub',
     priceCoins: 90,
+    priceGems: 8,
     ctBoosterType: 'ctSwap',
     amount: 1,
   },
@@ -289,6 +317,7 @@ export const COIN_SHOP_ITEMS: ReadonlyArray<CoinShopItem> = [
     titleKey: 'shop.item.ct_swap_3',
     subtitleKey: 'shop.item.ct_swap_3.sub',
     priceCoins: 230,
+    priceGems: 18,
     badge: '-15%',
     ctBoosterType: 'ctSwap',
     amount: 3,
@@ -299,6 +328,7 @@ export const COIN_SHOP_ITEMS: ReadonlyArray<CoinShopItem> = [
     titleKey: 'shop.item.ct_magnet_1',
     subtitleKey: 'shop.item.ct_magnet_1.sub',
     priceCoins: 130,
+    priceGems: 12,
     ctBoosterType: 'ctColorMagnet',
     amount: 1,
   },
@@ -308,6 +338,7 @@ export const COIN_SHOP_ITEMS: ReadonlyArray<CoinShopItem> = [
     titleKey: 'shop.item.ct_magnet_3',
     subtitleKey: 'shop.item.ct_magnet_3.sub',
     priceCoins: 330,
+    priceGems: 25,
     badge: '-15%',
     ctBoosterType: 'ctColorMagnet',
     amount: 3,
@@ -865,17 +896,24 @@ export class EconomyStore {
     };
   }
 
-  buyShopItem(itemId: CoinShopItemId): boolean {
+  buyShopItem(itemId: CoinShopItemId, payWith: 'coins' | 'gems' = 'coins'): boolean {
     const item = COIN_SHOP_ITEMS.find((i) => i.id === itemId);
-    if (!item || item.priceCoins <= 0) return false;
+    if (!item) return false;
     if (item.isLivesRefill && this.state.lives >= MAX_LIVES) return false;
-    if (this.state.coins < item.priceCoins) return false;
 
     const next: EconomyState = {
       ...this.state,
-      coins: Math.max(0, this.state.coins - item.priceCoins),
       boosters: { ...this.state.boosters },
     };
+
+    if (payWith === 'gems') {
+      if (typeof item.priceGems !== 'number' || item.priceGems <= 0) return false;
+      if (this.state.gems < item.priceGems) return false;
+      next.gems = Math.max(0, this.state.gems - item.priceGems);
+    } else {
+      if (item.priceCoins <= 0 || this.state.coins < item.priceCoins) return false;
+      next.coins = Math.max(0, this.state.coins - item.priceCoins);
+    }
 
     if (item.isLivesRefill) {
       next.lives = MAX_LIVES;

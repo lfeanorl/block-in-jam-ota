@@ -206,14 +206,20 @@ function makeSnap(s: VaultMarathonState): MarathonSnapshot {
 
 function evalOutcome(level: LevelConfig, placed: PlacedPiece[], gates: GateState[], held: PlacedPiece | null, movesPool: number) {
   const remaining = gates.reduce((sum, g) => sum + g.queue.length, 0) + (held ? 1 : 0);
+  if (remaining === 0 && placed.length === 0) {
+    return { won: false, mismatch: [] as TargetCell[], deadlocked: false };
+  }
   const full = remaining === 0 && isGridFull(level.gridSize, placed, level.pillars);
   if (full) {
     const tc = checkTargetCells(placed, level.targetCells);
     if (tc.allMatched) return { won: true, mismatch: [] as TargetCell[], deadlocked: false };
-    return { won: false, mismatch: tc.mismatchedCells, deadlocked: true };
+    return { won: false, mismatch: tc.mismatchedCells, deadlocked: movesPool > 0 };
   }
-  const deadlocked = detectDeadlock(level.gridSize, placed, gates, 320, level.pillars, level.pressurePlates, level.targetCells).isDeadlocked;
-  return { won: false, mismatch: [] as TargetCell[], deadlocked: deadlocked && movesPool > 0 };
+  if (held !== null || movesPool <= 0) {
+    return { won: false, mismatch: [] as TargetCell[], deadlocked: false };
+  }
+  const deadlocked = detectDeadlock(level.gridSize, placed, gates, 800, level.pillars, level.pressurePlates, level.targetCells).isDeadlocked;
+  return { won: false, mismatch: [] as TargetCell[], deadlocked };
 }
 
 export function pullMarathonGate(s: VaultMarathonState, gateId: string) {
@@ -396,7 +402,7 @@ export function applyMarathonPerk(
 export function marathonHoldPickup(s: VaultMarathonState, pieceId: string): VaultMarathonState | null {
   const piece = s.placedPieces.find((p) => p.id === pieceId);
   if (!piece || s.heldPiece || (piece.iceCount ?? 0) > 0) return null;
-  return { ...s, placedPieces: s.placedPieces.filter((p) => p.id !== pieceId), heldPiece: piece, boosterMode: 'none', undoStack: [...s.undoStack.slice(-14), makeSnap(s)] };
+  return { ...s, placedPieces: s.placedPieces.filter((p) => p.id !== pieceId), heldPiece: piece, boosterMode: 'none', isDeadlocked: false, undoStack: [...s.undoStack.slice(-14), makeSnap(s)] };
 }
 
 export function marathonHoldDrop(s: VaultMarathonState, preferX?: number, preferY?: number): VaultMarathonState | null {
@@ -414,13 +420,17 @@ export function marathonHoldDrop(s: VaultMarathonState, preferX?: number, prefer
 export function marathonOverrideGate(s: VaultMarathonState, gateId: string): VaultMarathonState | null {
   const g = s.gates.find((x) => x.id === gateId);
   if (!g || (!g.lockedByPlateId && !(g.counterLock && g.counterLock > 0))) return null;
-  return { ...s, gates: s.gates.map((x) => (x.id === gateId ? { ...x, lockedByPlateId: undefined, counterLock: undefined } : x)), boosterMode: 'none', undoStack: [...s.undoStack.slice(-14), makeSnap(s)] };
+  const nextGates = s.gates.map((x) => (x.id === gateId ? { ...x, lockedByPlateId: undefined, counterLock: undefined } : x));
+  const out = evalOutcome(s.level, s.placedPieces, nextGates, s.heldPiece, s.movesPool);
+  return { ...s, gates: nextGates, boosterMode: 'none', isDeadlocked: out.deadlocked, undoStack: [...s.undoStack.slice(-14), makeSnap(s)] };
 }
 
 export function marathonOverridePiece(s: VaultMarathonState, pieceId: string): VaultMarathonState | null {
   const p = s.placedPieces.find((x) => x.id === pieceId);
   if (!p || (!p.axisLock && !(p.iceCount && p.iceCount > 0))) return null;
-  return { ...s, placedPieces: s.placedPieces.map((x) => (x.id === pieceId ? { ...x, axisLock: undefined, iceCount: undefined } : x)), boosterMode: 'none', undoStack: [...s.undoStack.slice(-14), makeSnap(s)] };
+  const nextPlaced = s.placedPieces.map((x) => (x.id === pieceId ? { ...x, axisLock: undefined, iceCount: undefined } : x));
+  const out = evalOutcome(s.level, nextPlaced, s.gates, s.heldPiece, s.movesPool);
+  return { ...s, placedPieces: nextPlaced, boosterMode: 'none', isDeadlocked: out.deadlocked, undoStack: [...s.undoStack.slice(-14), makeSnap(s)] };
 }
 
 export function getMarathonHint(s: VaultMarathonState) {

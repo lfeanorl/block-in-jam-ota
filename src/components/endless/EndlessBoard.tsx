@@ -34,7 +34,7 @@ interface EndlessBoardProps {
   lastPointsPopup: { text: string; combo: number; nonce: number } | null;
   boosterMode: 'none' | 'hold_pick' | 'vaporize_pick';
   landAnim: { pieceId: string; nonce: number } | null;
-  onPiecePointerDown: (e: ReactPointerEvent<HTMLDivElement>, piece: EndlessPiece) => void;
+  onGridPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => void;
   onBoardPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => void;
   onBoardPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => void;
 }
@@ -61,7 +61,7 @@ export function EndlessBoard({
   lastPointsPopup,
   boosterMode,
   landAnim,
-  onPiecePointerDown,
+  onGridPointerDown,
   onBoardPointerMove,
   onBoardPointerUp,
 }: EndlessBoardProps) {
@@ -99,6 +99,7 @@ export function EndlessBoard({
 
       <div
         ref={gridRef}
+        onPointerDown={onGridPointerDown}
         onPointerMove={onBoardPointerMove}
         onPointerUp={onBoardPointerUp}
         onPointerCancel={onBoardPointerUp}
@@ -251,7 +252,6 @@ export function EndlessBoard({
               if (el) pieceElsRef.current.set(p.id, el);
               else pieceElsRef.current.delete(p.id);
             }}
-            onPointerDown={(e) => onPiecePointerDown(e, p)}
             style={{
               position: 'absolute',
               left: 0,
@@ -259,14 +259,8 @@ export function EndlessBoard({
               width: p.width * cellSize,
               height: p.height * cellSize,
               transform: `translate3d(${p.x * cellSize}px, ${p.y * cellSize}px, 0)`,
-              cursor:
-                boosterMode !== 'none'
-                  ? 'pointer'
-                  : (p.iceCount ?? 0) > 0
-                    ? 'not-allowed'
-                    : 'grab',
+              pointerEvents: 'none',
               zIndex: draggingBoardId === p.id ? 30 : 12,
-              touchAction: 'none',
               outline:
                 boosterMode === 'vaporize_pick'
                   ? `2.5px solid ${theme.text.danger}`

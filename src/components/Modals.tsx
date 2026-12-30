@@ -19,6 +19,7 @@ interface WinModalProps {
   theme: ThemeDefinition;
   onNext: () => void;
   onReplay: () => void;
+  onGoHome: () => void;
 }
 
 export function WinModal({
@@ -30,6 +31,7 @@ export function WinModal({
   theme,
   onNext,
   onReplay,
+  onGoHome,
 }: WinModalProps) {
   const { t } = useI18n();
   const isDailyLevel = level.id > TOTAL_LEVELS;
@@ -193,6 +195,7 @@ export function WinModal({
           type="button"
           className="tactile-btn"
           data-testid="win-next-btn"
+          data-ui-sound="confirm"
           onClick={onNext}
           style={{
             width: '100%',
@@ -210,25 +213,59 @@ export function WinModal({
           {isFinalLevel ? t('win.playAgain') : t('win.next')}
         </button>
 
-        <button
-          type="button"
-          className="tactile-btn"
-          onClick={onReplay}
-          style={{
-            width: '100%',
-            height: 40,
-            borderRadius: 11,
-            backgroundColor: theme.background.app,
-            border: `1px solid ${theme.surface.panelBorder}`,
-            color: theme.text.secondary,
-            fontSize: 13,
-            fontWeight: 800,
-            position: 'relative',
-            zIndex: 1,
-          }}
-        >
-          {t('win.replay')}
-        </button>
+        <div style={{ display: 'flex', gap: 8, width: '100%', position: 'relative', zIndex: 1 }}>
+          <button
+            type="button"
+            className="tactile-btn"
+            data-testid="win-home-btn"
+            data-ui-sound="back"
+            onClick={onGoHome}
+            style={{
+              flex: 1,
+              height: 40,
+              borderRadius: 11,
+              backgroundColor: theme.background.app,
+              border: `1px solid ${theme.surface.panelBorder}`,
+              color: theme.text.primary,
+              fontSize: 12.5,
+              fontWeight: 800,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M3 10.5L12 3L21 10.5V20A1 1 0 0 1 20 21H15V14H9V21H4A1 1 0 0 1 3 20V10.5Z"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinejoin="round"
+              />
+            </svg>
+            {t('win.home')}
+          </button>
+          <button
+            type="button"
+            className="tactile-btn"
+            data-testid="win-replay-btn"
+            onClick={onReplay}
+            style={{
+              flex: 1,
+              height: 40,
+              borderRadius: 11,
+              backgroundColor: theme.background.app,
+              border: `1px solid ${theme.surface.panelBorder}`,
+              color: theme.text.secondary,
+              fontSize: 12.5,
+              fontWeight: 800,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {t('win.replay')}
+          </button>
+        </div>
       </div>
     </div>
   );

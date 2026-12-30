@@ -1,4 +1,4 @@
-import type { TileDirection } from './colorTilesTypes';
+import { LOCKED_TILE_OFFSET, type TileDirection } from './colorTilesTypes';
 import {
   ALL_DIRECTIONS,
   clearMergedColorsInGrid,
@@ -17,7 +17,10 @@ export function encodeGridKey(grid: Int8Array): string {
   let out = '';
   for (let i = 0; i < grid.length; i++) {
     const v = grid[i];
-    out += v < 0 ? 'X' : v === 0 ? '.' : String(v);
+    if (v < 0) out += 'X';
+    else if (v === 0) out += '.';
+    else if (v > LOCKED_TILE_OFFSET) out += String.fromCharCode(64 + (v - LOCKED_TILE_OFFSET));
+    else out += String(v);
   }
   return out;
 }

@@ -1,11 +1,40 @@
 import {
   EMPTY_CELL,
+  LOCKED_TILE_OFFSET,
   OBSTACLE_CELL,
   type ColorTile,
   type ColorTilesLevel,
   type TileColorId,
   type TileDirection,
 } from './colorTilesTypes';
+
+export function isLockedGridVal(v: number): boolean {
+  return v > LOCKED_TILE_OFFSET;
+}
+
+export function getGridBaseColor(v: number): TileColorId {
+  return (v > LOCKED_TILE_OFFSET ? v - LOCKED_TILE_OFFSET : v) as TileColorId;
+}
+
+export function encodeTileGridVal(color: TileColorId, locked?: boolean): number {
+  return locked ? color + LOCKED_TILE_OFFSET : color;
+}
+
+export function countLevelColors(grid: Int8Array): number {
+  const seen = new Set<number>();
+  for (let i = 0; i < grid.length; i++) {
+    if (grid[i] > 0) seen.add(getGridBaseColor(grid[i]));
+  }
+  return seen.size;
+}
+
+export function calculateColorTilesStars(level: ColorTilesLevel, movesLeft: number): 1 | 2 | 3 {
+  const colorCount = countLevelColors(level.grid);
+  const optimalRemaining = Math.max(1, level.moveBudget - level.optimalSteps + colorCount);
+  if (movesLeft >= optimalRemaining) return 3;
+  if (movesLeft >= Math.max(1, optimalRemaining - 1)) return 2;
+  return 1;
+}
 
 export const DIR_DELTAS: Record<TileDirection, { dr: number; dc: number }> = {
   up: { dr: -1, dc: 0 },
@@ -40,7 +69,7 @@ export function slideGrid1Step(
   const tryMove = (r: number, c: number) => {
     const idx = r * size + c;
     const val = next[idx];
-    if (val <= 0) return;
+    if (val <= 0 || val > LOCKED_TILE_OFFSET) return;
     const nr = r + dr;
     const nc = c + dc;
     if (nr < 0 || nr >= size || nc < 0 || nc >= size) return;
@@ -82,8 +111,9 @@ export function countColorComponents(grid: Int8Array, size: number): Map<number,
   const queue = new Int32Array(grid.length);
 
   for (let i = 0; i < grid.length; i++) {
-    const color = grid[i];
-    if (color <= 0 || visited[i]) continue;
+    const rawVal = grid[i];
+    if (rawVal <= 0 || visited[i]) continue;
+    const color = getGridBaseColor(rawVal);
     counts.set(color, (counts.get(color) ?? 0) + 1);
     let head = 0;
     let tail = 0;
@@ -95,19 +125,19 @@ export function countColorComponents(grid: Int8Array, size: number): Map<number,
       const c = idx % size;
       if (r > 0) {
         const up = idx - size;
-        if (!visited[up] && grid[up] === color) { visited[up] = 1; queue[tail++] = up; }
+        if (!visited[up] && grid[up] > 0 && getGridBaseColor(grid[up]) === color) { visited[up] = 1; queue[tail++] = up; }
       }
       if (r + 1 < size) {
         const dn = idx + size;
-        if (!visited[dn] && grid[dn] === color) { visited[dn] = 1; queue[tail++] = dn; }
+        if (!visited[dn] && grid[dn] > 0 && getGridBaseColor(grid[dn]) === color) { visited[dn] = 1; queue[tail++] = dn; }
       }
       if (c > 0) {
         const lt = idx - 1;
-        if (!visited[lt] && grid[lt] === color) { visited[lt] = 1; queue[tail++] = lt; }
+        if (!visited[lt] && grid[lt] > 0 && getGridBaseColor(grid[lt]) === color) { visited[lt] = 1; queue[tail++] = lt; }
       }
       if (c + 1 < size) {
         const rt = idx + 1;
-        if (!visited[rt] && grid[rt] === color) { visited[rt] = 1; queue[tail++] = rt; }
+        if (!visited[rt] && grid[rt] > 0 && getGridBaseColor(grid[rt]) === color) { visited[rt] = 1; queue[tail++] = rt; }
       }
     }
   }
@@ -135,8 +165,9 @@ export function clearMergedColorsInGrid(
 ): { next: Int8Array; clearedColors: TileColorId[] } {
   const byColor = new Map<number, number[]>();
   for (let i = 0; i < grid.length; i++) {
-    const v = grid[i];
-    if (v > 0) {
+    const rawVal = grid[i];
+    if (rawVal > 0) {
+      const v = getGridBaseColor(rawVal);
       let arr = byColor.get(v);
       if (!arr) {
         arr = [];
@@ -165,19 +196,19 @@ export function clearMergedColorsInGrid(
       const c = idx % size;
       if (r > 0) {
         const up = idx - size;
-        if (!visited[up] && grid[up] === color) { visited[up] = 1; queue[tail++] = up; }
+        if (!visited[up] && grid[up] > 0 && getGridBaseColor(grid[up]) === color) { visited[up] = 1; queue[tail++] = up; }
       }
       if (r + 1 < size) {
         const dn = idx + size;
-        if (!visited[dn] && grid[dn] === color) { visited[dn] = 1; queue[tail++] = dn; }
+        if (!visited[dn] && grid[dn] > 0 && getGridBaseColor(grid[dn]) === color) { visited[dn] = 1; queue[tail++] = dn; }
       }
       if (c > 0) {
         const lt = idx - 1;
-        if (!visited[lt] && grid[lt] === color) { visited[lt] = 1; queue[tail++] = lt; }
+        if (!visited[lt] && grid[lt] > 0 && getGridBaseColor(grid[lt]) === color) { visited[lt] = 1; queue[tail++] = lt; }
       }
       if (c + 1 < size) {
         const rt = idx + 1;
-        if (!visited[rt] && grid[rt] === color) { visited[rt] = 1; queue[tail++] = rt; }
+        if (!visited[rt] && grid[rt] > 0 && getGridBaseColor(grid[rt]) === color) { visited[rt] = 1; queue[tail++] = rt; }
       }
     }
 
@@ -233,7 +264,14 @@ export function createColorTilesPlayState(level: ColorTilesLevel): ColorTilesPla
       if (val === OBSTACLE_CELL) {
         obstacles.push({ row: r, col: c });
       } else if (val > 0) {
-        tiles.push({ id: `t_${seq++}`, color: val as TileColorId, row: r, col: c });
+        const locked = isLockedGridVal(val);
+        tiles.push({
+          id: `t_${seq++}`,
+          color: getGridBaseColor(val),
+          row: r,
+          col: c,
+          ...(locked ? { locked: true } : {}),
+        });
       }
     }
   }
@@ -261,7 +299,7 @@ export function tilesToGrid(
 ): Int8Array {
   const grid = new Int8Array(size * size);
   for (const obs of obstacles) grid[obs.row * size + obs.col] = OBSTACLE_CELL;
-  for (const t of tiles) grid[t.row * size + t.col] = t.color;
+  for (const t of tiles) grid[t.row * size + t.col] = encodeTileGridVal(t.color, t.locked);
   return grid;
 }
 
@@ -288,7 +326,7 @@ export function applyColorTilesSwipe(
     const clone = { ...t };
     originById.set(clone.id, { row: clone.row, col: clone.col });
     const idx = clone.row * size + clone.col;
-    occ[idx] = clone.color;
+    occ[idx] = encodeTileGridVal(clone.color, clone.locked);
     byCell.set(idx, clone);
     return clone;
   });
@@ -299,13 +337,13 @@ export function applyColorTilesSwipe(
   const tryMoveCell = (r: number, c: number) => {
     const idx = r * size + c;
     const tile = byCell.get(idx);
-    if (!tile) return;
+    if (!tile || tile.locked) return;
     const nr = r + dr;
     const nc = c + dc;
     if (nr < 0 || nr >= size || nc < 0 || nc >= size) return;
     const nIdx = nr * size + nc;
     if (occ[nIdx] === EMPTY_CELL) {
-      occ[nIdx] = tile.color;
+      occ[nIdx] = encodeTileGridVal(tile.color, tile.locked);
       occ[idx] = EMPTY_CELL;
       byCell.delete(idx);
       tile.row = nr;
@@ -451,6 +489,9 @@ export function applyColorTilesSwap(
   const idxA = state.tiles.findIndex((t) => t.id === tileIdA);
   const idxB = state.tiles.findIndex((t) => t.id === tileIdB);
   if (idxA === -1 || idxB === -1) {
+    return { next: state, swapped: false, clearedColors: [], won: false };
+  }
+  if (state.tiles[idxA].locked || state.tiles[idxB].locked) {
     return { next: state, swapped: false, clearedColors: [], won: false };
   }
 

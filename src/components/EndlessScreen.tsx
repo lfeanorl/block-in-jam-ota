@@ -1,3 +1,4 @@
+import { hitTestCellPieces } from '../core/boardHitTest';
 import {
   useCallback,
   useLayoutEffect,
@@ -300,16 +301,28 @@ export function EndlessScreen({
     [boosterMode, computeTrayDrop]
   );
 
-  const handlePiecePointerDown = useCallback(
-    (e: ReactPointerEvent<HTMLDivElement>, piece: EndlessPiece) => {
+  const handleGridPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
       if (stateRef.current.isGameOver) return;
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (boardDragRef.current || trayDragRef.current) return;
+      const gridEl = gridRef.current;
+      if (!gridEl) return;
+      const rect = gridEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const cellPx = rect.width / ENDLESS_GRID_SIZE;
+      const fx = (e.clientX - rect.left) / cellPx;
+      const fy = (e.clientY - rect.top) / cellPx;
+      const piece = hitTestCellPieces(ENDLESS_GRID_SIZE, stateRef.current.pieces, fx, fy, 0.18);
+      if (!piece) return;
+
       e.stopPropagation();
       soundEngine.unlock();
 
       if (boosterMode === 'hold_pick') {
         if (stateRef.current.heldPiece || (piece.iceCount ?? 0) > 0) return;
         if (!onConsumeBooster('hold')) { onOpenShop(); return; }
-        soundEngine.playLatchClick();
+        soundEngine.playBoosterHold();
         const cur = stateRef.current;
         setState({
           ...cur,
@@ -323,7 +336,7 @@ export function EndlessScreen({
 
       if (boosterMode === 'vaporize_pick') {
         if (!onConsumeBooster('override')) { onOpenShop(); return; }
-        soundEngine.playComboClear(2);
+        soundEngine.playBoosterOverride();
         onHaptic([16, 20, 16]);
         const cur = stateRef.current;
         setState({
@@ -337,7 +350,7 @@ export function EndlessScreen({
       }
 
       if ((piece.iceCount ?? 0) > 0) {
-        soundEngine.playBumpThud();
+        soundEngine.playWallBump(0.45);
         onHaptic(14);
         return;
       }
@@ -347,6 +360,7 @@ export function EndlessScreen({
         return;
       }
 
+      soundEngine.playGrab();
       try {
         wrapperRef.current?.setPointerCapture(e.pointerId);
       } catch {
@@ -632,7 +646,7 @@ export function EndlessScreen({
           lastPointsPopup={state.lastPointsPopup}
           boosterMode={boosterMode}
           landAnim={landAnim}
-          onPiecePointerDown={handlePiecePointerDown}
+          onGridPointerDown={handleGridPointerDown}
           onBoardPointerMove={handleGlobalPointerMove}
           onBoardPointerUp={handleGlobalPointerUp}
         />

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { GameController } from '../core/GameController';
 import type { GameState } from '../core/types';
 import type { ThemeDefinition } from '../core/ThemeConfig';
@@ -18,6 +19,7 @@ interface CampaignGameViewProps {
   theme: ThemeDefinition;
   activeDailyDateKey: string | null;
   onPause: () => void;
+  onDeadlockRestart?: () => void;
   onOpenShop: () => void;
 }
 
@@ -29,9 +31,21 @@ export function CampaignGameView({
   theme,
   activeDailyDateKey,
   onPause,
+  onDeadlockRestart,
   onOpenShop,
 }: CampaignGameViewProps) {
   const { t } = useI18n();
+  const effectiveDeadlocked =
+    state.status === 'playing' && !state.winWaveActive && state.isDeadlocked;
+  const prevDeadlockedRef = useRef(false);
+
+  useEffect(() => {
+    if (effectiveDeadlocked && !prevDeadlockedRef.current) {
+      soundEngine.playDeadlock();
+    }
+    prevDeadlockedRef.current = effectiveDeadlocked;
+  }, [effectiveDeadlocked]);
+
   return (
     <div
       className="ambient-host-layer"
@@ -165,7 +179,7 @@ export function CampaignGameView({
         boosters={economy.boosters}
         boosterMode={state.boosterMode}
         canUndoHistory={state.undoStack.length > 0 && state.status !== 'won'}
-        isDeadlocked={state.isDeadlocked}
+        isDeadlocked={effectiveDeadlocked}
         hint={
           state.level.id === 1
             ? t('hint.1')
@@ -180,6 +194,10 @@ export function CampaignGameView({
           if (state.status !== 'playing') return;
           soundEngine.unlock();
           const res = controller.undo();
+          if (res.performed) {
+            soundEngine.playBoosterUndo();
+            settingsStore.triggerHaptic(10);
+          }
           if (res.needsShop) onOpenShop();
         }}
         onHoldToggle={() => {
@@ -200,9 +218,13 @@ export function CampaignGameView({
           if (state.status !== 'playing') return;
           soundEngine.unlock();
           const res = controller.requestHint();
+          if (res.shown) {
+            soundEngine.playBoosterHint();
+          }
           if (res.needsShop) onOpenShop();
         }}
         onCancelMode={() => controller.cancelBoosterMode()}
+        onDeadlockRestart={onDeadlockRestart}
         onOpenShop={onOpenShop}
       />
     </div>
